@@ -1,0 +1,16 @@
+{
+  "name": "collie",
+  "owner": {
+    "name": "aleksargy"
+  },
+  "metadata": {
+    "description": "Claude Code plugins for collie, the herdr cockpit"
+  },
+  "plugins": [
+    {
+      "name": "collie-guardrails",
+      "source": "./claude-plugin",
+      "description": "Enforces your collie guardrail rules on every tool call and logs what agents were blocked from doing."
+    }
+  ]
+}
