@@ -1,0 +1,12 @@
+{
+  "name": "collie-guardrails",
+  "version": "0.1.0",
+  "description": "Enforces the guardrail rules in your collie config on every tool call, and logs what agents were blocked from doing so you can see it in herdr and the collie dashboard.",
+  "author": {
+    "name": "aleksargy"
+  },
+  "homepage": "https://github.com/aleksargy/collie",
+  "repository": "https://github.com/aleksargy/collie",
+  "license": "MIT",
+  "keywords": ["guardrails", "herdr", "hooks", "safety"]
+}

@@ -1,0 +1,29 @@
+# Paste the parts you want into ~/.config/herdr/config.toml, then run
+# `herdr server reload-config` (or restart herdr).
+
+# Show collie's block counter next to each Claude agent in the sidebar.
+# $blocked is the number of tool calls collie blocked in that agent's session.
+[ui.sidebar.agents.rows_by_agent]
+claude = [
+  ["state_icon", "agent", "state_text", { token = "$blocked", fg = "#f38ba8", bold = true }],
+  ["terminal_title_stripped"],
+  ["workspace", "tab"],
+]
+
+# prefix+a: the collie dashboard as a popup. Enter jumps to an agent and closes it.
+[[keys.command]]
+key = "prefix+a"
+type = "popup"
+command = "collie dash --popup"
+width = "90%"
+height = "90%"
+description = "collie: all agents"
+
+# prefix+u: bring every project in collie.toml up, and show what happened.
+[[keys.command]]
+key = "prefix+u"
+type = "popup"
+command = "collie up; printf '\\npress enter to close '; read -r _"
+width = "70%"
+height = "60%"
+description = "collie: bring projects up"

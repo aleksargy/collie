@@ -1,0 +1,23 @@
+id = "aleksargy.collie"
+name = "Collie"
+version = "0.1.0"
+min_herdr_version = "0.9.0"
+description = "Bring every project up from one config, see every agent and guardrail block on one screen"
+platforms = ["linux", "macos"]
+
+# The collie CLI does the work. Install it first:
+#   uv tool install git+https://github.com/aleksargy/collie
+
+[[actions]]
+id = "up"
+title = "Collie: bring every project up"
+contexts = ["workspace"]
+command = ["collie", "up"]
+
+[[panes]]
+id = "dash"
+title = "Collie"
+placement = "popup"
+width = "90%"
+height = "90%"
+command = ["collie", "dash", "--popup"]

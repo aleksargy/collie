@@ -1,0 +1,95 @@
+# collie config: https://github.com/aleksargy/collie#config
+# Check it with `collie doctor`. Try a rule with `collie check Bash "git push -f"`.
+
+[defaults]
+agents = ["lead"]        # presets a project gets when it doesn't list its own
+# layout = "columns"     # or "rows": how a project's agent panes are arranged
+# root = "~/code"        # lets projects use paths relative to this folder
+
+# --- Agent presets ---------------------------------------------------------
+# kind is any herdr agent kind (claude, codex, pi, gemini, opencode, ...).
+# args go to the agent's own CLI. {name}, {project} and {path} are filled in.
+
+[agents.lead]
+kind = "claude"
+
+[agents.reviewer]
+kind = "claude"
+args = ["--permission-mode", "plan"]   # reads and plans, asks before it changes anything
+
+[agents.scout]
+kind = "claude"
+args = ["--worktree", "{name}"]        # its own git worktree, so it can't trip over the lead
+
+# --- Projects --------------------------------------------------------------
+# One herdr workspace per project, one pane per agent, plus any extra tabs.
+
+{projects}
+# --- Guardrails ------------------------------------------------------------
+# Checked before every tool call by the collie-guardrails Claude Code plugin.
+# The strictest matching rule wins: deny, then ask, then log. Rules can only
+# make an agent stricter; collie never approves anything for you.
+#   tool   regex on the tool name: Bash, Read, Edit, Write, WebFetch, mcp__...
+#   match  regex searched in the command (Bash), file path (Read, Edit, Write)
+#          or URL (WebFetch). Other tools see their input as JSON.
+# Guardrails are a seatbelt, not a sandbox. Keep Claude Code's sandbox on too.
+
+[guardrails]
+notify = ["deny", "auto_denied"]   # herdr notification for these kinds
+# fail_closed = false              # true: block every tool call if this hook breaks
+# log_permission_requests = false  # true: also log each time Claude asks you
+
+[[guardrails.rules]]
+name = "no-force-push"
+tool = "Bash"
+match = 'git\s+push\b.*\s(--force\b|-f\b)'
+action = "deny"
+reason = "Force pushes are off. Push a new branch and open a pull request instead."
+
+[[guardrails.rules]]
+name = "ask-push-to-main"
+tool = "Bash"
+match = 'git\s+push\b.*\b(main|master)\b'
+action = "ask"
+reason = "This pushes straight to the main branch."
+
+[[guardrails.rules]]
+name = "no-secret-files"
+tool = "Read|Edit|Write|MultiEdit"
+match = '(^|/)(\.env(\.(?!example$|sample$)[^/]+)?|[^/]+\.pem|id_rsa|id_ed25519)$'
+action = "deny"
+reason = "Secrets stay out of agent context. Use .env.example for the shape."
+
+[[guardrails.rules]]
+name = "no-secrets-in-shell"
+tool = "Bash"
+match = '\b(cat|less|more|head|tail|source|grep|rg|awk|sed|bat|strings|xxd|base64)\b[^|;&]*(?<![\w.])\.env\b(?!\.example|\.sample)'
+action = "deny"
+reason = "Secrets stay out of agent context, in the shell too."
+
+[[guardrails.rules]]
+name = "no-wiping-home"
+tool = "Bash"
+match = '''\brm\s+(-[-\w]+\s+)*-[-\w]*[rR][-\w]*\s+(-[-\w]+\s+)*["']?(/|~|\$HOME|\$\{HOME\})/?\*?["']?(\s|$)'''
+action = "deny"
+reason = "That would delete your whole home folder or disk."
+
+[[guardrails.rules]]
+name = "ask-before-deploy"
+tool = "Bash"
+match = '\b(vercel|netlify|flyctl|fly|kubectl|terraform)\b.*(\bdeploy|\bapply|--prod)\b'
+action = "ask"
+reason = "Deploys need a human."
+
+[[guardrails.rules]]
+name = "log-web-fetches"
+tool = "WebFetch"
+action = "log"
+reason = "Keeps a list of the pages agents read."
+
+# --- Dashboard -------------------------------------------------------------
+
+[dash]
+theme = "catppuccin-mocha"   # textual-dark, nord, gruvbox, tokyo-night, dracula, rose-pine, ...
+# refresh_seconds = 2
+# preview_lines = 40
