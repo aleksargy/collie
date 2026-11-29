@@ -112,7 +112,7 @@ projects = ["api"]                     # optional: only in these projects
 - Try a rule before you trust it: `collie check Bash "git push -f origin main"`. It exits with 0 for allowed, 1 for ask and 2 for deny.
 - `collie log -f` follows the event log at `~/.local/state/collie/events.jsonl` (private to you, rotated at 5 MB).
 
-If the hook itself breaks (say, a bad config), it fails open and Claude Code shows the error. Set `fail_closed = true` under `[guardrails]`, or `COLLIE_FAIL_CLOSED=1`, to block every tool call instead.
+If the hook itself breaks, it fails open and Claude Code shows the error. Set `fail_closed = true` under `[guardrails]`, or `COLLIE_FAIL_CLOSED=1`, to block the tool call instead. When `collie.toml` itself can't be loaded, only `COLLIE_FAIL_CLOSED=1` can do that, because `fail_closed` lives in that file.
 
 Guardrails are a seatbelt, not a sandbox: a determined agent can phrase a command a regex doesn't expect. Keep Claude Code's sandbox and permission rules on too.
 
@@ -159,11 +159,11 @@ uv run pytest
 uv run collie dash
 ```
 
-Tests run against `tests/fake_herdr.py`, a stand-in that speaks herdr's JSON, so you don't need herdr running. See [CLAUDE.md](CLAUDE.md) for the conventions agents (and people) should follow in this repo.
+Tests run against `tests/fake_herdr.py`, a stand-in that speaks herdr's JSON, so you don't need herdr running. The design, the roadmap and what collie assumes about herdr and Claude Code are in [docs/](docs/README.md). See [CLAUDE.md](CLAUDE.md) for the conventions agents (and people) should follow in this repo.
 
 ## Status
 
-Early: v0.1. Ideas and bug reports are welcome as issues.
+Early: v0.1. It was written against a stand-in for herdr and has not been run against a real herdr or on macOS yet, so expect a first run to hit rough edges. [docs/roadmap.md](docs/roadmap.md) tracks what has been verified. Ideas and bug reports are welcome as issues.
 
 ## License
 
