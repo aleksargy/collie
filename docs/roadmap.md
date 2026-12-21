@@ -167,3 +167,15 @@ A meeting copilot: a pane that follows a live call transcript and answers questi
 Its first buildable piece is `collie ask`, the same question answering without the audio.
 
 One thing from that design is worth doing now, because it protects data the feature will need: Claude Code deletes chat transcripts after 30 days by default. Setting `"cleanupPeriodDays": 365` in `~/.claude/settings.json` keeps them.
+
+## Later: agents that work together
+
+Three designs from 21 December 2026, none started. Each one ends with open questions for the maintainer. Do not start on them, and do not add dependencies for them, until asked.
+
+- [later/flock.md](later/flock.md): a shared board per project, so that every new Claude Code session knows what the other agents are doing and which files they touched, and an agent is warned before it edits a file another agent just changed. It builds on Claude Code's cross-session messaging instead of adding its own.
+- [later/repo-view.md](later/repo-view.md): `collie files`, a pane with the project's file tree, each changed file marked with the agent that changed it, and the diff.
+- [later/poke.md](later/poke.md): `collie poke`, a fresh read-only agent that pokes holes in a spec before the build, with quick triage and an optional guardrail gate.
+
+The flock's touch log is what the repo view uses for attribution, so the flock's first step comes before the repo view's second. `collie poke` depends on neither and is the smallest of the three.
+
+One thing from the flock design is worth doing now: give agent presets `args = ["--name", "{name}"]`, so that each Claude Code session is named after its herdr agent and cross-session messages can address it by that name.

@@ -10,6 +10,9 @@ These notes exist so that a person or a coding agent starting cold in this repo 
 | [claude-code.md](claude-code.md) | Before touching `hook.py`, `guardrails.py`, `claude-plugin/` or the plugin check in `doctor.py` | What the hook and the plugin rely on in Claude Code, and which calls the hook never sees |
 | [workspace.md](workspace.md) | When setting up a machine to run collie | The Ghostty, herdr and Claude Code setup that collie lives in |
 | [later/collie-meet.md](later/collie-meet.md) | Not yet | The design for a meeting copilot. A later feature, outside the current scope |
+| [later/flock.md](later/flock.md) | Not yet | The design for agents that know about each other: a shared board per project and overlap warnings. A later feature |
+| [later/repo-view.md](later/repo-view.md) | Not yet | The design for a repo pane: the file tree with each agent's changes and their diffs. A later feature |
+| [later/poke.md](later/poke.md) | Not yet | The design for a spec review by a fresh agent before a build, with an optional gate. A later feature |
 
 The user-facing reference (install, config keys, dashboard keys) is the [README](../README.md). The rules for changing code are in [CLAUDE.md](../CLAUDE.md).
 
