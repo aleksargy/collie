@@ -89,7 +89,10 @@ export class AgentsView implements vscode.TreeDataProvider<Node> {
     item.description = this.describe(node);
     item.tooltip = this.tooltip(node);
     item.command = { command: "collie.open", title: "Go to Agent", arguments: [node] };
-    const here = (vscode.workspace.workspaceFolders ?? []).some((f) => isInside(node.entry.agent.cwd, f.uri.fsPath));
+    // A container's window can't take in folders from this computer, so don't offer that there.
+    const here = (vscode.workspace.workspaceFolders ?? []).some(
+      (f) => f.uri.scheme !== "file" || isInside(node.entry.agent.cwd, f.uri.fsPath),
+    );
     item.contextValue = ["agent", node.bucket, here ? "here" : "elsewhere"].join(" ");
     return item;
   }
@@ -110,6 +113,7 @@ export class AgentsView implements vscode.TreeDataProvider<Node> {
     if (r.worktree) md.appendMarkdown("\n\n").appendText(`Worktree: ${r.worktree}`);
     md.appendMarkdown("\n\n").appendText(`Folder: ${a.cwd}`);
     md.appendMarkdown("\n\n").appendText(`Started: ${new Date(a.startedAt).toLocaleString()}`);
+    if (a.container) md.appendMarkdown("\n\n").appendText("Runs in the project's dev container");
     if (a.kind === "background") md.appendMarkdown("\n\n").appendText("Runs in the background");
     return md;
   }

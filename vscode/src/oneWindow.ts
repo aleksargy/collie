@@ -30,8 +30,14 @@ export async function oneWindow(known: string[]): Promise<void> {
 
   const folders = picked.map((p) => p.root).filter(Boolean);
   if (picked.some((p) => p.root === "")) {
-    const more = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: true, openLabel: "Add" });
-    for (const uri of more ?? []) if (!folders.includes(uri.fsPath)) folders.push(uri.fsPath);
+    const more = await vscode.window.showOpenDialog({
+      canSelectFolders: true,
+      canSelectFiles: false,
+      canSelectMany: true,
+      openLabel: "Add",
+      defaultUri: vscode.Uri.file(os.homedir()),
+    });
+    for (const uri of more ?? []) if (uri.scheme === "file" && !folders.includes(uri.fsPath)) folders.push(uri.fsPath);
   }
   if (!folders.length) return;
 

@@ -30,7 +30,18 @@ export function findClaude(configured: string, bundled?: string, dirs = searchPa
   return places.find(isProgram);
 }
 
-function isProgram(file: string): boolean {
+/**
+ * The newest Claude Code extension among the installed ones. In a dev container's window it runs inside
+ * the container, so VS Code doesn't tell Collie about the copy on this computer.
+ */
+export function newestClaudeCode(extensions: string): string | undefined {
+  const version = (name: string) => /^anthropic\.claude-code-(\d[\d.]*)/.exec(name)?.[1] ?? "";
+  const found = fs.readdirSync(extensions).filter(version);
+  const newest = found.sort((a, b) => version(a).localeCompare(version(b), "en", { numeric: true })).at(-1);
+  return newest && path.join(extensions, newest);
+}
+
+export function isProgram(file: string): boolean {
   try {
     fs.accessSync(file, fs.constants.X_OK);
     return fs.statSync(file).isFile();

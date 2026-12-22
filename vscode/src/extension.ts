@@ -3,7 +3,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { waitingText } from "./agents.ts";
-import { childEnv, findClaude, listAgents } from "./claude.ts";
+import { childEnv, findClaude, listAgents, newestClaudeCode } from "./claude.ts";
+import { ContainerAgents, findDocker, folderOfAuthority } from "./containers.ts";
 import { step, type EventKind } from "./ledger.ts";
 import { oneWindow } from "./oneWindow.ts";
 import { isInside } from "./projects.ts";
@@ -31,6 +32,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 class Collie implements vscode.Disposable {
   private readonly log = vscode.window.createOutputChannel("Collie", { log: true });
   private readonly shared: Shared;
+  private readonly containers = new ContainerAgents((problem) => this.log.warn(problem));
+  private readonly place = placeOfThisWindow();
+  private readonly extensions: string;
   private readonly view = new AgentsView();
   private readonly tree: vscode.TreeView<unknown>;
   private readonly bar = vscode.window.createStatusBarItem("collie.status", vscode.StatusBarAlignment.Left, 50);
@@ -44,6 +48,8 @@ class Collie implements vscode.Disposable {
 
   constructor(context: vscode.ExtensionContext) {
     this.shared = new Shared(context.globalStorageUri.fsPath);
+    this.extensions = path.dirname(context.extensionPath);
+    this.log.info(`This window's files are ${this.place === undefined ? "on this computer" : `in the container of ${this.place}`}.`);
     this.tree = vscode.window.createTreeView("collie.agents", { treeDataProvider: this.view });
     this.bar.name = "Collie";
     this.bar.command = "collie.agents.focus";
@@ -111,7 +117,8 @@ class Collie implements vscode.Disposable {
   }
 
   private claude(): string | undefined {
-    return findClaude(this.config.get("claudePath", ""), vscode.extensions.getExtension(CLAUDE_CODE)?.extensionPath);
+    const bundled = vscode.extensions.getExtension(CLAUDE_CODE)?.extensionPath ?? newestClaudeCode(this.extensions);
+    return findClaude(this.config.get("claudePath", ""), bundled);
   }
 
   /** Undefined when another window is already asking. */
@@ -124,8 +131,12 @@ class Collie implements vscode.Disposable {
     let status: "ok" | "error" | undefined;
     await this.shared.locked(async () => {
       try {
-        const agents = await listAgents(claude);
-        const state = step(this.shared.state(), agents, Date.now());
+        const docker = this.config.get("devContainers", true) ? findDocker() : undefined;
+        const [here, inside] = await Promise.all([
+          listAgents(claude),
+          docker ? this.containers.list(docker, Date.now()) : [],
+        ]);
+        const state = step(this.shared.state(), [...here, ...inside], Date.now());
         this.shared.writeState(state);
         this.shared.tidy(Date.now(), new Set(Object.keys(state.entries)));
         if (this.lastProblem !== "") this.log.info("Working again.");
@@ -204,7 +215,7 @@ class Collie implements vscode.Disposable {
   private async isInFront(row: Row): Promise<boolean> {
     const mine = this.attached.get(row.key);
     if (mine && vscode.window.activeTerminal === mine) return true;
-    const where = whereIs(row.entry.agent, await ancestorsOf(row.entry.agent.pid), await this.me(), []);
+    const where = whereIs(row.entry.agent, await ancestorsOf(row.entry.agent), await this.me(), []);
     if (where.in === "terminal") return (await vscode.window.activeTerminal?.processId) === where.shell;
     if (where.in !== "chat") return false;
     const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
@@ -226,7 +237,7 @@ class Collie implements vscode.Disposable {
     if (row.bucket === "finished") this.see([row]);
     const { agent } = row.entry;
     const me = await this.me();
-    const where = whereIs(agent, await ancestorsOf(agent.pid), me, this.shared.windows(Date.now()));
+    const where = whereIs(agent, await ancestorsOf(agent), me, this.shared.windows(Date.now()));
     this.log.info(`Going to “${row.title}” (${row.key}), found in: ${where.in}`);
 
     switch (where.in) {
@@ -239,15 +250,27 @@ class Collie implements vscode.Disposable {
       case "chat": {
         // https://code.claude.com/docs/en/vs-code-settings.md#launch-a-vs-code-tab-from-other-tools
         const query = `session=${encodeURIComponent(agent.sessionId ?? "")}`;
-        await vscode.env.openExternal(vscode.Uri.from({ scheme: vscode.env.uriScheme, authority: CLAUDE_CODE, path: "/open", query }));
+        const link = vscode.Uri.from({ scheme: vscode.env.uriScheme, authority: CLAUDE_CODE, path: "/open", query });
+        // Claude Code goes to the tab a chat is open in, but only knows about its own window. In another
+        // one it would open the chat a second time. asExternalUri ties the link to this window.
+        await vscode.env.openExternal(await vscode.env.asExternalUri(link));
         break;
       }
       case "window":
         await this.goToWindow(row, where.window);
         return;
+      case "container":
+        void vscode.window.showInformationMessage(
+          `“${row.title}” runs in the dev container of ${row.project}, which isn't open in any window. Open that project in VS Code and choose “Reopen in Container”.`,
+        );
+        return;
       case "outside": {
+        if (agent.kind === "background") {
+          void vscode.window.showInformationMessage(`“${row.title}” runs in the background, outside this container. Open a normal VS Code window to see it.`);
+          return;
+        }
         const add = "Add the Project Here";
-        const inside = this.isHere(row);
+        const inside = this.place !== undefined || this.isHere(row);
         const text = `“${row.title}” runs in a terminal outside VS Code, in ${agent.cwd}.`;
         const choice = await vscode.window.showInformationMessage(text, ...(inside ? [] : [add]));
         if (choice === add) await this.addFolder(row);
@@ -260,7 +283,7 @@ class Collie implements vscode.Disposable {
   private attach(row: Row, id: string): void {
     let terminal = this.attached.get(row.key);
     if (!terminal || terminal.exitStatus !== undefined) {
-      terminal = this.runClaude(row.title, row.entry.agent.cwd, ["attach", id]);
+      terminal = this.runClaude(row.title, vscode.Uri.file(row.entry.agent.cwd), ["attach", id]);
       if (terminal) this.attached.set(row.key, terminal);
     }
     terminal?.show();
@@ -277,24 +300,29 @@ class Collie implements vscode.Disposable {
       return (await vscode.window.showWorkspaceFolderPick({ placeHolder: "Which project should Claude work in?" }))?.uri;
     };
     const uri = folder ?? (await pick());
-    if (uri) this.runClaude(`Claude: ${path.basename(uri.fsPath)}`, uri.fsPath, [])?.show();
+    if (uri) this.runClaude(`Claude: ${path.basename(uri.path)}`, uri, [])?.show();
     else if (!vscode.workspace.workspaceFolders?.length) void vscode.window.showInformationMessage("Open a folder first.");
   }
 
-  private runClaude(name: string, cwd: string, args: string[]): vscode.Terminal | undefined {
+  private runClaude(name: string, folder: vscode.Uri, args: string[]): vscode.Terminal | undefined {
+    const look = { name, iconPath: new vscode.ThemeIcon("hubot"), location: vscode.TerminalLocation.Editor };
+    if (this.place !== undefined) {
+      // Terminals in this window run in the container, where only a shell knows the way to claude.
+      const terminal = vscode.window.createTerminal({ ...look, ...(folder.scheme === "file" ? {} : { cwd: folder }) });
+      terminal.sendText(["claude", ...args.map((a) => a.replace(/[^\w-]/g, ""))].join(" "));
+      return terminal;
+    }
     const claude = this.claude();
     if (!claude) {
       void vscode.window.showErrorMessage("Collie can't find Claude Code on this computer.");
       return undefined;
     }
     return vscode.window.createTerminal({
-      name,
+      ...look,
       shellPath: claude,
       shellArgs: args,
       env: { PATH: childEnv().PATH ?? null },
-      iconPath: new vscode.ThemeIcon("hubot"),
-      location: vscode.TerminalLocation.Editor,
-      ...(fs.existsSync(cwd) ? { cwd } : {}),
+      ...(fs.existsSync(folder.fsPath) ? { cwd: folder } : {}),
     });
   }
 
@@ -306,7 +334,7 @@ class Collie implements vscode.Disposable {
     }
     this.shared.send(w.pid, row.key);
     // VS Code goes to the window that already has this open, and only opens one if there is none.
-    await vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.file(target), { forceNewWindow: true });
+    await vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.parse(target), { forceNewWindow: true });
   }
 
   /** Another window sent the person here to see an agent. */
@@ -341,7 +369,10 @@ class Collie implements vscode.Disposable {
   }
 
   private knownProjects(): string[] {
-    const open = this.shared.windows(Date.now()).flatMap((w) => w.folders);
+    const open = this.shared.windows(Date.now()).flatMap((w) => {
+      if (w.place !== undefined) return [w.place];
+      return w.folders.map((f) => vscode.Uri.parse(f).fsPath);
+    });
     return [...open, ...this.rows.map((r) => r.root)];
   }
 
@@ -352,12 +383,14 @@ class Collie implements vscode.Disposable {
     const giveUp = new Promise<undefined>((done) => setTimeout(() => done(undefined), 500));
     const shells = await Promise.all(vscode.window.terminals.map((t) => Promise.race([t.processId, giveUp])));
     const file = vscode.workspace.workspaceFile;
+    const saved = file && file.scheme !== "untitled";
     return {
       pid: process.pid,
       shells: shells.filter((s) => s !== undefined),
       focused: vscode.window.state.focused,
-      folders: (vscode.workspace.workspaceFolders ?? []).filter((f) => f.uri.scheme === "file").map((f) => f.uri.fsPath),
-      ...(file?.scheme === "file" ? { workspaceFile: file.fsPath } : {}),
+      folders: (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.toString()),
+      ...(saved ? { workspaceFile: file.toString() } : {}),
+      ...(this.place === undefined ? {} : { place: this.place }),
       at: Date.now(),
     };
   }
@@ -366,4 +399,11 @@ class Collie implements vscode.Disposable {
     const me = await this.me();
     if (!this.gone) this.shared.writeWindow(me);
   }
+}
+
+/** See `Win.place`. Collie itself runs on this computer, also when the window's files are in a container. */
+function placeOfThisWindow(): string | undefined {
+  const open = [vscode.workspace.workspaceFile, ...(vscode.workspace.workspaceFolders ?? []).map((f) => f.uri)];
+  const address = open.find((uri) => uri?.scheme === "vscode-remote")?.authority;
+  return address && (folderOfAuthority(address) ?? address);
 }

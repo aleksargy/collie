@@ -2,6 +2,7 @@
 
 import { execFile } from "node:child_process";
 import type { Agent } from "./agents.ts";
+import { containerProcesses, findDocker } from "./containers.ts";
 import type { Win } from "./shared.ts";
 
 export type Where =
@@ -9,22 +10,38 @@ export type Where =
   | { in: "terminal"; shell: number }
   | { in: "chat" }
   | { in: "window"; window: Win }
+  /** In a dev container that no window has open. */
+  | { in: "container" }
   | { in: "outside" };
 
+/** `ancestors` are process ids on the agent's own side: in its container, or on this computer. */
 export function whereIs(agent: Agent, ancestors: number[], me: Win, windows: Win[]): Where {
-  if (agent.kind === "background" && agent.id) return { in: "background", id: agent.id };
-  const shell = me.shells.find((s) => ancestors.includes(s));
-  if (shell !== undefined) return { in: "terminal", shell };
-  if (ancestors.includes(me.pid)) return { in: "chat" };
-  const window = windows.find(
-    (w) => w.pid !== me.pid && (ancestors.includes(w.pid) || w.shells.some((s) => ancestors.includes(s))),
-  );
-  return window ? { in: "window", window } : { in: "outside" };
+  const all = [me, ...windows.filter((w) => w.pid !== me.pid)];
+  const side = all.filter((w) => w.place === agent.container?.folder);
+  const go = (w: Win, there: Where): Where => (w === me ? there : { in: "window", window: w });
+
+  // Any window in the same place can open a background session.
+  if (agent.kind === "background" && agent.id) {
+    if (side[0]) return go(side[0], { in: "background", id: agent.id });
+    return { in: agent.container ? "container" : "outside" };
+  }
+  for (const w of side) {
+    const shell = w.shells.find((s) => ancestors.includes(s));
+    if (shell !== undefined) return go(w, { in: "terminal", shell });
+    // In a container, chats run under VS Code's server there, not under the window's own process.
+    if (agent.container || ancestors.includes(w.pid)) return go(w, { in: "chat" });
+  }
+  return { in: agent.container ? "container" : "outside" };
 }
 
 /** The process itself, its parent, and so on up. Empty where there is no `ps`. */
-export function ancestorsOf(pid: number | undefined): Promise<number[]> {
-  if (pid === undefined) return Promise.resolve([]);
+export async function ancestorsOf(agent: Agent): Promise<number[]> {
+  const { pid, container } = agent;
+  if (pid === undefined) return [];
+  if (container) {
+    const docker = findDocker();
+    return docker ? containerProcesses(docker, container).then((list) => chain(pid, list), () => []) : [];
+  }
   return new Promise((resolve) => {
     execFile("ps", ["-axo", "pid=,ppid="], { maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
       resolve(error ? [] : chain(pid, stdout));

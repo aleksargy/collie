@@ -1,6 +1,8 @@
 // What `claude agents --json --all` prints, and what it means for the person.
 // https://code.claude.com/docs/en/agent-view.md#list-sessions-as-json
 
+import type { Container } from "./containers.ts";
+
 export interface Agent {
   cwd: string;
   kind: string;
@@ -15,6 +17,8 @@ export interface Agent {
   waitingFor?: string;
   sessionId?: string;
   name?: string;
+  /** Set by Collie when the agent runs in a dev container. Its pid then only means something in there. */
+  container?: Container;
 }
 
 export type Activity = "needs" | "working" | "resting" | "failed" | "stopped";
@@ -30,7 +34,8 @@ export function parseAgents(output: string): Agent[] {
 /** Stays the same for as long as the conversation does. */
 export function keyOf(a: Agent): string {
   const raw = (a.kind === "background" ? a.id : undefined) ?? a.sessionId ?? a.id ?? `pid-${a.pid}`;
-  return raw.replace(/[^\w-]/g, "_"); // it becomes a file name
+  // Short ids can repeat from one container to the next.
+  return `${a.container ? `${a.container.id}-` : ""}${raw}`.replace(/[^\w-]/g, "_"); // it becomes a file name
 }
 
 export function activityOf(a: Agent): Activity {

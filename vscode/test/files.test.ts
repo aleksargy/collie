@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { after, test } from "node:test";
-import { findClaude, listAgents } from "../src/claude.ts";
+import { findClaude, listAgents, newestClaudeCode } from "../src/claude.ts";
 import { commonParent, isInside, projectOf, titleOf } from "../src/projects.ts";
 import { Shared, speaker, type Win } from "../src/shared.ts";
 import { chain, whereIs } from "../src/where.ts";
@@ -65,6 +65,11 @@ test("finds claude where it is set, in the PATH, then inside the Claude Code ext
   assert.equal(findClaude(bundled, undefined, at("bin")), bundled);
   assert.equal(findClaude("/not/there", at("ext"), at("bin")), undefined);
   assert.equal(findClaude("", undefined, at("empty")), undefined);
+
+  for (const v of ["2.1.99", "2.1.353", "2.1.100"]) fs.mkdirSync(at(`exts/anthropic.claude-code-${v}-darwin-arm64`), { recursive: true });
+  fs.mkdirSync(at("exts/zzz.other-9.9.9"));
+  assert.equal(newestClaudeCode(at("exts")), at("exts/anthropic.claude-code-2.1.353-darwin-arm64"));
+  assert.equal(newestClaudeCode(at("bin")), undefined);
 });
 
 test("asks claude for the list, and passes on what went wrong", { skip: process.platform === "win32" }, async () => {
@@ -92,6 +97,30 @@ test("a click goes where the agent runs", () => {
   assert.equal(where(agent(), [40, 61, 1]), "window");
   assert.equal(where(agent(), [40, 1]), "outside");
   assert.equal(where(agent(), []), "outside");
+});
+
+test("process ids and background sessions count only within one container", () => {
+  const container = { id: "c1", user: "dev", folder: at("shop"), mount: "/workspace" };
+  const mac = win({ pid: 20, shells: [31] });
+  const inside = win({ pid: 50, shells: [31], place: at("shop") });
+  const elsewhere = win({ pid: 70, shells: [31], place: at("other") });
+  const all = [elsewhere, mac, inside];
+  const chat = agent({ container });
+  const background = agent({ kind: "background", id: "ab" });
+  const boxed = agent({ kind: "background", id: "ab", container });
+
+  assert.deepEqual(whereIs(chat, [40, 31, 1], mac, all), { in: "window", window: inside });
+  assert.deepEqual(whereIs(chat, [40, 31, 1], inside, all), { in: "terminal", shell: 31 });
+  assert.equal(whereIs(chat, [40, 9, 1], inside, all).in, "chat");
+  assert.equal(whereIs(chat, [40, 31, 1], mac, [mac, elsewhere]).in, "container");
+
+  assert.deepEqual(whereIs(boxed, [], mac, all), { in: "window", window: inside });
+  assert.equal(whereIs(boxed, [], inside, all).in, "background");
+  assert.equal(whereIs(boxed, [], mac, [mac]).in, "container");
+
+  assert.deepEqual(whereIs(agent(), [40, 31, 1], inside, all), { in: "window", window: mac });
+  assert.deepEqual(whereIs(background, [], inside, all), { in: "window", window: mac });
+  assert.equal(whereIs(background, [], inside, [inside]).in, "outside");
 });
 
 test("windows share one list, and one of them speaks", async () => {

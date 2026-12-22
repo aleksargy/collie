@@ -4,7 +4,7 @@ Every Claude Code agent in every project, in one list under your files. The ones
 
 ![The Agents list under the file explorer, with one agent that needs you, one that just finished and two at work](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode.png)
 
-- **One list for all projects.** It shows chats in the Claude Code panel, `claude` in a terminal and background agents, whichever window they are in.
+- **One list for all projects.** It shows chats in the Claude Code panel, `claude` in a terminal and background agents, whichever window they are in. That includes agents in [dev containers](https://code.visualstudio.com/docs/devcontainers/containers).
 - **A notification when an agent needs you, finishes or fails.** The status bar at the bottom left keeps count.
 - **Click an agent to go to it.** Collie opens its chat, terminal tab or window, and selects its project in the file explorer.
 - **One window for several projects.** Collie makes a VS Code workspace from the projects you pick, and starts Claude in any of them.
@@ -26,7 +26,15 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 
 **Start Claude Here** opens Claude as a tab with its terminal look. The Claude Code panel can't do this yet: in a window with several projects, it starts every chat in the first one ([issue 104879](https://github.com/anthropics/claude-code/issues/104879)).
 
-Settings, under **Collie**: which notifications you get, macOS notifications while you are in another app, how often Collie checks, and where `claude` is.
+Settings, under **Collie**: which notifications you get, macOS notifications while you are in another app, how often Collie checks, whether it looks into dev containers, and where `claude` is.
+
+### Dev containers
+
+A dev container has its own Claude Code, its own terminals and its own sign-ins. Collie runs on your computer, reads the agents of every running dev container through `docker`, and lists them with the rest. A click goes to the window that has the container open.
+
+One VS Code window can't hold a container and projects on your computer together, so a dev container keeps its own window. You can still add its folder to your one window to browse files and diffs, because both show the same files. Claude started there runs on your computer, not in the container.
+
+Agents on SSH hosts and in Codespaces aren't listed.
 
 ## How it works
 
@@ -35,18 +43,23 @@ Every 3 seconds, Collie runs `claude agents --json --all`, which is [Claude Code
 Two things rest on more than that command:
 
 - **Titles.** A new chat is called something like `my-app-3f` until Claude Code gives it a title. Until then Collie shows your first message, which it reads from the transcript. That format is internal to Claude Code. If it changes, you see `my-app-3f` again.
-- **Where an agent runs.** Collie follows the agent's process up to the terminal or window that started it, with `ps`.
+- **Where an agent runs.** Collie follows the agent's process up to the terminal or window that started it, with `ps`, or `/proc` in a container.
+- **Which window has a container open.** Collie reads the project's folder from the address VS Code gives the window. That format isn't documented. If it changes, the agents still show up, but a click can't find their window.
 
 ## What is proven
 
-Tested on Linux in VS Code 1.117 (code-server), with a stand-in for `claude`: the list, notifications, starting Claude in a project, one window for several projects, going to an agent in a background session, a terminal or another window, and what you see when `claude` is missing or answers nonsense. With the real `claude` 2.1.355, a session hosted the way editors host it shows up in the list.
+Seen on a Mac on 2026-12-22, with Collie 0.1.0, desktop VS Code and the Claude Code extension 2.1.353: it installs from the file, and a chat in another window's Claude Code panel shows up with its title.
+
+Tested on Linux in VS Code 1.117 (code-server), with a stand-in for `claude`: the list, notifications, starting Claude in a project, one window for several projects, going to an agent in a background session, a terminal or another window, and what you see when `claude` is missing or answers nonsense. With the real `claude` 2.1.355 and Docker 29.10: a session in a container labelled like a dev container shows up in the list, under the right project.
 
 Not tested yet:
 
-- [ ] macOS, and the desktop app
-- [ ] Next to the real Claude Code extension: that its chats show up, change state, and open on a click
+- [ ] A click on a chat in the Claude Code panel goes to the tab it is open in, and doesn't open it twice
+- [ ] Those chats move between Working, Needs you and Just finished
 - [ ] macOS notifications
 - [ ] Bringing another window to the front
+- [ ] A real Dev Containers window: Collie runs in it, and a click finds it
+- [ ] Docker Desktop on a Mac
 
 ## Work on it
 

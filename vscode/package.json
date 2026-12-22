@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "Every Claude Code agent in every project, in one list. The ones waiting for you come first.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -24,6 +24,10 @@
   ],
   "icon": "media/icon.png",
   "main": "./dist/extension.js",
+  "extensionKind": [
+    "ui",
+    "workspace"
+  ],
   "activationEvents": [
     "onStartupFinished"
   ],
@@ -121,7 +125,7 @@
       "explorer/context": [
         {
           "command": "collie.startAgentHere",
-          "when": "explorerResourceIsFolder && resourceScheme == file",
+          "when": "explorerResourceIsFolder && resourceScheme =~ /^(file|vscode-remote)$/",
           "group": "2_workspace@9"
         }
       ],
@@ -221,10 +225,16 @@
           "scope": "application",
           "description": "How often to check on the agents, in seconds."
         },
+        "collie.devContainers": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Also list the agents inside running dev containers. Collie asks for them through docker."
+        },
         "collie.claudePath": {
           "type": "string",
           "default": "",
-          "scope": "machine",
+          "scope": "application",
           "description": "Full path to the claude command. Leave empty to let Collie find it."
         }
       }

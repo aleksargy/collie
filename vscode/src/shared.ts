@@ -11,8 +11,14 @@ export interface Win {
   /** The shells of its terminals. */
   shells: number[];
   focused: boolean;
+  /** Addresses, not paths: a window can have a folder open that is inside a container. */
   folders: string[];
   workspaceFile?: string;
+  /**
+   * Missing for a window on this computer. For a dev container, the project's folder on this computer.
+   * Process ids and paths only mean something within one place.
+   */
+  place?: string;
   at: number;
 }
 
