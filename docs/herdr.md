@@ -121,7 +121,7 @@ One documented catch: a popup command does not get `HERDR_PANE_ID`. It gets `HER
 
 ## Checking on a real machine
 
-Use a scratch workspace and look at what comes back. To see how collie behaves when no server is running without stopping your own, point `COLLIE_HERDR` at a two-line script that runs `herdr --session collie-nope "$@"`: a named session that was never started answers `server_not_running` and creates nothing.
+Use a scratch workspace and look at what comes back. To see how collie behaves when no server is running without stopping your own, point `COLLIE_HERDR` at a two-line script that runs `herdr --session collie-nope "$@"`: a named session that was never started answers `server_not_running` and creates nothing. A really stopped server (`herdr server stop`) gives the same code and message, with the default socket path; verified 22 December 2026.
 
 ```sh
 herdr --version
