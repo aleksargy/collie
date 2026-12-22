@@ -1,6 +1,6 @@
 # Roadmap and status
 
-Last updated: 29 November 2026.
+Last updated: 22 December 2026.
 
 ## Where things stand
 
@@ -47,10 +47,10 @@ The herdr CLI talks to the herdr server, so these commands should work from any 
 
 ### Milestone 0: a working checkout
 
-- [ ] `uv sync` and `scripts/check.sh` (tests, ruff and mypy) pass on macOS. They have only ever run on Linux.
-- [ ] The first CI run on GitHub is green on Ubuntu and macOS. The workflow is `.github/workflows/test.yml`.
-- [ ] herdr 0.9 or later is installed and running (`herdr --version`).
-- [ ] `herdr api schema --json` is saved somewhere handy. It settles most questions in [herdr.md](herdr.md).
+- [x] `uv sync` and `scripts/check.sh` (tests, ruff and mypy) pass on macOS. Verified 22 December 2026 on macOS 15 (Darwin 25.6), Python 3.14.7, uv 0.14.0: 134 tests, ruff and mypy all pass.
+- [x] The first CI run on GitHub is green on Ubuntu and macOS. The workflow is `.github/workflows/test.yml`. Verified 22 December 2026: run 51018715494 on PR #2 passed on ubuntu-latest and macos-latest with Python 3.11 and 3.13.
+- [x] herdr 0.9 or later is installed and running (`herdr --version`). Verified 22 December 2026: `herdr 0.9.5` from Homebrew, server running, protocol 22.
+- [x] `herdr api schema --json` is saved somewhere handy. It settles most questions in [herdr.md](herdr.md). Saved 22 December 2026 to `/tmp/collie-dev/herdr-api.schema.json` (272 KB, schema_version 1, protocol 22). Regenerate it with `herdr api schema --output PATH`.
 
 ### Milestone 1: the launcher
 
