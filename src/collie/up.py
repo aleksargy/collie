@@ -80,7 +80,7 @@ def git_clone(repo: str, path: Path, *, quiet: bool = False) -> None:
         env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
         result = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, env=env)
     else:
-        result = subprocess.run(argv)
+        result = subprocess.run(argv, text=True)
     if result.returncode != 0:
         detail = (result.stderr or "").strip().splitlines()[-1:] if quiet else []
         raise UpError(f"git clone {repo} failed" + (f": {detail[0]}" if detail else ""))
@@ -183,18 +183,18 @@ def _layout(
     presets = [cfg.presets[p] for p in project.agents]
     if dry_run:
         say(f"  workspace {project.label!r}, {project.layout}")
-        for name, preset in zip(names, presets):
+        for name, preset in zip(names, presets, strict=True):
             args = " ".join(preset.argv(agent=name, project=project))
             say(f"  agent {name}: {preset.kind}{' ' + args if args else ''}")
         for label, command in project.tabs:
             say(f"  tab {label}: {command}")
-        return [AgentJob(project.name, n, p.kind, "?", ()) for n, p in zip(names, presets)], []
+        return [AgentJob(project.name, n, p.kind, "?", ()) for n, p in zip(names, presets, strict=True)], []
 
     ws = herdr.workspace_create(path, project.label)
     direction = "right" if project.layout == "columns" else "down"
     jobs: list[AgentJob] = []
     pane = ws.pane_id
-    for i, (name, preset) in enumerate(zip(names, presets)):
+    for i, (name, preset) in enumerate(zip(names, presets, strict=True)):
         if i > 0:
             pane = herdr.pane_split(pane, direction, path, ratio=split_ratio(i, len(names)))
         jobs.append(AgentJob(project.name, name, preset.kind, pane, tuple(preset.argv(agent=name, project=project))))

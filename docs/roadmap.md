@@ -47,7 +47,7 @@ The herdr CLI talks to the herdr server, so these commands should work from any 
 
 ### Milestone 0: a working checkout
 
-- [ ] `uv sync` and `uv run pytest` pass on macOS. The tests have only ever run on Linux.
+- [ ] `uv sync` and `scripts/check.sh` (tests, ruff and mypy) pass on macOS. They have only ever run on Linux.
 - [ ] The first CI run on GitHub is green on Ubuntu and macOS. The workflow is `.github/workflows/test.yml`.
 - [ ] herdr 0.9 or later is installed and running (`herdr --version`).
 - [ ] `herdr api schema --json` is saved somewhere handy. It settles most questions in [herdr.md](herdr.md).

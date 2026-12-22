@@ -22,8 +22,8 @@ from textual.widgets import DataTable, Footer, Input, Label, Static
 from textual.worker import get_current_worker
 
 from collie import events as events_mod
-from collie.events import is_today, local_time, plural
 from collie.config import Config
+from collie.events import is_today, local_time, plural
 from collie.herdr import Herdr, HerdrError
 
 STATUS_ORDER = {"blocked": 0, "working": 1, "done": 2, "idle": 3, "unknown": 4}

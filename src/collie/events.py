@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -42,11 +42,11 @@ def is_today(ts: str) -> bool:
         when = datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone()
     except (ValueError, AttributeError):
         return False
-    return when.date() == datetime.now(timezone.utc).astimezone().date()
+    return when.date() == datetime.now(UTC).astimezone().date()
 
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def plural(n: int, noun: str) -> str:
