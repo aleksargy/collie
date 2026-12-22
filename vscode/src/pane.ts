@@ -20,6 +20,14 @@ export interface Chat {
   text: string;
 }
 
+/** A chat that isn't running any more. */
+export interface OldChat {
+  session: string;
+  title: string;
+  /** When something was last written in it. */
+  at: number;
+}
+
 export interface ChangedFile {
   file: string;
   name: string;
@@ -47,6 +55,8 @@ export interface Project {
   here: boolean;
   chats: Chat[];
   quiet: Chat[];
+  /** Those that aren't running any more. Only for the project of this window. */
+  old: { session: string; title: string; text: string }[];
   /** Only for the project of this window. Missing while nobody has looked yet. */
   files?: ChangedFile[];
   notes: NoteLine[];
@@ -75,6 +85,7 @@ export interface Pane {
 export type Click =
   | { do: "ready" | "setUp" | "pickProjects" | "newGroup" | "showHidden" | "allSettings" | "testNotification" | "startOver" | "trust" }
   | { do: "open"; key: string }
+  | { do: "openOld"; session: string }
   | { do: "go" | "newChat" | "changes" | "updateNotes"; root: string }
   | { do: "file"; file: string }
   | { do: "notify"; root: string; value: Notify }
@@ -99,6 +110,7 @@ export interface Facts extends Omit<Pane, "waiting" | "sections"> {
   /** The project this window is for. */
   here: string | undefined;
   files: ChangedFile[] | undefined;
+  old: OldChat[];
   branchOf: (root: string) => string;
   notifyOf: (root: string) => Notify;
   now: number;
@@ -127,7 +139,7 @@ export function paneOf(facts: Facts): Pane {
 }
 
 function projectFor(facts: Facts, rows: Row[], roots: string[], root: string): Project {
-  const { notebook, here, files, branchOf, notifyOf, now } = facts;
+  const { notebook, here, files, old, branchOf, notifyOf, now } = facts;
   const chats = rows.filter((r) => r.root === root);
   const inBucket = (b: Bucket) => chats.filter((r) => r.bucket === b).map((r) => chatOf(r, now));
   return {
@@ -137,6 +149,7 @@ function projectFor(facts: Facts, rows: Row[], roots: string[], root: string): P
     here: root === here,
     chats: [...inBucket("needs"), ...inBucket("finished"), ...inBucket("working")],
     quiet: inBucket("quiet"),
+    old: root === here ? old.map(({ session, title, at }) => ({ session, title, text: ago(now - at) })) : [],
     ...(root === here && files ? { files } : {}),
     notes: notesFor(notebook, roots, root),
     notify: notifyOf(root),

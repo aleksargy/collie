@@ -160,14 +160,15 @@ function projectRow(p: Project): HTMLElement {
       ...(isOpen ? chats.map(chatRow) : []),
     );
   }
-  const quietIsOpen = kept.unfolded.includes(`quiet:${root}`);
+  const earlier = [...p.quiet.map(chatRow), ...p.old.map(oldRow)];
+  const earlierIsOpen = kept.unfolded.includes(`earlier:${root}`);
   return el(
     "section",
     { class: "project here", ...about },
     el("div", { class: "row", title: root }, name, !isContainer && el("span", { class: "end" }, p.place)),
     ...p.chats.map(chatRow),
-    p.quiet.length > 0 && button(`quiet:${root}`, "row quiet", () => fold(`quiet:${root}`), mark(quietIsOpen ? "▾" : "▸"), el("span", { class: "what" }, plural(p.quiet.length, "quiet chat"))),
-    ...(quietIsOpen ? p.quiet.map(chatRow) : []),
+    earlier.length > 0 && button(`earlier:${root}`, "row quiet", () => fold(`earlier:${root}`), mark(earlierIsOpen ? "▾" : "▸"), el("span", { class: "what" }, "Earlier chats")),
+    ...(earlierIsOpen ? earlier : []),
     ...filesOf(p),
     el("div", { class: "row" }, button("newChat", "act end", () => send({ do: "newChat", root }), "+ New chat")),
   );
@@ -200,6 +201,16 @@ function chatRow(chat: Chat): HTMLElement {
     mark(MARKS[chat.state]),
     el("span", { class: "what" }, chat.title),
     el("span", { class: "end" }, chat.text),
+  );
+}
+
+function oldRow({ session, title, text }: Project["old"][number]): HTMLElement {
+  return el(
+    "button",
+    { class: "row chat quiet", title, "data-id": `old:${session}`, click: () => send({ do: "openOld", session }) },
+    mark(MARKS.quiet),
+    el("span", { class: "what" }, title),
+    el("span", { class: "end" }, text),
   );
 }
 

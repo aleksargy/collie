@@ -1,7 +1,7 @@
-// One chat as the lists and the cockpit show it.
+// One chat as Collie's lists show it.
 
 import { shownBucket, type Bucket, type Entry } from "./ledger.ts";
-import { isPlaceholder, projectOf, titleOf } from "./projects.ts";
+import { isPlaceholder, ownFolder, projectOf, titleOf } from "./projects.ts";
 
 export interface Row {
   key: string;
@@ -13,15 +13,16 @@ export interface Row {
   worktree?: string;
 }
 
-export function toRow(key: string, entry: Entry, seenAt: number | undefined): Row {
+/** `transcript` is where to read what the chat is about, if that isn't the usual place. */
+export function toRow(key: string, entry: Entry, seenAt: number | undefined, transcript?: string): Row {
   const { root, name, worktree } = projectOf(entry.agent.cwd);
   const bucket = shownBucket(entry, seenAt);
-  return { key, entry, bucket, title: titleOf(entry.agent), project: name, root, ...(worktree ? { worktree } : {}) };
+  return { key, entry, bucket, title: titleOf(entry.agent, transcript), project: name, root, ...(worktree ? { worktree } : {}) };
 }
 
 /** Claude Code starts a chat as soon as its pane opens. Until someone writes in it, there is nothing to list. */
 export function isBlank({ entry, title }: Row): boolean {
-  return entry.bucket === "quiet" && entry.agent.kind === "interactive" && isPlaceholder(title, entry.agent.cwd);
+  return entry.bucket === "quiet" && entry.agent.kind === "interactive" && isPlaceholder(title, ownFolder(entry.agent));
 }
 
 /** Longest wait first where someone is waiting, newest first everywhere else. */

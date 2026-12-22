@@ -12,7 +12,8 @@ import * as path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { quote } from "./shell.ts";
 import { dirNameOf, notesDirOf } from "./notes.ts";
-import { defaultConfigDir, readStart } from "./projects.ts";
+import { defaultConfigDir } from "./projects.ts";
+import { isFromExtension } from "./transcripts.ts";
 
 const HOME = ".collie";
 const PREFIX = "window-";
@@ -20,6 +21,8 @@ const PREFIX = "window-";
 const COPIES = "copies";
 /** The name of the terminal that opens where the project is. Also in package.json. */
 const TERMINAL = "Project";
+/** The mark on a project that the person trusts. */
+const TRUSTED = "trusted";
 
 const PROGRAM = `#!/bin/sh
 # Written by Collie, which has the setting claudeCode.claudeProcessWrapper point here.
@@ -51,8 +54,9 @@ if [ "$chat" ]; then
   for p in "$here"/projects/*; do [ -f "$p/chats/$chat.jsonl" ] && project=$p; done
 fi
 [ -x "$project/start" ] || exec "$@"
-# A project's settings can run programs, so they are only for projects that the person trusts.
-if [ "$sources" != user ]; then
+# A project's settings can run programs, so they are only for projects that the person trusts. Asking Claude Code
+# takes a moment, so Collie leaves a mark once it has.
+if [ "$sources" != user ] && [ ! -e "$project/${TRUSTED}" ]; then
   case $("$project/start" "$claude" --setting-sources user workspace-trust --json 2>/dev/null </dev/null) in
     *'"trusted":false'*)
       echo "Claude Code doesn't work in this project until you say that you trust it. To be asked again, choose “+ New chat” in Collie." >&2
@@ -66,6 +70,12 @@ const START_HERE = `#!/bin/sh
 # Written by Collie. Starts Claude Code in this project.
 cd "$(dirname "$0")/folder" && cd "$(pwd -P)" && exec "$@"
 `;
+
+/** Every project has terminals of its own. Without these settings, VS Code lists those of all projects beside each one. */
+export const QUIET_TERMINALS = {
+  "terminal.integrated.tabs.enabled": false,
+  "terminal.integrated.tabs.description": "",
+};
 
 export class OneWindow {
   readonly dir: string;
@@ -121,20 +131,29 @@ export class OneWindow {
       // Without this, VS Code asks which of the two folders a new terminal is for.
       "terminal.integrated.cwd": path.join(this.dir, "open", "folder"),
       [`terminal.integrated.defaultProfile.${system}`]: TERMINAL,
+      ...QUIET_TERMINALS,
     };
     fs.writeFileSync(this.file, `${JSON.stringify({ folders: [{ path: HOME }, { path: root }], settings }, null, 2)}\n`);
   }
 
-  /** From now on, new chats start in this project. `start` is a script that starts them somewhere else, in a container. */
+  /** From now on, new chats start in this project. `start` is as in `know`. */
   show(root: string, start?: string): void {
+    this.know(root, start);
+    link(this.projectDir(root), path.join(this.dir, "open"));
+  }
+
+  /** Writes down how the project's chats start. `start` is a script that starts them somewhere else, in a container. */
+  know(root: string, start = START_HERE): void {
     const project = this.projectDir(root);
     fs.mkdirSync(project, { recursive: true });
     link(root, path.join(project, "folder"));
-    writeProgram(path.join(project, "start"), start ?? START_HERE);
-    const chats = start === undefined ? path.join(this.transcripts, notesDirOf(root)) : path.join(project, COPIES);
+    if (readFile(this.startOf(root)) !== start) {
+      this.setTrusted(root, false); // another container, for example
+      writeProgram(this.startOf(root), start);
+    }
+    const chats = start === START_HERE ? path.join(this.transcripts, notesDirOf(root)) : path.join(project, COPIES);
     fs.mkdirSync(chats, { recursive: true });
     link(chats, this.chatsOf(root));
-    link(project, path.join(this.dir, "open"));
   }
 
   /** Like `show`, but its chats start the way they did the last time. */
@@ -143,9 +162,20 @@ export class OneWindow {
     else this.show(root);
   }
 
-  /** The script that starts Claude Code in the project on show. */
-  get start(): string {
-    return path.join(this.dir, "open", "start");
+  /** The script that starts Claude Code in the project. */
+  startOf(root: string): string {
+    return path.join(this.projectDir(root), "start");
+  }
+
+  isTrusted(root: string): boolean {
+    return fs.existsSync(path.join(this.projectDir(root), TRUSTED));
+  }
+
+  /** Only for what Claude Code itself has said. */
+  setTrusted(root: string, isTrusted: boolean): void {
+    const mark = path.join(this.projectDir(root), TRUSTED);
+    if (isTrusted) fs.writeFileSync(mark, "");
+    else fs.rmSync(mark, { force: true });
   }
 
   /** The project's old chats. For a project in a container, Collie keeps copies here, because Claude Code can't look in there. */
@@ -177,11 +207,6 @@ export class OneWindow {
   }
 }
 
-/** What is in these files isn't documented (looked up in 2.1.355). If it changes, Collie starts a new chat instead. */
-function isFromExtension(file: string): boolean {
-  return readStart(file, 512 * 1024).split("\n").some((line) => line.includes('"type":"user"') && line.includes('"entrypoint":"claude-vscode"'));
-}
-
 function writeProgram(file: string, text: string): void {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, text, { mode: 0o700 });
@@ -195,6 +220,14 @@ function link(target: string, at: string): void {
   fs.rmSync(tmp, { force: true });
   fs.symlinkSync(target, tmp);
   fs.renameSync(tmp, at);
+}
+
+function readFile(file: string): string | undefined {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return undefined;
+  }
 }
 
 function readLink(file: string): string | undefined {

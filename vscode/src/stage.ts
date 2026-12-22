@@ -1,17 +1,27 @@
 // Collie's window at work: shows a project's files, open tabs and terminal in place of another's. See oneWindow.ts.
 
+import * as fs from "node:fs";
 import * as vscode from "vscode";
 import type { Container } from "./containers.ts";
 import { claudeIn, copyChats, findEntrance, nameLikeHere, shellIn, startContainer, wantsContainer, type Entrance } from "./entrance.ts";
 import { startScript, type OneWindow } from "./oneWindow.ts";
 import { projectOf } from "./projects.ts";
 import { bringBack, putAway, type Tabs } from "./tabs.ts";
-import { readTrust, recordTrust } from "./trust.ts";
+import { readTrust, recordTrust, type Trust } from "./trust.ts";
 
 const TABS = "tabs:";
 const COPY_MS = 20_000;
-/** The first time, copy the chats of the last 30 days. */
+/** The first time, copy the chats of the last 30 days. Claude Code deletes older ones, unless someone changed that. */
 const FIRST_MINUTES = 30 * 24 * 60;
+
+/** Chats on their way out of a container. */
+interface Copying {
+  /** The ids of those that have arrived. */
+  arrived: Set<string>;
+  /** Called each time that one has. */
+  listeners: Set<() => void>;
+  all: Promise<void>;
+}
 
 export interface Surroundings {
   one: OneWindow;
@@ -36,7 +46,18 @@ export class Stage implements vscode.Disposable {
   private readonly latest = new Map<string, vscode.Terminal>();
   /** The way into the dev container of the project on show. */
   private entrance: Entrance | undefined;
-  private copiedAt = 0;
+  /** What Collie found out before about the way into each project, so that it needn't ask docker again. Undefined for one without a container. */
+  private readonly ways = new Map<string, Entrance | undefined>();
+  /** The dev containers that were running a moment ago. */
+  private running: Container[] = [];
+  /** The containers that know the project's folder by its name on this computer. */
+  private readonly named = new Set<string>();
+  /** The projects that Claude Code was asked about, whether the person trusts them. Its extension asks once per window too. */
+  private readonly asked = new Set<string>();
+  private readonly prepared = new Set<string>();
+  /** When each project's chats were last copied, and what is being copied now. */
+  private readonly copiedAt = new Map<string, number>();
+  private readonly copying = new Map<string, Copying>();
   private isBusy = false;
   private isReady = false;
   /** VS Code asks for the window's first terminal early. This resolves once Collie knows where terminals belong. */
@@ -80,8 +101,8 @@ export class Stage implements vscode.Disposable {
       const { root: before } = this;
       if (!(await changeFolder(root))) return false;
       if (before !== undefined) await this.around.memory.update(TABS + before, await putAway());
-      await this.point(root);
-      await this.settle(root);
+      await Promise.all([this.point(root), this.bringTabs(root)]);
+      await this.showTerminal(root);
       return true;
     } finally {
       this.isBusy = false;
@@ -97,32 +118,66 @@ export class Stage implements vscode.Disposable {
     this.setOut();
     if (way === "unreachable" && one.isInContainer(root)) one.showAsBefore(root);
     else one.show(root, this.entrance && startScript(claudeIn(this.entrance, "-i")));
-    this.copiedAt = 0;
-    await this.copyChats(root);
+    if (way !== "unreachable") this.copyChats(root);
     const isNew = way !== "unreachable" && (await this.askForTrust(root));
     return isNew || (typeof way === "object" && !way.isRunning);
   }
 
   /** Asks whether the person trusts the project, unless they said so before. True if they say yes now. */
   async askForTrust(root: string): Promise<boolean> {
+    const { one } = this.around;
     const claude = this.around.claude();
     if (!claude) return false;
-    const command = [this.around.one.start, claude];
-    const trust = await readTrust(command, root);
+    if (one.isTrusted(root)) {
+      // Only to make sure, so nobody has to wait for it.
+      if (!this.asked.has(root)) void this.readTrust(root, claude);
+      return false;
+    }
+    const trust = await this.readTrust(root, claude);
     if (!trust || trust.trusted) return false;
     const go = "Trust Project";
     const detail = "Before each chat, Claude Code reads the project's own settings. They can run programs: hooks, helper commands and MCP servers. Say yes only if you made this project or know who did.";
     if ((await vscode.window.showWarningMessage(`Do you trust ${projectOf(root).name}, so that Claude Code can work in it?`, { modal: true, detail }, go)) !== go) return false;
-    await recordTrust(command, root, trust);
+    await recordTrust([one.startOf(root), claude], root, trust);
+    one.setTrusted(root, true);
     return true;
   }
 
-  /** Shows the open files and the terminal of the project whose folder is open. */
-  async settle(root: string): Promise<void> {
+  private async readTrust(root: string, claude: string): Promise<Trust | undefined> {
+    const { one } = this.around;
+    this.asked.add(root);
+    const trust = await readTrust([one.startOf(root), claude], root);
+    one.setTrusted(root, trust?.trusted ?? false);
+    return trust;
+  }
+
+  /** Shows the files that were open in the project the last time. */
+  async bringTabs(root: string): Promise<void> {
     await this.around.memory.update("shown", root);
     const tabs = this.around.memory.get<Tabs>(TABS + root);
     if (tabs) await bringBack(tabs);
-    await this.showTerminal(root);
+  }
+
+  /** Finds out now what showing these projects will need, so that it is quick when someone wants to see them. Once for each. */
+  async prepare(roots: string[]): Promise<void> {
+    const { one, log } = this.around;
+    const [docker, claude] = [this.around.docker(), this.around.claude()];
+    for (const root of roots) {
+      if (this.prepared.has(root) || this.ways.has(root) || root === this.root || !fs.existsSync(root)) continue;
+      this.prepared.add(root);
+      try {
+        const way = docker ? await findEntrance(docker, root) : undefined;
+        if (this.ways.has(root) || (way && !way.isRunning)) continue;
+        if (way) await this.nameLikeHere(way);
+        one.know(root, way && startScript(claudeIn(way, "-i")));
+        this.ways.set(root, way);
+        if (claude) await this.readTrust(root, claude);
+        this.copyChats(root);
+        await this.copying.get(root)?.all;
+      } catch (e) {
+        log.warn(`Nothing prepared for ${root}: ${(e as Error).message}`);
+      }
+    }
   }
 
   /** Whether the tabs in this window are those of another project: VS Code brought them back, and another project came on show while the window was closed. */
@@ -166,14 +221,19 @@ export class Stage implements vscode.Disposable {
     const { name } = projectOf(root);
     const docker = this.around.docker();
     if (!docker) return undefined;
+    const up = this.running.filter((c) => projectOf(c.folder).root === root).map((c) => c.id);
+    const known = this.ways.get(root);
+    if (known && up.includes(known.container.id)) return { ...known, isRunning: true };
+    if (this.ways.has(root) && !known && !up.length) return undefined;
     try {
       const found = await findEntrance(docker, root);
+      this.ways.set(root, found);
       if (!found) return undefined;
       if (!found.isRunning) {
         const title = `Starting the dev container of ${name}…`;
         await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, () => startContainer(found));
       }
-      await nameLikeHere(found).catch((e: Error) => log.warn(`No second name for ${root} in its container: ${e.message}`));
+      await this.nameLikeHere(found);
       log.info(`${name} works in the container ${found.container.id}, as ${found.container.user} in ${found.container.mount}.`);
       return found;
     } catch (e) {
@@ -182,6 +242,13 @@ export class Stage implements vscode.Disposable {
       this.offer(root, `Collie can't reach the dev container of ${name}. Is Docker running?`, "Try Again");
       return "unreachable";
     }
+  }
+
+  private async nameLikeHere(way: Entrance): Promise<void> {
+    const { id, folder } = way.container;
+    if (this.named.has(id)) return;
+    this.named.add(id);
+    await nameLikeHere(way).catch((e: Error) => this.around.log.warn(`No second name for ${folder} in its container: ${e.message}`));
   }
 
   private offer(root: string, text: string, button: string): void {
@@ -197,6 +264,7 @@ export class Stage implements vscode.Disposable {
   /** Called every few seconds, with the dev containers that are running. */
   async look(running: Container[]): Promise<void> {
     const { root } = this;
+    this.running = running;
     if (root === undefined || this.isBusy || !this.isReady) return;
     this.isBusy = true;
     try {
@@ -204,7 +272,7 @@ export class Stage implements vscode.Disposable {
       // Someone opened the container, or built a new one.
       if (now && now.id !== this.entrance?.container.id) {
         if (await this.point(root)) this.around.onReachable();
-      } else if (now) await this.copyChats(root);
+      } else if (now) this.copyChats(root);
       else if (this.entrance) await this.noticeStop(root, this.entrance);
     } finally {
       this.isBusy = false;
@@ -220,14 +288,44 @@ export class Stage implements vscode.Disposable {
     else this.offer(root, `The dev container of ${projectOf(root).name} has stopped, and the chats in it too. VS Code stops a container when you close its window.`, "Start It Again");
   }
 
-  /** Copies the project's chats out of its container. */
-  async copyChats(root: string, now = false): Promise<void> {
-    const { entrance } = this;
-    const age = Date.now() - this.copiedAt;
-    if (!entrance || (!now && age < COPY_MS)) return;
-    const minutes = this.copiedAt === 0 ? FIRST_MINUTES : Math.ceil(age / 60_000) + 1;
-    this.copiedAt = Date.now();
-    await copyChats(entrance, this.around.one.chatsOf(root), minutes).catch((e: Error) => this.around.log.warn(`Old chats: ${e.message}`));
+  /** Copies the project's chats out of its container, unless that was just done. Nobody waits for it. */
+  private copyChats(root: string): void {
+    const { one, log } = this.around;
+    const way = this.ways.get(root);
+    const [now, last] = [Date.now(), this.copiedAt.get(root)];
+    if (!way || this.copying.has(root) || (last !== undefined && now - last < COPY_MS)) return;
+    const minutes = last === undefined ? FIRST_MINUTES : Math.ceil((now - last) / 60_000) + 1;
+    const arrived = new Set<string>();
+    const listeners = new Set<() => void>();
+    const copy = async () => {
+      try {
+        for await (const id of copyChats(way, one.chatsOf(root), minutes)) {
+          arrived.add(id);
+          for (const tell of listeners) tell();
+        }
+        this.copiedAt.set(root, now);
+      } catch (e) {
+        log.warn(`Couldn't copy all chats of ${root} out of its container: ${(e as Error).message}`);
+      } finally {
+        this.copying.delete(root);
+      }
+    };
+    this.copying.set(root, { arrived, listeners, all: copy() });
+  }
+
+  /** Waits for a chat that is on its way out of the project's container. Without `id`, for the newest one from Claude Code's extension. */
+  async waitForChat(root: string, id?: string): Promise<void> {
+    const copying = this.copying.get(root);
+    if (!copying) return;
+    const { arrived, listeners, all } = copying;
+    // The newest come first, so whichever is there first is the one.
+    const isThere = () => (id === undefined ? arrived.size > 0 && !this.around.one.chatsIn(root).next().done : arrived.has(id));
+    if (isThere()) return;
+    let tell = () => {};
+    const enough = new Promise<void>((resolve) => (tell = () => isThere() && resolve()));
+    listeners.add(tell);
+    await Promise.race([enough, all]);
+    listeners.delete(tell);
   }
 }
 

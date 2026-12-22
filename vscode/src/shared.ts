@@ -30,7 +30,7 @@ const LOCK_STALE_MS = 30_000;
 const CLAIM_KEEP_MS = 60 * 60_000;
 const MESSAGE_KEEP_MS = 15_000;
 /** A window that is only just opening needs longer to get to its messages, most of all with a container. */
-const OPENING_KEEP_MS = 3 * 60_000;
+export const OPENING_KEEP_MS = 3 * 60_000;
 /** A chat can be missing for a while, for example while its container is stopped. */
 const HIDDEN_KEEP_MS = 7 * 24 * 60 * 60_000;
 

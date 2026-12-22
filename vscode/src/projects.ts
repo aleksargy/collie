@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { Agent } from "./agents.ts";
+import { firstPromptIn, readStart } from "./transcripts.ts";
 
 export interface Project {
   root: string;
@@ -66,16 +67,25 @@ const titles = new Map<string, string>();
  * The agent's name. Claude Code calls a new chat something like `my-app-3f` until it has a title, and
  * three of those side by side are no help. Until then, use the first thing the person asked.
  */
-export function titleOf(a: Agent, configDir = defaultConfigDir()): string {
-  const name = a.name ?? path.basename(a.cwd);
-  if (a.name && !isPlaceholder(a.name, a.cwd)) return a.name;
+export function titleOf(a: Agent, transcript = transcriptOf(a)): string {
+  const name = a.name ?? path.basename(ownFolder(a));
+  if (a.name && !isPlaceholder(a.name, ownFolder(a))) return a.name;
   if (!a.sessionId) return name;
   let title = titles.get(a.sessionId);
   if (title === undefined) {
-    title = firstPrompt(a, configDir);
+    title = firstPromptIn(transcript);
     if (title) titles.set(a.sessionId, title);
   }
   return title || name;
+}
+
+/** The agent's folder by the name it has where the agent runs. In a container that is another one. */
+export function ownFolder({ cwd, container: c }: Agent): string {
+  return c ? path.posix.join(c.mount, path.relative(c.folder, cwd)) : cwd;
+}
+
+export function transcriptOf(a: Agent, configDir = defaultConfigDir()): string {
+  return path.join(configDir, "projects", a.cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${a.sessionId}.jsonl`);
 }
 
 /** Whether a tab with this label shows the chat with this title. Long labels end in "…". */
@@ -91,45 +101,4 @@ export function isPlaceholder(name: string, cwd: string): boolean {
 
 export function defaultConfigDir(): string {
   return process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
-}
-
-/** Claude Code documents where transcripts are, but not what is in them. If this stops working, the name is used. */
-function firstPrompt(a: Agent, configDir: string): string {
-  const file = path.join(configDir, "projects", a.cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${a.sessionId}.jsonl`);
-  for (const line of readStart(file, 512 * 1024).split("\n")) {
-    if (!line.includes('"user"')) continue;
-    try {
-      const entry = JSON.parse(line);
-      if (entry.type !== "user" || entry.isMeta || entry.isSidechain) continue;
-      const content = entry.message?.content;
-      const texts: string[] =
-        typeof content === "string"
-          ? [content]
-          : (content ?? []).filter((b: { type: string }) => b.type === "text").map((b: { text: string }) => b.text);
-      // Editors put context in tags before the person's own words.
-      const own = texts.map((t) => t.trim()).find((t) => t && !t.startsWith("<"));
-      if (own) return shorten(own.split("\n")[0]!);
-    } catch {
-      // A line cut off by the size limit, or a format this version doesn't know.
-    }
-  }
-  return "";
-}
-
-function shorten(s: string): string {
-  return s.length > 60 ? `${s.slice(0, 57).trimEnd()}…` : s;
-}
-
-/** Empty when there is no such file. */
-export function readStart(file: string, limit = 4096): string {
-  let fd: number | undefined;
-  try {
-    fd = fs.openSync(file, "r");
-    const buf = Buffer.alloc(limit);
-    return buf.toString("utf8", 0, fs.readSync(fd, buf, 0, limit, 0));
-  } catch {
-    return "";
-  } finally {
-    if (fd !== undefined) fs.closeSync(fd);
-  }
 }

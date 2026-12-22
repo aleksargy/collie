@@ -1,11 +1,13 @@
 // The way into a project's dev container from Collie's window, so that the container needs no window of its own.
 
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { childEnv } from "./claude.ts";
 import { docker, FOLDER_LABEL, metadataOf, readContainer, type Container } from "./containers.ts";
 import { dirNameOf } from "./notes.ts";
 import { projectOf } from "./projects.ts";
-import { run } from "./shell.ts";
 
 export interface Entrance {
   docker: string;
@@ -80,9 +82,18 @@ export function claudeIn(e: Entrance, flags: "-i" | "-it"): string[] {
   return [...execIn(e, flags), "sh", "-c", CLAUDE, "claude"];
 }
 
+// Without any settings of its own, zsh starts with a page of questions. It asks when the folder that ZDOTDIR names
+// has no settings either. So it gets one with a file in it, which cleans up after itself.
 const SHELL = `
 shell=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7)
-case $shell in "" | /bin/sh) shell=$(command -v bash || echo /bin/sh) ;; esac
+case $shell in
+  "" | /bin/sh) shell=$(command -v bash || echo /bin/sh) ;;
+  */zsh)
+    if [ -z "$ZDOTDIR" ] && ! ls ~/.zshenv ~/.zprofile ~/.zshrc ~/.zlogin 2>/dev/null | grep -q . && ZDOTDIR=$(mktemp -d); then
+      echo 'rm -r "$ZDOTDIR"; unset ZDOTDIR' >"$ZDOTDIR/.zshenv"
+      export ZDOTDIR
+    fi ;;
+esac
 exec "$shell" -l`;
 
 export function shellIn(e: Entrance): string[] {
@@ -99,13 +110,86 @@ export async function nameLikeHere({ docker: program, container: c }: Entrance):
   await docker(program, ["exec", "-u", "root", c.id, "sh", "-c", script, "sh", c.folder, c.mount]);
 }
 
+/** What the script below ends with when the copy is of something else. */
+const OTHER = 3;
+
+/** The size, the time and the name of each chat. */
 const CHATS = `
 cd "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$1" 2>/dev/null || exit 0
-files=$(find . -maxdepth 1 -name '*.jsonl' -mmin "-$2")
-[ -z "$files" ] || tar -cf - $files`;
+find . -maxdepth 1 -name '*.jsonl' -mmin "-$2" -exec stat -c '%s %Y %n' {} +`;
 
-/** Copies the chats that changed in the last minutes from the container into a folder on this computer. */
-export async function copyChats({ container: c }: Entrance, to: string, minutes: number): Promise<void> {
-  const packed = await run(c, CHATS, [dirNameOf(c.mount), String(minutes)]);
-  if (packed.length) await run(undefined, `tar -xf - -C "$1"`, [to], packed);
+// The part of the file $2 that starts at byte $3 and is $4 long. The $5 bytes before it must have the hash $6.
+const PART = `
+cd "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$1" || exit 1
+[ "$5" = 0 ] || [ "$(tail -c "+$(($3 - $5 + 1))" "$2" | head -c "$5" | sha256sum | cut -d ' ' -f 1)" = "$6" ] || exit ${OTHER}
+tail -c "+$(($3 + 1))" "$2" | head -c "$4"`;
+/** How many bytes tell whether a copy is the start of the chat as it is now. */
+const PROOF = 4096;
+
+interface ChatFile {
+  name: string;
+  size: number;
+  /** In seconds. */
+  time: number;
+}
+
+/**
+ * Copies the chats that changed in the last minutes from the container into a folder on this computer, the newest
+ * ones first. After each one, it says which it was. A chat can have hundreds of megabytes, but only ever grows, so of
+ * one that is there already, only the new part is copied.
+ */
+export async function* copyChats(e: Entrance, to: string, minutes: number): AsyncGenerator<string> {
+  const slug = dirNameOf(e.container.mount);
+  const { id, user } = e.container;
+  const lines = (await docker(e.docker, ["exec", "-u", user, id, "sh", "-c", CHATS, "sh", slug, String(minutes)], 20_000)).split("\n").filter(Boolean);
+  const files = lines.map((line): ChatFile => {
+    const [size, time, ...name] = line.split(" ");
+    return { size: Number(size), time: Number(time), name: path.basename(name.join(" ")) };
+  });
+  for (const file of files.sort((a, b) => b.time - a.time)) {
+    await copyChat(e, slug, file, path.join(to, file.name));
+    yield path.basename(file.name, ".jsonl");
+  }
+}
+
+async function copyChat(e: Entrance, slug: string, { name, size, time }: ChatFile, to: string): Promise<void> {
+  const has = fs.statSync(to, { throwIfNoEntry: false })?.size ?? 0;
+  if (has === size) return;
+  const isGrown = has > 0 && has < size && (await copyPart(e, slug, name, has, size, to));
+  if (!isGrown) {
+    const whole = `${to}.part`;
+    fs.rmSync(whole, { force: true });
+    await copyPart(e, slug, name, 0, size, whole);
+    fs.renameSync(whole, to);
+  }
+  fs.utimesSync(to, time, time); // Claude Code sorts by it
+}
+
+/** Adds what comes after `from` to the file `to`. False if what is there isn't the start of the chat. */
+function copyPart({ docker: program, container: c }: Entrance, slug: string, name: string, from: number, size: number, to: string): Promise<boolean> {
+  const proof = Math.min(from, PROOF);
+  const args = [slug, name, from, size - from, proof, proof ? hashBefore(to, from, proof) : ""].map(String);
+  const out = fs.openSync(to, "a", 0o600);
+  return new Promise<boolean>((resolve, reject) => {
+    const child = spawn(program, ["exec", "-u", c.user, c.id, "sh", "-c", PART, "sh", ...args], { env: childEnv(), stdio: ["ignore", out, "pipe"] });
+    let problem = "";
+    child.stderr!.on("data", (d: Buffer) => (problem += d));
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === OTHER) resolve(false);
+      else if (code === 0 && fs.fstatSync(out).size === size) resolve(true);
+      else reject(new Error(problem.trim() || `Only a part of ${name} arrived`));
+    });
+  }).finally(() => fs.closeSync(out));
+}
+
+function hashBefore(file: string, end: number, length: number): string {
+  const bytes = Buffer.alloc(length);
+  const fd = fs.openSync(file, "r");
+  try {
+    fs.readSync(fd, bytes, 0, length, end - length);
+  } finally {
+    fs.closeSync(fd);
+  }
+  return createHash("sha256").update(bytes).digest("hex");
 }

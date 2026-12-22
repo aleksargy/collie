@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { after, test } from "node:test";
-import { claudeIn, remoteEnv, type Entrance } from "../src/entrance.ts";
+import { claudeIn, copyChats, remoteEnv, type Entrance } from "../src/entrance.ts";
 import { OneWindow, startScript } from "../src/oneWindow.ts";
 import { dirNameOf } from "../src/notes.ts";
 import { quote } from "../src/shell.ts";
@@ -61,6 +61,14 @@ test("a project that isn't trusted gets no chats", unix, () => {
   one.show(api);
   assert.match(start("--setting-sources=user,project,local"), /until you say that you trust it/);
   assert.match(start("--setting-sources", "user,project", "--verbose"), /until you say that you trust it/);
+  // Collie leaves a mark, so that not every chat has to ask. It doesn't outlive a change of where the chats start.
+  one.setTrusted(api, true);
+  assert.equal(start("--verbose"), api);
+  one.show(api);
+  assert.equal(start("--verbose"), api);
+  one.know(api, "#!/bin/sh\necho container\n");
+  assert.equal(one.isTrusted(api), false);
+  one.show(api);
   // Without the project's settings, nothing of the project can run.
   assert.equal(start("--setting-sources", "user", "--version"), api);
   // What Claude Code's extension asks for the window is about the empty folder.
@@ -164,6 +172,43 @@ test("finds claude in a container, and keeps what a profile prints out of the wa
   assert.equal(execFileSync(docker!, [...args, "--verbose", "a b"], { input: "in, ", encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] }), "in, 2.1.10 --verbose a b\n");
   fs.rmSync(path.dirname(path.dirname(path.dirname(fresh!))), { recursive: true });
   assert.match(execFileSync(docker!, args, { input: "", encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] }), /^2\.1\.9/);
+});
+
+test("copies chats out of a container, and of one that grew only the new part", unix, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "collie-chats-"));
+  after(() => fs.rmSync(dir, { recursive: true }));
+  const [inside, copies] = [path.join(dir, ".claude/projects/-workspace"), path.join(dir, "copies")];
+  for (const d of [inside, copies]) fs.mkdirSync(d, { recursive: true });
+  const now = Math.floor(Date.now() / 1000);
+  const write = (name: string, text: string, age: number) => {
+    fs.writeFileSync(path.join(inside, name), text);
+    fs.utimesSync(path.join(inside, name), now - age, now - age);
+  };
+  const copy = async () => {
+    const seen: string[] = [];
+    for await (const id of copyChats(entrance(hereIs(dir)), copies, 60)) seen.push(id);
+    return seen;
+  };
+  const read = (name: string) => fs.readFileSync(path.join(copies, name), "utf8");
+  const long = "x".repeat(10_000);
+  write("a.jsonl", long, 100);
+  write("b.jsonl", "short\n", 50);
+  write("c d.jsonl", "z", 200);
+  write("old.jsonl", "old", 7200);
+  assert.deepEqual(await copy(), ["b", "a", "c d"]);
+  assert.deepEqual([read("a.jsonl"), read("b.jsonl"), read("c d.jsonl")], [long, "short\n", "z"]);
+  assert.equal(fs.statSync(path.join(copies, "a.jsonl")).mtimeMs, (now - 100) * 1000);
+
+  fs.writeFileSync(path.join(copies, "a.jsonl"), `Y${long.slice(1)}`); // to see that the start isn't copied again
+  write("a.jsonl", `${long}more\n`, 10);
+  write("b.jsonl", "something else\n", 20); // Claude Code wrote it anew
+  await copy();
+  assert.equal(read("a.jsonl"), `Y${long.slice(1)}more\n`);
+  assert.equal(read("b.jsonl"), "something else\n");
+  write("a.jsonl", "less", 5);
+  await copy();
+  assert.equal(read("a.jsonl"), "less");
+  assert.deepEqual(fs.readdirSync(copies).sort(), ["a.jsonl", "b.jsonl", "c d.jsonl"]);
 });
 
 test("fills in the variables that devcontainer.json refers to", () => {

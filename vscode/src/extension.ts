@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { waitingText } from "./agents.ts";
+import { waitingText, type Agent } from "./agents.ts";
 import { Changes, mergeChanges, type Change } from "./changes.ts";
 import { childEnv, findClaude, listAgents, newestClaudeCode } from "./claude.ts";
 import { ContainerAgents, findDocker, folderOfAuthority } from "./containers.ts";
@@ -12,15 +12,16 @@ import { canHide, isHidden, step, type EventKind } from "./ledger.ts";
 import { appOf, MacNotifier, showPlain } from "./macNotifier.ts";
 import { NotebookPane } from "./notebookPane.ts";
 import { onShowNow, type OnShow } from "./onShow.ts";
-import { OneWindow } from "./oneWindow.ts";
-import { listedProjects, paneOf, readNotify, type ChangedFile, type Click, type Drawing, type Notify } from "./pane.ts";
+import { OneWindow, QUIET_TERMINALS } from "./oneWindow.ts";
+import { listedProjects, paneOf, readNotify, type ChangedFile, type Click, type Drawing, type Notify, type OldChat } from "./pane.ts";
 import { PaneView } from "./paneView.ts";
 import { pickProjects } from "./pickProjects.ts";
 import { branchOf, isInside, isLabelOf, projectOf } from "./projects.ts";
 import { isBlank, sortRows, toRow, type Row } from "./rows.ts";
-import { Shared, speaker, type Win } from "./shared.ts";
+import { OPENING_KEEP_MS, Shared, speaker, type Win } from "./shared.ts";
 import { Stage } from "./stage.ts";
 import { readTheme, type Theme } from "./themes.ts";
+import { titleIn } from "./transcripts.ts";
 import { readTrust, recordTrust } from "./trust.ts";
 import { ancestorsOf, whereIs } from "./where.ts";
 
@@ -33,6 +34,8 @@ const HICCUP_MS = 30_000;
 /** Looking for changed files costs a few processes for each chat, and quiet chats rarely change any. */
 const COUNT_MS = 10_000;
 const COUNT_QUIET_MS = 60_000;
+/** How many chats that aren't running any more a project lists. */
+const MOST_OLD = 20;
 /** What one window can ask of another. Anything else in a message is the key of a chat to go to. */
 const START = "start:";
 const SHOW = "show:";
@@ -101,6 +104,14 @@ class Collie implements vscode.Disposable {
   /** Changing the project takes a moment. Of several clicks in that time, only the last one counts. */
   private turn = Promise.resolve();
   private turns = 0;
+  /** Until then, messages for this window's project are for another window. */
+  private deafUntil = 0;
+  /** The project that is about to come on show. */
+  private going: string | undefined;
+  /** The chats that were opened in this window since it is there. */
+  private readonly opened = new Set<string>();
+  /** The titles of old chats, by file and time. */
+  private readonly oldTitles = new Map<string, string>();
   /** False while Collie's window is still opening. */
   private isReady: boolean;
   private timer: NodeJS.Timeout | undefined;
@@ -252,6 +263,7 @@ class Collie implements vscode.Disposable {
       this.pane.draw();
       const docker = this.stage.isHere && this.docker();
       if (docker) await this.stage.look(await this.containers.open(docker, Date.now()));
+      if (this.stage.isHere && this.isReady) void this.stage.prepare(this.listed());
       void this.lookForFiles();
     } catch (e) {
       this.log.error(e as Error);
@@ -312,7 +324,7 @@ class Collie implements vscode.Disposable {
 
   private render(ok: boolean): void {
     const entries = ok ? (this.shared.state()?.entries ?? {}) : {};
-    const started = Object.entries(entries).map(([key, e]) => toRow(key, e, this.shared.seenAt(key)));
+    const started = Object.entries(entries).map(([key, e]) => toRow(key, e, this.shared.seenAt(key), this.transcriptOf(e.agent)));
     this.onShow = onShowNow(this.onShow, started.filter((r) => r.root === this.here));
     const listed = this.listed();
     const [all, elsewhere] = [true, false].map((yes) => started.filter((r) => !isBlank(r) && listed.includes(r.root) === yes)) as [Row[], Row[]];
@@ -336,6 +348,11 @@ class Collie implements vscode.Disposable {
     this.bar.backgroundColor = needs ? new vscode.ThemeColor("statusBarItem.warningBackground") : undefined;
     if (ok) this.bar.show();
     else this.bar.hide();
+  }
+
+  /** Collie keeps copies of the chats in containers. */
+  private transcriptOf({ container, cwd, sessionId }: Agent): string | undefined {
+    return container && path.join(this.one.chatsOf(projectOf(cwd).root), `${sessionId}.jsonl`);
   }
 
   // Notifications
@@ -527,7 +544,8 @@ class Collie implements vscode.Disposable {
     if (this.status === "error") {
       return { theme, problem: "Collie found Claude Code, but couldn't read its list of chats. Updating Claude Code often fixes this. “Show Log”, under the three dots above, says what went wrong." };
     }
-    const { here } = this;
+    const here = this.going ?? this.here;
+    const isGoing = here !== this.here;
     return {
       theme,
       pane: paneOf({
@@ -535,7 +553,8 @@ class Collie implements vscode.Disposable {
         notebook: this.notebook.content(),
         chosen: this.chosen,
         here,
-        files: this.filesHere()?.map((f) => fileLine(f, here!)),
+        files: isGoing ? undefined : this.filesHere()?.map((f) => fileLine(f, here!)),
+        old: isGoing || !this.stage.isHere || !here ? [] : this.oldChats(here),
         branchOf,
         notifyOf: (root) => this.notifyOf(root),
         now: Date.now(),
@@ -547,6 +566,23 @@ class Collie implements vscode.Disposable {
         isRestricted: this.stage.isHere && !vscode.workspace.isTrusted,
       }),
     };
+  }
+
+  /** Chats that someone had before and that aren't running any more, the newest first. */
+  private oldChats(root: string): OldChat[] {
+    const listed = new Set([...this.rows, ...this.hidden].map((r) => r.entry.agent.sessionId));
+    const found: OldChat[] = [];
+    for (const session of this.one.chatsIn(root)) {
+      if (listed.has(session)) continue;
+      const file = path.join(this.one.chatsOf(root), `${session}.jsonl`);
+      const at = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+      const key = `${file} ${at}`;
+      const title = this.oldTitles.get(key) ?? titleIn(file);
+      this.oldTitles.set(key, title);
+      if (title) found.push({ session, title, at });
+      if (found.length === MOST_OLD) break;
+    }
+    return found;
   }
 
   /** What the chats of this window's project changed. Undefined until every chat has been looked at. */
@@ -576,6 +612,9 @@ class Collie implements vscode.Disposable {
           if (row) await this.open(row);
           break;
         }
+        case "openOld":
+          if (this.here && [...this.one.chatsIn(this.here)].includes(click.session)) await this.openHere(this.here, click.session);
+          break;
         case "go":
           await this.go(click.root);
           break;
@@ -755,10 +794,15 @@ class Collie implements vscode.Disposable {
       }
     }
     await this.connect().catch((e: Error) => void vscode.window.showErrorMessage(e.message));
+    // A window from before Collie 0.6.1 doesn't have these yet. Whoever changed one keeps it.
+    const settings = vscode.workspace.getConfiguration();
+    for (const [name, value] of Object.entries(QUIET_TERMINALS)) {
+      if (settings.inspect(name)?.workspaceValue === undefined) await settings.update(name, value, vscode.ConfigurationTarget.Workspace);
+    }
     const { isUnsettled } = this.stage;
     const hadToWait = await this.stage.point(here);
-    if (isUnsettled) await this.stage.settle(here);
-    else await this.stage.showTerminal(here);
+    if (isUnsettled) await this.stage.bringTabs(here);
+    await this.stage.showTerminal(here);
     // Otherwise Claude Code has brought back the last chat by itself.
     if (isUnsettled || hadToWait) await this.showLastChat();
   }
@@ -839,19 +883,28 @@ class Collie implements vscode.Disposable {
   /** In Collie's window: puts another project in the place of the one on show. */
   private change(root: string, message?: string): Promise<void> {
     const mine = ++this.turns;
+    this.going = root;
+    this.pane.draw();
     this.turn = this.turn.then(async () => {
       if (mine !== this.turns) return;
+      const start = Date.now();
       try {
         await this.rememberChat();
-        if (!(await this.stage.show(root))) return;
+        const isThere = await this.stage.show(root);
+        if (mine === this.turns) this.going = undefined;
+        if (!isThere) return;
         this.render(true);
         this.pane.draw();
         if (message) await this.obey(message);
         else await this.showLastChat();
+        this.log.info(`${projectOf(root).name} is on show after ${Date.now() - start} ms.`);
         void this.lookForFiles();
       } catch (e) {
         this.log.error(e as Error);
         void vscode.window.showErrorMessage(`Collie couldn't change to ${projectOf(root).name}: ${(e as Error).message}`);
+      } finally {
+        if (mine === this.turns) this.going = undefined;
+        this.pane.draw();
       }
     });
     return this.turn;
@@ -867,24 +920,35 @@ class Collie implements vscode.Disposable {
   private async showLastChat(): Promise<void> {
     const { here } = this;
     if (!here || !(await openChatBar())) return;
+    const last = this.memory.get<string>(`chat:${here}`);
     const running = Object.entries(this.shared.state()?.entries ?? {}).filter(([, { agent }]) => agent.pid !== undefined);
+    const find = (session: string) => running.find(([, e]) => e.agent.sessionId === session) ?? [];
+    // Claude Code still has the chats that run in this window. Of others, it reads what is in the file.
+    if (last === undefined || !this.opened.has(last) || !find(last).length) await this.stage.waitForChat(here, last);
     this.onShow = { at: Date.now() };
-    for (const session of this.one.chatsIn(here, this.memory.get(`chat:${here}`))) {
-      const [key, entry] = running.find(([, e]) => e.agent.sessionId === session) ?? [];
+    for (const session of this.one.chatsIn(here, last)) {
+      const [key, entry] = find(session);
       // A chat that runs somewhere else can't be here too.
-      if (entry && whereIs(entry.agent, await ancestorsOf(entry.agent), await this.me(), []).in !== "chat") continue;
-      if (!(await openChat(session))) return;
-      this.onShow = { at: Date.now(), ...(key === undefined ? {} : { key }) };
+      if (entry && !this.opened.has(session) && whereIs(entry.agent, await ancestorsOf(entry.agent), await this.me(), []).in !== "chat") continue;
+      await this.openHere(here, session, key);
       return;
     }
     await vscode.commands.executeCommand("claude-vscode.newConversation");
   }
 
+  /** `key` is that of the chat's row, if it is running. */
+  private async openHere(root: string, session: string, key?: string): Promise<void> {
+    if (!(await openChat(session))) return;
+    this.opened.add(session);
+    this.onShow = { at: Date.now(), ...(key === undefined ? {} : { key }) };
+    await this.memory.update(`chat:${root}`, session);
+  }
+
   /** Goes to Collie's window. If there is none, this window becomes it, unless it is a container's. */
   private async toCollies(root: string, message?: string): Promise<void> {
-    if (message) this.shared.send(root, message);
     const open = this.shared.windows(Date.now()).find((w) => w.isCollies);
     if (open) {
+      this.sendAway(root, message);
       await this.goToWindow(open, SHOW + root);
       return;
     }
@@ -892,8 +956,16 @@ class Collie implements vscode.Disposable {
     await this.connect();
     this.one.write(root);
     this.one.showAsBefore(root);
+    this.sendAway(root, message);
     const how = this.place === undefined ? { forceReuseWindow: true } : { forceNewWindow: true };
     await vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.file(this.one.file), how);
+  }
+
+  /** For the window that will show the project. This one may be for the same project, and would do it all again if it took the message. */
+  private sendAway(root: string, message: string | undefined): void {
+    if (!message) return;
+    this.deafUntil = Date.now() + OPENING_KEEP_MS;
+    this.shared.send(root, message);
   }
 
   /** When this window becomes Collie's, the chats in it stop. */
@@ -961,7 +1033,6 @@ class Collie implements vscode.Disposable {
         for (const t of vscode.window.terminals) if ((await t.processId) === where.shell) t.show();
         break;
       case "chat":
-        if (agent.container) await this.stage.copyChats(row.root, true);
         if (await openChat(agent.sessionId ?? "")) this.onShow = { key: row.key, at: Date.now() };
         else void vscode.window.showErrorMessage("Collie needs the Claude Code extension to show this chat.");
         break;
@@ -1054,7 +1125,8 @@ class Collie implements vscode.Disposable {
     // Claude Code opens a chat in whichever window has the focus, so wait until that is this one.
     if (!vscode.window.state.focused || !this.isReady) return;
     const now = Date.now();
-    const messages = [this.shared.receive(process.pid, now), this.here && this.shared.receive(this.here, now), this.shared.takeClick(now)];
+    const isDeaf = now < this.deafUntil;
+    const messages = [this.shared.receive(process.pid, now), !isDeaf && this.here && this.shared.receive(this.here, now), this.shared.takeClick(now)];
     for (const m of messages) if (m) this.obey(m).catch((e) => this.failed(e));
   }
 

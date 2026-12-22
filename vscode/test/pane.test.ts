@@ -27,6 +27,7 @@ const facts = (rows: Row[], notebook: Partial<NotebookContent> = {}, more: Parti
   chosen: [],
   here: undefined,
   files: undefined,
+  old: [],
   branchOf: () => "main",
   notifyOf: (root) => (root === "/p/blog" ? "off" : "all"),
   now: 100 * MIN,
@@ -114,4 +115,16 @@ test("a chat that nobody has written in is left out", () => {
   assert.equal(isBlank(row("/p/shop", "shop-4f", "quiet", 1)), true);
   assert.equal(isBlank(row("/p/shop", "Fix the cart", "quiet", 1)), false);
   assert.equal(isBlank(row("/p/shop", "shop-4f", "working", 1)), false);
+});
+
+test("a chat in a container that nobody has written in is blank too", () => {
+  const container = { id: "c1", user: "dev", folder: "/p/shop", mount: "/workspace" };
+  assert.equal(isBlank(row("/p/shop", "workspace-6b", "quiet", 1, { name: "workspace-6b", container })), true);
+  assert.equal(isBlank(row("/p/shop", "shop-6b", "quiet", 1, { name: "shop-6b", container })), false);
+});
+
+test("the project on show has its old chats", () => {
+  const old = [{ session: "s1", title: "Login fix", at: 40 * MIN }];
+  const f = facts([], {}, { chosen: ["/p/shop", "/p/api"], here: "/p/shop", old });
+  assert.deepEqual(projectsOf(f).map((p) => [p.name, p.old]), [["api", []], ["shop", [{ session: "s1", title: "Login fix", text: "1h" }]]]);
 });

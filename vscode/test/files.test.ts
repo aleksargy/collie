@@ -4,7 +4,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, test } from "node:test";
 import { findClaude, listAgents, newestClaudeCode } from "../src/claude.ts";
-import { isInside, isLabelOf, projectOf, titleOf } from "../src/projects.ts";
+import { isInside, isLabelOf, projectOf, titleOf, transcriptOf } from "../src/projects.ts";
+import { titleIn } from "../src/transcripts.ts";
 import { Shared, speaker, type Win } from "../src/shared.ts";
 import { chain, whereIs } from "../src/where.ts";
 import type { Agent } from "../src/agents.ts";
@@ -44,14 +45,30 @@ test("a folder is inside itself, but not inside one whose name starts the same",
 
 test("a chat without a title is called by what was asked", () => {
   const cwd = at("My_App");
+  const a = (sessionId: string, name?: string) => agent({ cwd, sessionId, ...(name === undefined ? {} : { name }) });
   const entry = (content: unknown, more = {}) => JSON.stringify({ type: "user", message: { content }, ...more });
   write(
     at("cfg/projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), "s9.jsonl"),
     ['{"type":"other"}', entry("Caveat", { isMeta: true }), entry([{ type: "text", text: "<ide_opened_file>x</ide_opened_file>" }, { type: "text", text: "Fix the login page\nplease" }]), "{broken"].join("\n"),
   );
-  assert.equal(titleOf(agent({ cwd, sessionId: "s9", name: "my-app-3f" }), at("cfg")), "Fix the login page");
-  assert.equal(titleOf(agent({ cwd, sessionId: "s9", name: "Login fix" }), at("cfg")), "Login fix");
-  assert.equal(titleOf(agent({ cwd, sessionId: "none", name: "my-app-7a" }), at("cfg")), "my-app-7a");
+  assert.equal(titleOf(a("s9", "my-app-3f"), transcriptOf(a("s9"), at("cfg"))), "Fix the login page");
+  assert.equal(titleOf(a("s9", "Login fix"), transcriptOf(a("s9"), at("cfg"))), "Login fix");
+  assert.equal(titleOf(a("none", "my-app-7a"), transcriptOf(a("none"), at("cfg"))), "my-app-7a");
+});
+
+test("an old chat has the last title it got, and one that the person gave it comes first", () => {
+  const line = (more: object) => JSON.stringify({ sessionId: "s", ...more });
+  const asked = line({ type: "user", message: { content: "Fix the login page" } });
+  const file = at("titles.jsonl");
+  const titleOfLines = (...lines: string[]) => {
+    write(file, lines.join("\n"));
+    return titleIn(file);
+  };
+  assert.equal(titleOfLines(asked), "Fix the login page");
+  const [first, second] = ["Login", "Login fix"].map((aiTitle) => line({ type: "ai-title", aiTitle }));
+  assert.equal(titleOfLines(asked, first!, line({ pad: "x".repeat(200_000) }), second!, "{broken"), "Login fix");
+  assert.equal(titleOfLines(asked, line({ type: "custom-title", customTitle: "Mine" }), second!), "Mine");
+  assert.equal(titleIn(at("nowhere.jsonl")), "");
 });
 
 test("a tab belongs to the chat whose title it carries", () => {
