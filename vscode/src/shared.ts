@@ -20,6 +20,8 @@ export interface Win {
    * Process ids and paths only mean something within one place.
    */
   place?: string;
+  /** Set for the window that shows one project after the other. `folders` then holds the one on show. */
+  isCollies?: boolean;
   at: number;
 }
 
@@ -135,6 +137,20 @@ export class Shared {
   set isSetUp(yes: boolean) {
     if (yes) fs.writeFileSync(path.join(this.dir, "set-up"), "");
     else fs.rmSync(path.join(this.dir, "set-up"), { force: true });
+  }
+
+  /** True once: for the first window that asks after Collie was installed. */
+  welcome(): boolean {
+    return createNew(path.join(this.dir, "welcomed"));
+  }
+
+  /** Forgets everything. The folders stay, because other windows are using them. */
+  clear(): void {
+    for (const f of fs.readdirSync(this.dir, { withFileTypes: true })) {
+      const full = path.join(this.dir, f.name);
+      if (!f.isDirectory()) fs.rmSync(full, { force: true });
+      else for (const inner of fs.readdirSync(full)) fs.rmSync(path.join(full, inner), { force: true });
+    }
   }
 
   /** What a project was last open as, for example in its dev container. */

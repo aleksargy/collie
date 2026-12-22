@@ -120,7 +120,8 @@ function isOwnFile(file: string): boolean {
 interface Known {
   sum: string;
   touched: Touched;
-  before: Map<string, string | null | undefined>;
+  /** With the copy it comes from. An edit that still waits for the person's OK has none yet. */
+  before: Map<string, { copy: string | null | undefined; text: string | null | undefined }>;
 }
 
 export class Changes {
@@ -138,16 +139,16 @@ export class Changes {
     const { edits, copies } = now.touched;
     const files = [...edits.keys()].filter((f) => hostFile(f, container) !== undefined);
     // What was there before doesn't change any more, so ask once.
-    for (const f of files) if (copies.get(f) === null) now.before.set(f, null);
-    const missing = files.filter((f) => !now.before.has(f));
+    for (const f of files) if (copies.get(f) === null) now.before.set(f, { copy: null, text: null });
+    const missing = files.filter((f) => !now.before.has(f) || now.before.get(f)!.copy !== copies.get(f));
     if (missing.length) {
       const args = missing.flatMap((f) => [/^\w+@v\d+$/.exec(copies.get(f) ?? "")?.[0] ?? "", edits.get(f)!, f]);
       const contents = splitContents(await run(container, READ, [sessionId, ...args]));
-      missing.forEach((f, i) => now.before.set(f, contents[i]));
+      missing.forEach((f, i) => now.before.set(f, { copy: copies.get(f), text: contents[i] }));
     }
     this.known.set(key, now);
 
-    const all = await Promise.all(files.map((f) => compare(hostFile(f, container)!, f, now.before.get(f))));
+    const all = await Promise.all(files.map((f) => compare(hostFile(f, container)!, f, now.before.get(f)!.text)));
     return all.flatMap((c, i) => (c ? [{ ...c, at: edits.get(files[i]!)! }] : [])).sort(byFile);
   }
 

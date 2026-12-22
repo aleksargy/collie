@@ -1,0 +1,221 @@
+// Collie's window shows one project at a time, and changes the project without stopping any chat.
+//
+// When the first folder of a window changes, VS Code restarts the window's extensions, and every chat stops. So
+// the first folder is an empty one that always stays, and the project is the second. But Claude Code starts its
+// chats in the first folder, and looks for old ones there. Two things put that right:
+// - It can start its chats through another program (the setting claudeCode.claudeProcessWrapper). Collie's goes to
+//   the project's folder first, or into its dev container.
+// - Its folder for the chats of that empty folder is a link to the one of the project on show.
+
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { createHash, randomBytes } from "node:crypto";
+import { quote } from "./shell.ts";
+import { dirNameOf, notesDirOf } from "./notes.ts";
+import { defaultConfigDir, readStart } from "./projects.ts";
+
+const HOME = ".collie";
+const PREFIX = "window-";
+/** Where the old chats of a container's project are copied to. They stay when the container is gone. */
+const COPIES = "copies";
+/** The name of the terminal that opens where the project is. Also in package.json. */
+const TERMINAL = "Project";
+
+const PROGRAM = `#!/bin/sh
+# Written by Collie, which has the setting claudeCode.claudeProcessWrapper point here.
+# In Collie's window, a chat starts in the project on show, and an old chat in the project it belongs to.
+# In all other windows this changes nothing.
+here=$(dirname "$0")
+[ . -ef "$here/${HOME}" ] || exec "$@"
+project=$here/open claude=$1 before= chat= sources=
+for arg; do
+  shift
+  case $arg in
+    --resume=*) chat=\${arg#--resume=} ;;
+    --setting-sources=*) sources=\${arg#--setting-sources=} ;;
+    # Whether the empty folder is trusted. Collie asks for each project instead, see trust.ts.
+    workspace-trust) project= ;;
+  esac
+  case $before in
+    --resume) chat=$arg ;;
+    --setting-sources) sources=$arg ;;
+  esac
+  before=$arg
+  # Claude Code adds the project on show to every chat, also to those of other projects.
+  for p in "$here"/projects/*; do
+    [ "$arg" = "--add-dir=$(readlink "$p/folder")" ] && continue 2
+  done
+  set -- "$@" "$arg"
+done
+if [ "$chat" ]; then
+  for p in "$here"/projects/*; do [ -f "$p/chats/$chat.jsonl" ] && project=$p; done
+fi
+[ -x "$project/start" ] || exec "$@"
+# A project's settings can run programs, so they are only for projects that the person trusts.
+if [ "$sources" != user ]; then
+  case $("$project/start" "$claude" --setting-sources user workspace-trust --json 2>/dev/null </dev/null) in
+    *'"trusted":false'*)
+      echo "Claude Code doesn't work in this project until you say that you trust it. To be asked again, choose “+ New chat” in Collie." >&2
+      exit 1 ;;
+  esac
+fi
+exec "$project/start" "$@"
+`;
+
+const START_HERE = `#!/bin/sh
+# Written by Collie. Starts Claude Code in this project.
+cd "$(dirname "$0")/folder" && cd "$(pwd -P)" && exec "$@"
+`;
+
+export class OneWindow {
+  readonly dir: string;
+  /** What VS Code opens. */
+  readonly file: string;
+  /** The empty first folder. */
+  readonly home: string;
+  /** What Claude Code starts its chats through. */
+  readonly program: string;
+  private readonly transcripts: string;
+
+  /**
+   * The one that is there, or else a new one. A new one gets a new name each time, because VS Code remembers the
+   * open tabs and the chat of a window by its name, also when its files are long gone.
+   */
+  static in(storage: string): OneWindow {
+    const names = fs.existsSync(storage) ? fs.readdirSync(storage).filter((n) => n.startsWith(PREFIX)).sort() : [];
+    return new OneWindow(path.join(storage, names[0] ?? `${PREFIX}${randomBytes(4).toString("hex")}`));
+  }
+
+  constructor(dir: string, configDir = defaultConfigDir()) {
+    this.dir = dir;
+    this.file = path.join(dir, "Collie.code-workspace");
+    this.home = path.join(dir, HOME);
+    this.program = path.join(dir, "claude");
+    this.transcripts = path.join(configDir, "projects");
+  }
+
+  /** The project on show, or the one that will be when the window opens. */
+  get shown(): string | undefined {
+    return readLink(path.join(this.dir, "open", "folder"));
+  }
+
+  /** Writes what the window needs. Leaves the window's own file alone if there is one, because VS Code writes to it too. */
+  prepare(): void {
+    fs.mkdirSync(this.home, { recursive: true });
+    fs.mkdirSync(path.join(this.dir, "projects"), { recursive: true });
+    writeProgram(this.program, PROGRAM);
+    const history = path.join(this.transcripts, dirNameOf(fs.realpathSync(this.home)));
+    fs.mkdirSync(this.transcripts, { recursive: true });
+    // Chats that were started here before Collie had put its program in place.
+    if (fs.lstatSync(history, { throwIfNoEntry: false })?.isDirectory()) fs.renameSync(history, `${history}-${Date.now()}`);
+    link(path.join(this.dir, "open", "chats"), history);
+  }
+
+  /** For opening the window: writes its file anew, with this project in it. */
+  write(root: string): void {
+    this.prepare();
+    const system = { darwin: "osx", win32: "windows" }[process.platform as string] ?? "linux";
+    const settings = {
+      // Hides the first folder in the list of files.
+      "files.exclude": { [`**/${HOME}`]: true },
+      // Without this, VS Code asks which of the two folders a new terminal is for.
+      "terminal.integrated.cwd": path.join(this.dir, "open", "folder"),
+      [`terminal.integrated.defaultProfile.${system}`]: TERMINAL,
+    };
+    fs.writeFileSync(this.file, `${JSON.stringify({ folders: [{ path: HOME }, { path: root }], settings }, null, 2)}\n`);
+  }
+
+  /** From now on, new chats start in this project. `start` is a script that starts them somewhere else, in a container. */
+  show(root: string, start?: string): void {
+    const project = this.projectDir(root);
+    fs.mkdirSync(project, { recursive: true });
+    link(root, path.join(project, "folder"));
+    writeProgram(path.join(project, "start"), start ?? START_HERE);
+    const chats = start === undefined ? path.join(this.transcripts, notesDirOf(root)) : path.join(project, COPIES);
+    fs.mkdirSync(chats, { recursive: true });
+    link(chats, this.chatsOf(root));
+    link(project, path.join(this.dir, "open"));
+  }
+
+  /** Like `show`, but its chats start the way they did the last time. */
+  showAsBefore(root: string): void {
+    if (fs.existsSync(this.projectDir(root))) link(this.projectDir(root), path.join(this.dir, "open"));
+    else this.show(root);
+  }
+
+  /** The script that starts Claude Code in the project on show. */
+  get start(): string {
+    return path.join(this.dir, "open", "start");
+  }
+
+  /** The project's old chats. For a project in a container, Collie keeps copies here, because Claude Code can't look in there. */
+  chatsOf(root: string): string {
+    return path.join(this.projectDir(root), "chats");
+  }
+
+  /** The chats someone had in Claude Code's extension, and not in a terminal or a script. The newest comes first, after `last`. */
+  *chatsIn(root: string, last?: string): Generator<string> {
+    const dir = this.chatsOf(root);
+    const files = (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => f.endsWith(".jsonl"));
+    const time = (f: string) => (f === `${last}.jsonl` ? Infinity : (fs.statSync(path.join(dir, f), { throwIfNoEntry: false })?.mtimeMs ?? 0));
+    const at = new Map(files.map((f) => [f, time(f)]));
+    for (const f of files.sort((a, b) => at.get(b)! - at.get(a)!)) if (isFromExtension(path.join(dir, f))) yield f.slice(0, -".jsonl".length);
+  }
+
+  /** Whether its chats ran in a container the last time. */
+  isInContainer(root: string): boolean {
+    return path.basename(readLink(this.chatsOf(root)) ?? "") === COPIES;
+  }
+
+  remove(): void {
+    if (fs.existsSync(this.home)) fs.rmSync(path.join(this.transcripts, dirNameOf(fs.realpathSync(this.home))), { force: true });
+    fs.rmSync(this.dir, { recursive: true, force: true });
+  }
+
+  private projectDir(root: string): string {
+    return path.join(this.dir, "projects", createHash("sha256").update(root).digest("hex").slice(0, 16));
+  }
+}
+
+/** What is in these files isn't documented (looked up in 2.1.355). If it changes, Collie starts a new chat instead. */
+function isFromExtension(file: string): boolean {
+  return readStart(file, 512 * 1024).split("\n").some((line) => line.includes('"type":"user"') && line.includes('"entrypoint":"claude-vscode"'));
+}
+
+function writeProgram(file: string, text: string): void {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, text, { mode: 0o700 });
+  fs.renameSync(tmp, file); // a chat that starts right now never sees half of it
+}
+
+/** Points the link `at` to `target`, in one step. */
+function link(target: string, at: string): void {
+  if (readLink(at) === target) return;
+  const tmp = `${at}.${process.pid}.tmp`;
+  fs.rmSync(tmp, { force: true });
+  fs.symlinkSync(target, tmp);
+  fs.renameSync(tmp, at);
+}
+
+function readLink(file: string): string | undefined {
+  try {
+    return fs.readlinkSync(file);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The script that starts Claude Code in a container. `command` is all that comes before Claude Code's own arguments. */
+export function startScript(command: string[]): string {
+  const [docker, exec, ...rest] = command.map(quote);
+  return `#!/bin/sh
+# Written by Collie. Starts Claude Code in this project's dev container.
+shift # the claude of this computer
+set -- ${rest.join(" ")} "$@"
+# What Claude Code's extension tells its chats, but not where this computer keeps things or who is signed in here.
+for name in $(env | sed -n 's/^\\(CLAUDE_[A-Za-z0-9_]*\\)=.*/\\1/p' | grep -v -e CONFIG_DIR -e TOKEN); do
+  set -- -e "$name" "$@"
+done
+exec ${docker} ${exec} "$@"
+`;
+}

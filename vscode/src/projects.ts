@@ -30,7 +30,7 @@ function find(cwd: string): Project {
     if (stat?.isDirectory()) return { root: dir, name: path.basename(dir) };
     if (stat?.isFile()) {
       // A worktree's .git is a file that points into the main checkout.
-      const main = /^gitdir: (.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/\n]+/m.exec(read(git));
+      const main = /^gitdir: (.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/\n]+/m.exec(readStart(git));
       if (main) return { root: main[1]!, name: path.basename(main[1]!), worktree: path.basename(dir) };
       return { root: dir, name: path.basename(dir) };
     }
@@ -96,7 +96,7 @@ export function defaultConfigDir(): string {
 /** Claude Code documents where transcripts are, but not what is in them. If this stops working, the name is used. */
 function firstPrompt(a: Agent, configDir: string): string {
   const file = path.join(configDir, "projects", a.cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${a.sessionId}.jsonl`);
-  for (const line of read(file, 512 * 1024).split("\n")) {
+  for (const line of readStart(file, 512 * 1024).split("\n")) {
     if (!line.includes('"user"')) continue;
     try {
       const entry = JSON.parse(line);
@@ -120,7 +120,8 @@ function shorten(s: string): string {
   return s.length > 60 ? `${s.slice(0, 57).trimEnd()}…` : s;
 }
 
-function read(file: string, limit = 4096): string {
+/** Empty when there is no such file. */
+export function readStart(file: string, limit = 4096): string {
   let fd: number | undefined;
   try {
     fd = fs.openSync(file, "r");

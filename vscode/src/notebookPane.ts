@@ -90,6 +90,18 @@ export class NotebookPane implements vscode.Disposable {
     return readGroups(vscode.workspace.getConfiguration("collie").get("groups"), os.homedir());
   }
 
+  /** How many notes are shared. */
+  get shared(): number {
+    return this.notebook.all().filter((s) => s.to.length).length;
+  }
+
+  /** Takes back everything that is shared. */
+  async clear(): Promise<void> {
+    await this.reading;
+    this.containers = await this.around.containers();
+    await this.notebook.clear(this.containers);
+  }
+
   /** Called every few seconds. Reads the notes when it is time to. */
   tick(): void {
     if (this.waiting) return;

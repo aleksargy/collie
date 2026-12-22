@@ -91,6 +91,12 @@ export class Notebook {
     });
   }
 
+  /** Takes back every note, and forgets what was shared. Copies in containers that aren't running stay there. */
+  async clear(containers: Container[]): Promise<void> {
+    for (const s of this.all()) await this.unshare(s.id, [...s.to, ...s.copies.map((c) => c.root)], containers);
+    for (const s of this.all()) fs.rmSync(path.join(this.folder, `${s.id}.json`), { force: true });
+  }
+
   /** Does what had to wait for a container, and puts notes back into a rebuilt one. */
   async catchUp(containers: Container[], allowed: Allowed): Promise<void> {
     const behind = () => this.all().filter((s) => hasWork(s, containers, allowed));

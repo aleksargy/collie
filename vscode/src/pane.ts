@@ -45,8 +45,6 @@ export interface Project {
   place: string;
   /** The one this window is for. */
   here: boolean;
-  /** Someone put it on the list, so it can be taken off too. */
-  listed: boolean;
   chats: Chat[];
   quiet: Chat[];
   /** Only for the project of this window. Missing while nobody has looked yet. */
@@ -64,16 +62,18 @@ export interface Pane {
   waiting: Chat[];
   sections: Section[];
   hidden: number;
+  /** How many chats are at work, wait or have finished in projects that aren't listed. */
+  elsewhere: number;
   systemNotifications: boolean;
   isMac: boolean;
-  /** How many projects this window holds. Claude Code's chat only works in the first one. */
-  folders: number;
   isSetUp: boolean;
+  /** The person hasn't said yet that they trust the files in this window. */
+  isRestricted: boolean;
 }
 
 /** What the page tells Collie: what was clicked. */
 export type Click =
-  | { do: "ready" | "setUp" | "pickProjects" | "newGroup" | "showHidden" | "allSettings" | "testNotification" }
+  | { do: "ready" | "setUp" | "pickProjects" | "newGroup" | "showHidden" | "allSettings" | "testNotification" | "startOver" | "trust" }
   | { do: "open"; key: string }
   | { do: "go" | "newChat" | "changes" | "updateNotes"; root: string }
   | { do: "file"; file: string }
@@ -96,8 +96,6 @@ export interface Facts extends Omit<Pane, "waiting" | "sections"> {
   notebook: NotebookContent;
   /** The projects someone chose. */
   chosen: string[];
-  /** The projects that are open in a window. */
-  open: string[];
   /** The project this window is for. */
   here: string | undefined;
   files: ChangedFile[] | undefined;
@@ -106,17 +104,16 @@ export interface Facts extends Omit<Pane, "waiting" | "sections"> {
   now: number;
 }
 
-/** A project that has nothing but quiet chats isn't listed just for that. */
-export function listedProjects({ rows, notebook, chosen, open }: Pick<Facts, "rows" | "notebook" | "chosen" | "open">): string[] {
-  const active = rows.filter((r) => r.bucket !== "quiet").map((r) => r.root);
-  return [...new Set([...chosen, ...Object.values(notebook.groups).flat(), ...open, ...active])];
+/** Only what someone chose, so that nothing turns up by itself. A project in a group was chosen too. */
+export function listedProjects(chosen: string[], groups: Groups): string[] {
+  return [...new Set([...chosen, ...Object.values(groups).flat()])];
 }
 
 export function paneOf(facts: Facts): Pane {
-  const { notebook, now, hidden, systemNotifications, isMac, folders, isSetUp } = facts;
+  const { notebook, chosen, now, hidden, elsewhere, systemNotifications, isMac, isSetUp, isRestricted } = facts;
   const rows = sortRows([...facts.rows]);
   const groups: Groups = notebook.groups;
-  const roots = listedProjects(facts);
+  const roots = listedProjects(chosen, groups);
   const projects = roots.map((root) => projectFor(facts, rows, roots, root)).sort((a, b) => a.name.localeCompare(b.name));
   const sections = [...Object.keys(groups), undefined].map((group): Section => {
     const inside = projects.filter((p) => groupOf(groups, p.root) === group);
@@ -125,12 +122,12 @@ export function paneOf(facts: Facts): Pane {
   return {
     waiting: rows.filter((r) => r.bucket === "needs").map((r) => chatOf(r, now)),
     sections: sections.filter((s) => s.projects.length),
-    hidden, systemNotifications, isMac, folders, isSetUp,
+    hidden, elsewhere, systemNotifications, isMac, isSetUp, isRestricted,
   }; // prettier-ignore
 }
 
 function projectFor(facts: Facts, rows: Row[], roots: string[], root: string): Project {
-  const { notebook, chosen, here, files, branchOf, notifyOf, now } = facts;
+  const { notebook, here, files, branchOf, notifyOf, now } = facts;
   const chats = rows.filter((r) => r.root === root);
   const inBucket = (b: Bucket) => chats.filter((r) => r.bucket === b).map((r) => chatOf(r, now));
   return {
@@ -138,7 +135,6 @@ function projectFor(facts: Facts, rows: Row[], roots: string[], root: string): P
     name: projectOf(root).name,
     place: notebook.running.includes(root) ? "dev container" : branchOf(root),
     here: root === here,
-    listed: chosen.includes(root) || groupOf(notebook.groups, root) !== undefined,
     chats: [...inBucket("needs"), ...inBucket("finished"), ...inBucket("working")],
     quiet: inBucket("quiet"),
     ...(root === here && files ? { files } : {}),

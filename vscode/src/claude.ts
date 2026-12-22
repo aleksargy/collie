@@ -25,7 +25,7 @@ export function findClaude(configured: string, bundled?: string, dirs = searchPa
     return isProgram(full) ? full : undefined;
   }
   const exe = process.platform === "win32" ? "claude.exe" : "claude";
-  const places = dirs.split(path.delimiter).map((d) => path.join(d, exe));
+  const places = dirs.split(path.delimiter).filter(Boolean).map((d) => path.join(d, exe));
   if (bundled) places.push(path.join(bundled, "resources", "native-binary", exe));
   return places.find(isProgram);
 }

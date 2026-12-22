@@ -91,6 +91,14 @@ test("shows what is different from before the chat", { skip: process.platform ==
   put(file("later.txt"), "l\n");
   assert.deepEqual((await short()).map(([name]) => name), ["by helper.txt", "gone.txt", "helper new.txt", "later.txt"]);
 
+  // While an edit waits for the person's OK, there is no copy yet.
+  put(file("asked.txt"), "one\r\n");
+  fs.appendFileSync(transcript, `${use("t7", "Edit", { file_path: file("asked.txt") })}\n`);
+  await short();
+  fs.appendFileSync(transcript, `${copy("asked.txt", "aa@v1")}\n`);
+  put(file("asked.txt"), "two\n");
+  assert.deepEqual((await short()).find(([name]) => name === "asked.txt"), ["asked.txt", "edited", "one\r\n"]);
+
   changes.forgetAllBut(new Set());
   assert.deepEqual(await short({ ...agent, sessionId: "other" }), []);
   assert.deepEqual(await short({ ...agent, sessionId: "../s1" }), []);

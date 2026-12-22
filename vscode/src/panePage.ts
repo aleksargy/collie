@@ -96,12 +96,12 @@ function projectsPage(pane: Pane): Child[] {
   const { sections, waiting } = pane;
   const isGrouped = sections.some((s) => s.group !== undefined);
   return [
-    !pane.isSetUp && setUpCard(),
+    pane.isRestricted ? trustCard() : !pane.isSetUp && setUpCard(),
     ...waiting.map(waitingRow),
     ...sections.flatMap((s) => [isGrouped && heading(s), ...s.projects.map(projectRow)]),
-    !sections.length && el("p", { class: "empty" }, "No projects yet. Choose the ones you work on."),
-    pane.folders > 1 && el("p", { class: "hint" }, `This window holds ${pane.folders} projects at once. Click one to give it its own window, with its own files, chats and terminal.`),
+    !sections.length && pane.isSetUp && el("p", { class: "empty" }, "No projects yet. Choose the ones you work on."),
     button("pick", "act", () => send({ do: "pickProjects" }), "+ Choose projects…"),
+    pane.elsewhere > 0 && button("elsewhere", "act", () => send({ do: "pickProjects" }), `${plural(pane.elsewhere, "chat")} in projects not on this list…`),
     pane.hidden > 0 && button("hidden", "act", () => send({ do: "showHidden" }), `${plural(pane.hidden, "hidden chat")}…`),
   ];
 }
@@ -110,8 +110,17 @@ function setUpCard(): HTMLElement {
   return el(
     "section",
     { class: "card" },
-    el("p", {}, "Put everything in place: your files under this list, Claude Code's chat on the right, and the terminal below it."),
+    el("p", {}, "Work on all your projects in one window. Click a project here, and the window shows its files under this list, its chat on the right, and its terminal below the chat. Chats in the other projects go on."),
     button("setUp", "main", () => send({ do: "setUp" }), "Set up the window"),
+  );
+}
+
+function trustCard(): HTMLElement {
+  return el(
+    "section",
+    { class: "card" },
+    el("p", {}, "VS Code turns chats and terminals off until you say that you trust the files in this window."),
+    button("trust", "main", () => send({ do: "trust" }), "Trust the files…"),
   );
 }
 
@@ -133,7 +142,7 @@ function projectRow(p: Project): HTMLElement {
   const { root } = p;
   const chats = [...p.chats, ...p.quiet];
   const isOpen = p.here || kept.unfolded.includes(root);
-  const about = context({ webviewSection: "project", root, collieListed: p.listed });
+  const about = context({ webviewSection: "project", root });
   const isContainer = p.place === "dev container";
   const name = el("span", { class: "what" }, el("b", {}, p.name), isContainer && el("span", { class: "quiet" }, " dev container"));
   if (!p.here) {
@@ -269,6 +278,7 @@ function settingsPage(pane: Pane): Child[] {
     button("pick", "act", () => send({ do: "pickProjects" }), "Choose projects…"),
     button("setUp", "act", () => send({ do: "setUp" }), pane.isSetUp ? "Put the panes in place again" : "Set up the window"),
     button("allSettings", "act", () => send({ do: "allSettings" }), "More settings"),
+    button("startOver", "act", () => send({ do: "startOver" }), "Start over…"),
   ];
 }
 

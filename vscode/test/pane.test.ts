@@ -25,17 +25,17 @@ const facts = (rows: Row[], notebook: Partial<NotebookContent> = {}, more: Parti
   rows,
   notebook: { ...empty, ...notebook },
   chosen: [],
-  open: [],
   here: undefined,
   files: undefined,
   branchOf: () => "main",
   notifyOf: (root) => (root === "/p/blog" ? "off" : "all"),
   now: 100 * MIN,
   hidden: 0,
+  elsewhere: 0,
   systemNotifications: true,
   isMac: true,
-  folders: 1,
   isSetUp: true,
+  isRestricted: false,
   ...more,
 });
 const projectsOf = (f: Facts) => paneOf(f).sections.flatMap((s) => s.projects);
@@ -48,7 +48,7 @@ test("whoever waits longest comes first, and chats are under their project", () 
     row("/p/shop", "asleep", "quiet", 50),
     row("/p/shop", "done", "finished", 3),
   ];
-  const f = facts(rows, { running: ["/p/api"] }, { open: ["/p/shop", "/p/blog"], here: "/p/shop", files: [{ file: "/p/shop/a", name: "a", text: "" }] });
+  const f = facts(rows, { running: ["/p/api"] }, { chosen: ["/p/shop", "/p/blog", "/p/api"], here: "/p/shop", files: [{ file: "/p/shop/a", name: "a", text: "" }] });
   assert.deepEqual(paneOf(f).waiting.map((c) => [c.title, c.text]), [["old", "waiting · 9m"], ["new", "permission · 2m"]]);
   const projects = projectsOf(f);
   assert.deepEqual(projects.map((p) => [p.name, p.place, p.here, p.files?.length, p.notify]), [["api", "dev container", false, undefined, "all"], ["blog", "main", false, undefined, "off"], ["shop", "main", true, 1, "all"]]);
@@ -56,22 +56,22 @@ test("whoever waits longest comes first, and chats are under their project", () 
   assert.deepEqual(projects[2]!.quiet.map((c) => c.title), ["asleep"]);
 });
 
-test("lists what someone chose, what is open and what is at work, but not a project with only quiet chats or notes", () => {
-  const rows = [row("/p/old", "asleep", "quiet", 50), row("/p/api", "busy", "working", 1), row("/p/shop", "asleep too", "quiet", 50)];
+test("lists only what someone chose, or put into a group", () => {
+  const rows = [row("/p/api", "busy", "working", 1), row("/p/shop", "asleep", "quiet", 50)];
   const notes: Note[] = [{ root: "/p/noted", dir: "x", file: "a.md", text: "x", title: "a", description: "" }];
-  const f = facts(rows, { notes, groups: { Work: ["/p/grouped"] } }, { chosen: ["/p/shop"], open: ["/p/open"] });
-  assert.deepEqual(projectsOf(f).map((p) => [p.name, p.listed]), [["grouped", true], ["api", false], ["open", false], ["shop", true]]);
+  const f = facts(rows, { notes, groups: { Work: ["/p/grouped"] } }, { chosen: ["/p/shop", "/p/grouped"] });
+  assert.deepEqual(projectsOf(f).map((p) => p.name), ["grouped", "shop"]);
 });
 
 test("a chat that failed says so", () => {
   const failed = row("/p/shop", "x", "finished", 0);
   failed.entry.failed = true;
-  assert.deepEqual(projectsOf(facts([failed]))[0]!.chats[0], { key: "x", title: "x", project: "shop", state: "failed", text: "failed · now" });
+  assert.deepEqual(projectsOf(facts([failed], {}, { chosen: ["/p/shop"] }))[0]!.chats[0], { key: "x", title: "x", project: "shop", state: "failed", text: "failed · now" });
 });
 
 test("a heading for each group, and one for the rest", () => {
   const groups = { Work: ["/p/shop", "/p/api"], Client: ["/p/secret"] };
-  const shape = (open: string[]) => paneOf(facts([], { groups }, { open })).sections.map((s) => [s.group, s.projects.map((p) => p.name)]);
+  const shape = (chosen: string[]) => paneOf(facts([], { groups }, { chosen })).sections.map((s) => [s.group, s.projects.map((p) => p.name)]);
   assert.deepEqual(shape(["/p/blog"]), [["Work", ["api", "shop"]], ["Client", ["secret"]], [undefined, ["blog"]]]);
   assert.deepEqual(shape([]), [["Work", ["api", "shop"]], ["Client", ["secret"]]]);
 });
@@ -85,7 +85,7 @@ test("a note says who has it, who can get it, and whether it changed", () => {
   } satisfies Share; // prettier-ignore
   const notes = [original, note("/p/shop", "b.md"), note("/p/api", "from-shop-a.md")];
   const groups = { Work: ["/p/shop", "/p/api", "/p/docs"], Client: ["/p/secret"] };
-  const [api, , shop] = projectsOf(facts([], { notes, shares: [share], groups }, { open: ["/p/blog"] }));
+  const [api, , shop] = projectsOf(facts([], { notes, shares: [share], groups }, { chosen: ["/p/blog"] }));
   assert.deepEqual(api!.notes.map((n) => [n.title, n.from, n.outOfDate, n.to]), [["a", "shop", false, []]]);
   const to = (n: { to: { name: string; on: boolean }[] }) => n.to.map((t) => `${t.name}${t.on ? " ✓" : ""}`);
   assert.deepEqual(shop!.notes.map((n) => [n.title, n.outOfDate, to(n)]), [["a.md", true, ["api ✓", "docs"]], ["b.md", false, ["api", "docs"]]]);

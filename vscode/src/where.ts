@@ -10,14 +10,15 @@ export type Where =
   | { in: "terminal"; shell: number }
   | { in: "chat" }
   | { in: "window"; window: Win }
-  /** In a dev container that no window has open. */
+  /** In a dev container, but in no window that Collie knows. */
   | { in: "container" }
   | { in: "outside" };
 
 /** `ancestors` are process ids on the agent's own side: in its container, or on this computer. */
 export function whereIs(agent: Agent, ancestors: number[], me: Win, windows: Win[]): Where {
   const all = [me, ...windows.filter((w) => w.pid !== me.pid)];
-  const side = all.filter((w) => w.place === agent.container?.folder);
+  // Collie's window starts chats in containers too, without being in there itself.
+  const side = all.filter((w) => w.place === agent.container?.folder || (agent.container && w.isCollies));
   const go = (w: Win, there: Where): Where => (w === me ? there : { in: "window", window: w });
 
   // Any window in the same place can open a background session.
@@ -26,10 +27,12 @@ export function whereIs(agent: Agent, ancestors: number[], me: Win, windows: Win
     return { in: agent.container ? "container" : "outside" };
   }
   for (const w of side) {
-    const shell = w.shells.find((s) => ancestors.includes(s));
+    const shell = w.place === agent.container?.folder ? w.shells.find((s) => ancestors.includes(s)) : undefined;
     if (shell !== undefined) return go(w, { in: "terminal", shell });
-    // In a container, chats run under VS Code's server there, not under the window's own process.
-    if (agent.container || ancestors.includes(w.pid)) return go(w, { in: "chat" });
+    // In a container, chats run under VS Code's server there, not under the window's own process. Those of
+    // Collie's window have nothing above them.
+    const isIts = agent.container ? (ancestors.length === 1) === Boolean(w.isCollies) : ancestors.includes(w.pid);
+    if (isIts) return go(w, { in: "chat" });
   }
   return { in: agent.container ? "container" : "outside" };
 }

@@ -18,7 +18,7 @@ export interface Container {
 }
 
 const DOCKER_DIRS = [path.join(os.homedir(), ".docker", "bin"), "/Applications/Docker.app/Contents/Resources/bin"];
-const FOLDER_LABEL = "devcontainer.local_folder";
+export const FOLDER_LABEL = "devcontainer.local_folder";
 const RETRY_MS = 30_000;
 
 export function findDocker(dirs = [searchPath(), ...DOCKER_DIRS].join(path.delimiter)): string | undefined {
@@ -26,9 +26,9 @@ export function findDocker(dirs = [searchPath(), ...DOCKER_DIRS].join(path.delim
   return dirs.split(path.delimiter).map((d) => path.join(d, exe)).find(isProgram);
 }
 
-function docker(program: string, args: string[]): Promise<string> {
+export function docker(program: string, args: string[], timeout = 5_000): Promise<string> {
   return new Promise((resolve, reject) => {
-    const options = { env: childEnv(), timeout: 5_000, maxBuffer: 16 * 1024 * 1024 };
+    const options = { env: childEnv(), timeout, maxBuffer: 16 * 1024 * 1024 };
     execFile(program, args, options, (error, stdout, stderr) => {
       if (error) reject(new Error(stderr.trim() || error.message));
       else resolve(stdout);
@@ -105,15 +105,25 @@ export function readContainer(id: string, details: unknown): Container {
   return { id, folder, mount: mount ?? "/workspace", user: remoteUser(Config.Labels) ?? (Config.User || "root") };
 }
 
-/** The user VS Code works as in there. Of the parts that name one, the last wins: https://containers.dev/implementors/spec/#merge-logic */
-function remoteUser(labels: Record<string, string>): string | undefined {
+/** What devcontainer.json and the parts it uses say. Later parts win: https://containers.dev/implementors/spec/#merge-logic */
+interface Metadata {
+  remoteUser?: string;
+  containerUser?: string;
+  remoteEnv?: Record<string, string | null>;
+}
+
+export function metadataOf(labels: Record<string, string>): Metadata[] {
   try {
-    const parts = [JSON.parse(labels["devcontainer.metadata"] ?? "[]")].flat() as { remoteUser?: string; containerUser?: string }[];
-    const last = (key: "remoteUser" | "containerUser") => parts.map((p) => p[key]).filter(Boolean).at(-1);
-    return last("remoteUser") ?? last("containerUser");
+    return [JSON.parse(labels["devcontainer.metadata"] ?? "[]")].flat() as Metadata[];
   } catch {
-    return undefined;
+    return [];
   }
+}
+
+/** The user VS Code works as in there. */
+function remoteUser(labels: Record<string, string>): string | undefined {
+  const last = (key: "remoteUser" | "containerUser") => metadataOf(labels).map((p) => p[key]).filter(Boolean).at(-1);
+  return last("remoteUser") ?? last("containerUser");
 }
 
 // The claude command if there is one, else the copy in the Claude Code extension that VS Code put there.

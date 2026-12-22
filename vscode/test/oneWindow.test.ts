@@ -1,0 +1,174 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { after, test } from "node:test";
+import { claudeIn, remoteEnv, type Entrance } from "../src/entrance.ts";
+import { OneWindow, startScript } from "../src/oneWindow.ts";
+import { dirNameOf } from "../src/notes.ts";
+import { quote } from "../src/shell.ts";
+
+const unix = { skip: process.platform === "win32" };
+// The space is there on purpose: on a Mac, VS Code keeps extensions' files under "Application Support".
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "collie one-")));
+after(() => fs.rmSync(tmp, { recursive: true }));
+
+function program(file: string, text: string): string {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+  return file;
+}
+
+/** A window with two projects, and a claude that says where it runs and what it was told. */
+function setting(name: string) {
+  const dir = path.join(tmp, name);
+  const [shop, api] = ["shop app", "it's an api"].map((p) => path.join(dir, "code", p)) as [string, string];
+  for (const p of [shop, api]) fs.mkdirSync(p, { recursive: true });
+  const config = path.join(dir, "config");
+  const one = new OneWindow(path.join(dir, "Application Support"), config);
+  const claude = program(path.join(dir, "bin", "claude"), 'pwd; for a; do echo "[$a]"; done');
+  const start = (cwd: string, ...args: string[]) => execFileSync(one.program, [claude, ...args], { cwd, encoding: "utf8" }).trim().split("\n");
+  const addChat = (root: string, id: string) => fs.writeFileSync(path.join(config, "projects", dirNameOf(root), `${id}.jsonl`), "{}\n");
+  return { dir, shop, api, config, one, claude, start, addChat };
+}
+
+test("a new chat starts in the project on show, and an old one where it belongs", unix, () => {
+  const { shop, api, one, start, addChat } = setting("chats");
+  one.write(shop);
+  one.show(shop);
+  addChat(shop, "old");
+  one.show(api);
+  assert.equal(one.shown, api);
+  const extra = `--add-dir=${api}`;
+  assert.deepEqual(start(one.home, "--verbose", extra, "two words"), [api, "[--verbose]", "[two words]"]);
+  assert.deepEqual(start(one.home, "--resume", "old", extra, "--add-dir=/other"), [shop, "[--resume]", "[old]", "[--add-dir=/other]"]);
+  assert.deepEqual(start(one.home, "--resume=old"), [shop, "[--resume=old]"]);
+  assert.deepEqual(start(one.home, "--resume", "unknown"), [api, "[--resume]", "[unknown]"]);
+});
+
+test("a project that isn't trusted gets no chats", unix, () => {
+  const { dir, shop, api, one } = setting("trust");
+  const claude = program(path.join(dir, "bin", "claude"), 'case $* in *workspace-trust*) [ -e trusted ] && echo \'{"trusted":true}\' || echo \'{"trusted":false}\' ;; *) pwd ;; esac');
+  const start = (...args: string[]) => {
+    const { stdout, stderr, status } = spawnSync(one.program, [claude, ...args], { cwd: one.home, encoding: "utf8" });
+    return status === 0 ? stdout.trim() : stderr;
+  };
+  fs.writeFileSync(path.join(shop, "trusted"), "");
+  one.write(shop);
+  one.show(shop);
+  assert.equal(start("--verbose"), shop);
+  one.show(api);
+  assert.match(start("--setting-sources=user,project,local"), /until you say that you trust it/);
+  assert.match(start("--setting-sources", "user,project", "--verbose"), /until you say that you trust it/);
+  // Without the project's settings, nothing of the project can run.
+  assert.equal(start("--setting-sources", "user", "--version"), api);
+  // What Claude Code's extension asks for the window is about the empty folder.
+  fs.writeFileSync(path.join(one.home, "trusted"), "");
+  assert.equal(start("--setting-sources", "user", "workspace-trust", "--json"), '{"trusted":true}');
+});
+
+test("in all other windows nothing changes", unix, () => {
+  const { shop, api, one, start } = setting("others");
+  one.write(shop);
+  one.show(shop);
+  assert.deepEqual(start(api, "--resume", "x", `--add-dir=${shop}`), [api, "[--resume]", "[x]", `[--add-dir=${shop}]`]);
+});
+
+test("Claude Code finds the old chats of the project on show", unix, () => {
+  const { shop, api, config, one, addChat } = setting("history");
+  // From a time before Collie's program was in place.
+  const history = path.join(config, "projects", dirNameOf(one.home));
+  fs.mkdirSync(history, { recursive: true });
+  one.write(shop);
+  one.show(shop);
+  addChat(shop, "s");
+  one.show(api);
+  assert.deepEqual(fs.readdirSync(history), []);
+  one.showAsBefore(shop);
+  assert.deepEqual(fs.readdirSync(history), ["s.jsonl"]);
+
+  one.remove();
+  assert.equal(fs.existsSync(one.dir), false);
+  assert.equal(fs.lstatSync(history, { throwIfNoEntry: false }), undefined);
+  assert.equal(fs.existsSync(path.join(config, "projects", dirNameOf(shop), "s.jsonl")), true);
+});
+
+test("after starting over, the window is a new one", unix, () => {
+  const storage = path.join(tmp, "storage");
+  const first = OneWindow.in(storage);
+  first.prepare();
+  assert.equal(OneWindow.in(storage).file, first.file);
+  first.remove();
+  assert.notEqual(OneWindow.in(storage).file, first.file);
+});
+
+test("knows the last chat of a project, but not those from a terminal", unix, () => {
+  const { shop, api, one } = setting("last");
+  one.write(shop);
+  one.show(shop);
+  const chat = (id: string, from: string, time: number) => {
+    const file = path.join(one.chatsOf(shop), `${id}.jsonl`);
+    fs.writeFileSync(file, `{"type":"mode"}\n{"type":"user","entrypoint":"${from}"}\n`);
+    fs.utimesSync(file, time, time);
+  };
+  chat("older", "claude-vscode", 1);
+  chat("newer", "claude-vscode", 2);
+  chat("terminal", "cli", 3);
+  assert.deepEqual([...one.chatsIn(shop)], ["newer", "older"]);
+  assert.deepEqual([...one.chatsIn(shop, "older")], ["older", "newer"]);
+  assert.deepEqual([...one.chatsIn(shop, "gone")], ["newer", "older"]);
+  assert.deepEqual([...one.chatsIn(api)], []);
+});
+
+test("the window opens with one project, and hides the folder it needs for itself", unix, () => {
+  const { shop, one } = setting("file");
+  one.write(shop);
+  const { folders, settings } = JSON.parse(fs.readFileSync(one.file, "utf8"));
+  assert.deepEqual(folders, [{ path: ".collie" }, { path: shop }]);
+  assert.deepEqual(settings["files.exclude"], { "**/.collie": true });
+});
+
+test("a project in a container starts its chats in there", unix, () => {
+  const { dir, shop, one, start } = setting("container");
+  const docker = program(path.join(dir, "bin", "docker"), 'for a; do echo "[$a]"; done');
+  one.write(shop);
+  one.show(shop, startScript([docker, "exec", "-i", "-e", "GREETING=it's me", "c1", "claude"]));
+  assert.equal(one.isInContainer(shop), true);
+  const env = { ...process.env, CLAUDE_CODE_ENTRYPOINT: "claude-vscode", CLAUDE_CONFIG_DIR: "/mac", CLAUDE_CODE_OAUTH_TOKEN: "secret" };
+  for (const name of Object.keys(env)) if (name.startsWith("CLAUDE_") && !["CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN"].includes(name)) delete env[name as keyof typeof env];
+  const out = execFileSync(one.program, ["/mac/claude", "--resume", "x"], { cwd: one.home, env, encoding: "utf8" });
+  assert.deepEqual(out.trim().split("\n"), ["[exec]", "[-e]", "[CLAUDE_CODE_ENTRYPOINT]", "[-i]", "[-e]", "[GREETING=it's me]", "[c1]", "[claude]", "[--resume]", "[x]"]);
+  fs.writeFileSync(path.join(one.chatsOf(shop), "copy.jsonl"), "");
+  one.show(shop);
+  assert.equal(one.isInContainer(shop), false);
+  assert.deepEqual(fs.readdirSync(one.chatsOf(shop)), []);
+  one.show(shop, startScript([docker, "exec", "-i", "c1"]));
+  assert.deepEqual(fs.readdirSync(one.chatsOf(shop)), ["copy.jsonl"]);
+  one.show(shop);
+  assert.deepEqual(start(one.home), [shop]);
+});
+
+/** A docker whose containers are this computer: runs what comes after the container's name. */
+const hereIs = (home: string) => program(path.join(home, "docker"), `while [ "$1" != c1 ]; do shift; done; shift; HOME=${quote(home)} PATH=/usr/bin:/bin exec "$@"`);
+const entrance = (docker: string): Entrance => ({ docker, container: { id: "c1", user: "dev", folder: "/u/me/shop", mount: "/workspace" }, env: { A: "1" } });
+
+test("finds claude in a container, and keeps what a profile prints out of the way", unix, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "collie-inside-"));
+  after(() => fs.rmSync(dir, { recursive: true }));
+  const [old, fresh] = ["2.1.9", "2.1.10"].map((v) => program(path.join(dir, ".vscode-server/extensions", `anthropic.claude-code-${v}-linux`, "resources/native-binary/claude"), `cat; echo "${v} $*"`));
+  fs.utimesSync(old!, 1, 1);
+  fs.writeFileSync(path.join(dir, ".profile"), "echo Welcome\n");
+  const [docker, ...args] = claudeIn(entrance(hereIs(dir)), "-i");
+  assert.deepEqual(args.slice(0, 8), ["exec", "-i", "-u", "dev", "-w", "/workspace", "-e", "A=1"]);
+  assert.equal(execFileSync(docker!, [...args, "--verbose", "a b"], { input: "in, ", encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] }), "in, 2.1.10 --verbose a b\n");
+  fs.rmSync(path.dirname(path.dirname(path.dirname(fresh!))), { recursive: true });
+  assert.match(execFileSync(docker!, args, { input: "", encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] }), /^2\.1\.9/);
+});
+
+test("fills in the variables that devcontainer.json refers to", () => {
+  process.env.COLLIE_TEST = "here";
+  const metadata = [{ remoteEnv: { PATH: "${containerEnv:PATH}:/x", GONE: null, WHO: "${localEnv:COLLIE_TEST}", NONE: "${localEnv:COLLIE_NOT_SET:other}", FROM: "${localWorkspaceFolder}/a", TO: "${containerWorkspaceFolder}" } }, { remoteEnv: { WHO: "last" } }];
+  const Config = { Env: ["PATH=/bin", "X=a=b"], Labels: { "devcontainer.metadata": JSON.stringify(metadata), "devcontainer.local_folder": "/u/me/shop" } };
+  assert.deepEqual(remoteEnv({ Config }, "/workspace"), { PATH: "/bin:/x", WHO: "last", NONE: "other", FROM: "/u/me/shop/a", TO: "/workspace" });
+});

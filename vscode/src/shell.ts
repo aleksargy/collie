@@ -5,7 +5,7 @@ import { childEnv } from "./claude.ts";
 import { findDocker, type Container } from "./containers.ts";
 
 /** `args` reach the script as $1, $2 and so on, never as part of its text. */
-export function run(c: Container | undefined, script: string, args: string[], input?: string): Promise<Buffer> {
+export function run(c: Container | undefined, script: string, args: string[], input?: string | Buffer): Promise<Buffer> {
   const command = ["-c", script, "sh", ...args];
   const docker = c && findDocker();
   const stdin = input === undefined ? [] : ["-i"];
@@ -20,4 +20,9 @@ export function run(c: Container | undefined, script: string, args: string[], in
     child.stdin?.on("error", () => {}); // the script ended early, and the callback above says why
     child.stdin?.end(input ?? "");
   });
+}
+
+/** Makes one word of it for a shell. */
+export function quote(word: string): string {
+  return `'${word.replaceAll("'", "'\\''")}'`;
 }

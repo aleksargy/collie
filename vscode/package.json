@@ -1,8 +1,8 @@
 {
   "name": "collie",
   "displayName": "Collie",
-  "description": "All your projects and their Claude Code chats in one pane. Click a project, and VS Code shows its files, its chat and its terminal.",
-  "version": "0.5.0",
+  "description": "All your projects and their Claude Code chats in one window. Click a project, and the window shows its files, its chat and its terminal.",
+  "version": "0.6.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -95,6 +95,11 @@
         "category": "Collie"
       },
       {
+        "command": "collie.startOver",
+        "title": "Start Over…",
+        "category": "Collie"
+      },
+      {
         "command": "collie.refresh",
         "title": "Refresh",
         "category": "Collie",
@@ -123,6 +128,11 @@
       {
         "command": "collie.newChatIn",
         "title": "New Chat",
+        "category": "Collie"
+      },
+      {
+        "command": "collie.openAlone",
+        "title": "Open in a Window of Its Own",
         "category": "Collie"
       },
       {
@@ -177,6 +187,11 @@
           "command": "collie.showLog",
           "when": "view == collie.pane",
           "group": "2_collie@1"
+        },
+        {
+          "command": "collie.startOver",
+          "when": "view == collie.pane",
+          "group": "3_collie@1"
         }
       ],
       "webview/context": [
@@ -201,14 +216,19 @@
           "group": "1_project@1"
         },
         {
-          "command": "collie.moveToGroup",
+          "command": "collie.openAlone",
           "when": "webviewId == 'collie.pane' && webviewSection == 'project'",
           "group": "1_project@2"
         },
         {
-          "command": "collie.takeOff",
-          "when": "webviewId == 'collie.pane' && webviewSection == 'project' && collieListed",
+          "command": "collie.moveToGroup",
+          "when": "webviewId == 'collie.pane' && webviewSection == 'project'",
           "group": "1_project@3"
+        },
+        {
+          "command": "collie.takeOff",
+          "when": "webviewId == 'collie.pane' && webviewSection == 'project'",
+          "group": "1_project@4"
         },
         {
           "command": "collie.showHidden",
@@ -251,6 +271,10 @@
         },
         {
           "command": "collie.newChatIn",
+          "when": "false"
+        },
+        {
+          "command": "collie.openAlone",
           "when": "false"
         },
         {
@@ -297,7 +321,7 @@
           },
           "default": [],
           "scope": "application",
-          "description": "The folders of the projects to list, besides those that are open in a window, in a group or have a chat at work. Easier to change in Collie's pane, with Choose Projects."
+          "description": "The folders of the projects to list, besides those in a group. Easier to change in Collie's pane, with Choose Projects."
         },
         "collie.notifications": {
           "type": "string",
@@ -373,7 +397,7 @@
           "type": "boolean",
           "default": true,
           "scope": "application",
-          "description": "Also list the agents inside running dev containers. Collie asks for them through docker."
+          "description": "Also list the agents inside running dev containers, and work on those projects inside their containers. Collie does both through docker."
         },
         "collie.claudePath": {
           "type": "string",
@@ -394,6 +418,15 @@
           "description": "Your groups of projects: a name, and the folders in it. Easier to change in Collie's pane, under Settings. Notes can only be shared inside a group."
         }
       }
+    },
+    "terminal": {
+      "profiles": [
+        {
+          "id": "collie.terminal",
+          "title": "Project",
+          "icon": "terminal"
+        }
+      ]
     }
   },
   "scripts": {
