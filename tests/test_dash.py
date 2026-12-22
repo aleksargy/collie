@@ -37,7 +37,7 @@ class FakeSource:
 
     def snapshot(self) -> dict[str, Any]:
         if self.down:
-            raise HerdrError("server_unavailable", "herdr server is not running")
+            raise HerdrError("server_not_running", "no herdr server is running at /fake/herdr.sock")
         return self.data
 
     def read(self, target: str, lines: int) -> str:

@@ -31,14 +31,22 @@ def save(state: dict) -> None:
     STATE.write_text(json.dumps(state))
 
 
+REQUEST_ID = "cli"  # herdr 0.9.5 answers with "cli:<noun>:<verb>"; set by main()
+
+
 def ok(result: dict) -> int:
-    print(json.dumps({"id": "cli", "result": result}))
+    print(json.dumps({"id": REQUEST_ID, "result": result}))
     return 0
 
 
 def fail(code: str, message: str) -> int:
-    print(json.dumps({"id": "cli", "error": {"code": code, "message": message}}), file=sys.stderr)
+    print(json.dumps({"id": REQUEST_ID, "error": {"code": code, "message": message}}), file=sys.stderr)
     return 1
+
+
+def silent() -> int:
+    """herdr 0.9.5 prints nothing for `pane run`, `pane send-text` and `pane report-metadata`."""
+    return 0
 
 
 def opt(args: list[str], name: str, default: str | None = None) -> str | None:
@@ -80,8 +88,10 @@ def main(argv: list[str]) -> int:
     if argv == ["--version"]:
         print("herdr 0.9.5 (fake)")
         return 0
+    global REQUEST_ID
+    REQUEST_ID = "cli:" + ":".join(argv[:2])
     if os.environ.get("FAKE_HERDR_DOWN") == "1":
-        return fail("server_unavailable", "herdr server is not running")
+        return fail("server_not_running", "no herdr server is running at /fake/herdr.sock; run `herdr` to start it")
 
     state = load()
     command = " ".join(argv[:2])
@@ -98,7 +108,7 @@ def main(argv: list[str]) -> int:
     if command == "api snapshot":
         snap = {
             "version": "0.9.5",
-            "protocol": 1,
+            "protocol": 22,
             "workspaces": state["workspaces"],
             "tabs": state["tabs"],
             "panes": [pane_info(p) for p in state["panes"]],
@@ -160,8 +170,11 @@ def main(argv: list[str]) -> int:
     if command == "agent read":
         return print(f"screen of {args[0]}\n> waiting for input") or 0
 
-    if command in ("pane run", "pane report-metadata", "notification show"):
-        return ok({"type": "ok"} if command != "notification show" else {"type": "notification_show", "shown": True, "reason": "shown"})
+    if command in ("pane run", "pane send-text", "pane report-metadata"):
+        return silent()
+
+    if command == "notification show":
+        return ok({"type": "notification_show", "shown": True, "reason": "shown"})
 
     print(f"fake herdr: unknown command {argv}", file=sys.stderr)
     return 2

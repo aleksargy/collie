@@ -54,17 +54,17 @@ The herdr CLI talks to the herdr server, so these commands should work from any 
 
 ### Milestone 1: the launcher
 
-- [ ] `uv run collie doctor` finds herdr and its server, and says something useful when herdr is not running.
-- [ ] `herdr api snapshot` has the fields collie reads. Compare with [the snapshot table](herdr.md#the-snapshot).
-- [ ] `collie up` with the scratch config creates a workspace with the right label and folder, and does not steal focus.
-- [ ] The tab is created with its label, and its command runs. Check that the 1.5 second wait before typing into a new tab is enough.
+- [x] `uv run collie doctor` finds herdr and its server, and says something useful when herdr is not running. Verified 22 December 2026, herdr 0.9.5: "herdr 0.9.5" and "1 workspaces, 0 agents"; with no server it prints herdr's own message, which names the socket and how to start it. The no-server case was checked through `herdr --session` with a session that has no server, not by stopping the real one.
+- [x] `herdr api snapshot` has the fields collie reads. Compare with [the snapshot table](herdr.md#the-snapshot). Verified 22 December 2026, herdr 0.9.5: workspaces, tabs and panes from a live snapshot, agents from the schema (no live agent yet).
+- [x] `collie up` with the scratch config creates a workspace with the right label and folder, and does not steal focus. Verified 22 December 2026, herdr 0.9.5: label `scratch`, cwd `/private/tmp/collie-dev/scratch`, focus stayed on `w1`.
+- [x] The tab is created with its label, and its command runs. Check that the 1.5 second wait before typing into a new tab is enough. Verified 22 December 2026, herdr 0.9.5: tab `hello`, `echo hello from collie` ran in zsh. The first try failed because `pane run` prints nothing on success and the client called that bad output; fixed in `Herdr.call`.
 - [ ] One agent starts in the first pane, under the name `scratch-lead`.
 - [ ] Three agents come up side by side at equal widths, and with `layout = "rows"` at equal heights. This settles [what `--ratio` means](herdr.md#equal-panes).
 - [ ] Agent arguments arrive: a preset with `args = ["--permission-mode", "plan"]` starts Claude in plan mode, and `{name}` is filled in.
 - [ ] Find out which error herdr returns when a pane's shell is still booting, and when a name is taken. Make `up._start_one` match. See [Starting agents](herdr.md#starting-agents).
 - [ ] A second `collie up` says "already up". Stop one agent, run it again, and it names the agent that is not running.
 - [ ] A project whose folder is missing is cloned from its `repo`.
-- [ ] With herdr stopped, `collie up` fails with a clear message and `collie up --dry-run` still prints a plan.
+- [x] With herdr stopped, `collie up` fails with a clear message and `collie up --dry-run` still prints a plan. Verified 22 December 2026, herdr 0.9.5, through a `--session` that has no server (see [herdr.md](herdr.md#checking-on-a-real-machine)).
 - [ ] `collie init --scan <a folder with a few repos> --print` produces a config that `collie doctor` accepts.
 
 Verified on: _not yet_
