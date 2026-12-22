@@ -158,6 +158,27 @@ def test_retries_while_the_shell_boots(setup, fake_herdr: FakeHerdr, monkeypatch
     assert fake_herdr.commands().count("agent start") == 4
 
 
+def test_blocked_at_startup_counts_as_up_and_is_flagged(setup, fake_herdr: FakeHerdr, monkeypatch):
+    """herdr 0.9.5 registers the agent, then answers agent_not_ready when its first screen looks blocked."""
+    cfg, *_ = setup
+    fake_herdr.fail(monkeypatch, {"agent start": {"code": "agent_not_ready", "times": 1}})
+    report, lines = run(cfg, fake_herdr, ["web"])
+    assert report.ok
+    assert report.agents_ready == 2
+    assert len(report.waiting) == 1
+    assert any("blocked at startup" in line for line in lines)
+    assert sum(1 for a in fake_herdr.state()["agents"] if a["name"].startswith("web-")) == 2
+
+
+def test_pane_that_never_frees_up_is_a_failure(setup, fake_herdr: FakeHerdr, monkeypatch):
+    cfg, *_ = setup
+    fake_herdr.fail(monkeypatch, {"agent start": {"code": "agent_pane_busy"}})
+    monkeypatch.setattr(up, "START_RETRY_SECONDS", 0.5)
+    report, _ = run(cfg, fake_herdr, ["web"])
+    assert len(report.failed) == 2
+    assert all("never became an available shell" in why for _, why in report.failed)
+
+
 def test_name_clash_is_reported(setup, fake_herdr: FakeHerdr):
     cfg, *_ = setup
     client = fake_herdr.client()

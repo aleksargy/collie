@@ -4,7 +4,7 @@ collie drives [herdr](https://herdr.dev) through its CLI and reads a few things 
 
 The statuses below started from herdr's public docs for version 0.9.5, read on 29 November 2026. Since 22 December 2026 they are being checked one by one against herdr 0.9.5 on macOS, following the roadmap. "Verified" here means seen working on that machine on that date; the schema from `herdr api schema --json` (schema_version 1, protocol 22) counts as verification for field names, since it is generated from the running binary.
 
-Two things are still assumed, and both decide whether `collie up` works with several agents: [what `--ratio` means](#equal-panes) and [two error codes](#starting-agents).
+Everything the launcher (`collie up`) depends on is now verified. What the dashboard and the hook depend on beyond that (`agent focus`, `send-keys`, `prompt`, the sidebar token and the popup) is still at the status its row gives.
 
 ## herdr in five lines
 
@@ -36,19 +36,19 @@ Verified (herdr 0.9.5, 22 December 2026): the envelope on stdout is `{"id": "cli
 | `herdr api snapshot` | `up`, `dash`, `doctor` | Verified 0.9.5 | See [The snapshot](#the-snapshot) |
 | `herdr workspace create --cwd DIR --label TEXT --no-focus` | `up` | Verified 0.9.5 | Result `workspace_created` with `workspace.workspace_id`, `tab.tab_id`, `root_pane.pane_id`. The workspace got the label and folder from the config and focus stayed on the previous workspace. The pane's `cwd` comes back resolved (`/private/tmp/...` for `/tmp/...` on macOS), so compare labels, not paths |
 | `herdr tab create --workspace ID --cwd DIR --label TEXT --no-focus` | `up` | Verified 0.9.5 | Result `tab_created` with `tab.tab_id` and `root_pane.pane_id` |
-| `herdr pane split PANE --direction right\|down --cwd DIR --no-focus --ratio FLOAT` | `up` | Syntax documented, **ratio meaning assumed** | The new pane's id at `pane.pane_id` is documented. See [Equal panes](#equal-panes) |
+| `herdr pane split PANE --direction right\|down --cwd DIR --no-focus --ratio FLOAT` | `up` | Verified 0.9.5 | Result `pane_info` with `pane.pane_id`. The ratio is the share kept by the pane being split. See [Equal panes](#equal-panes) |
 | `herdr pane run PANE COMMAND` | `up` | Verified 0.9.5 | Submits the text plus Enter and **prints nothing** on success, exit status 0. The command typed 1.5 seconds after `tab create` ran in the new tab's zsh |
-| `herdr agent start NAME --kind KIND --pane PANE --timeout MS -- ARGS` | `up` | Syntax documented, **error codes assumed** | See [Starting agents](#starting-agents) |
+| `herdr agent start NAME --kind KIND --pane PANE --timeout MS -- ARGS` | `up` | Verified 0.9.5 | Result `agent_started` with `agent` (an `AgentInfo`) and `argv`. Three Claude Code agents started in parallel in about 4 seconds. See [Starting agents](#starting-agents) for the error codes |
 | `herdr agent focus TARGET` | `dash` | Documented | A target is a unique live agent name or the id of the pane that hosts the agent. collie passes the pane id |
 | `herdr agent send-keys TARGET esc` | `dash` | Documented | `esc` is the documented spelling |
 | `herdr agent prompt TARGET TEXT` | `dash` | Documented | A blocked agent gets no input and the error is `agent_blocked`, which the dashboard handles |
-| `herdr agent read TARGET --source visible --lines N` | `dash` | Documented | Plain text by default. Other sources are `recent`, `recent-unwrapped` and `detection` |
+| `herdr agent read TARGET --source visible --lines N` | `dash` | Verified 0.9.5 | Plain text on stdout, ANSI stripped. Other sources are `recent`, `recent-unwrapped` and `detection`. An unknown target is `agent_not_found` |
 | `herdr pane report-metadata PANE --source collie.guardrails --token blocked=N --ttl-ms MS` | `hook` | Verified 0.9.5 | Prints nothing on success. The token shows up in the snapshot as `panes[].tokens.blocked` (a string). The TTL may be 1 to 86,400,000 ms. Pane tokens are available to sidebar rows as `$name`. Whether the sidebar shows it is a milestone 3 question |
 | `herdr notification show TITLE --body TEXT --sound none\|done\|request` | `hook` | Command verified 0.9.5, popup not yet seen | Answers `{"type": "notification_show", "shown": true, "reason": "shown"}` even with `[ui.toast] delivery` at its default `off`, so the result does not tell you whether anything was displayed. `herdr --default-config` confirms the default is `off`. Nothing shows until herdr's config sets it to `herdr`, `terminal` or `system`. The docs also say herdr suppresses popups for the active tab, and do not say whether that covers this command |
 
 ### The snapshot
 
-`herdr api snapshot` prints `{"id": "cli:api:snapshot", "result": {"type": "session_snapshot", "snapshot": {...}}}`. The snapshot has `version`, `protocol` (22 for 0.9.5), `focused_workspace_id`, `focused_tab_id`, `focused_pane_id`, and the arrays `workspaces`, `tabs`, `panes`, `layouts` and `agents`. Verified 22 December 2026 against herdr 0.9.5: the workspace, tab and pane records from a live snapshot, and every field below from the schema's `SessionSnapshot`, `WorkspaceInfo`, `TabInfo` and `AgentInfo` definitions. No agent has been in a live snapshot yet, so the agent record is verified by schema only.
+`herdr api snapshot` prints `{"id": "cli:api:snapshot", "result": {"type": "session_snapshot", "snapshot": {...}}}`. The snapshot has `version`, `protocol` (22 for 0.9.5), `focused_workspace_id`, `focused_tab_id`, `focused_pane_id`, and the arrays `workspaces`, `tabs`, `panes`, `layouts` and `agents`. Verified 22 December 2026 against herdr 0.9.5, from live snapshots with three Claude Code agents and from the schema's `SessionSnapshot`, `WorkspaceInfo`, `TabInfo` and `AgentInfo` definitions. A live Claude agent showed `name`, `agent = "claude"`, `agent_status = "idle"`, `terminal_title_stripped = "Claude Code"`, `interactive_ready = true`, and no `display_agent`, `title` or `tokens` key at all; a pane given a token showed it under `panes[].tokens`, not yet checked on `agents[]`.
 
 In `AgentInfo` the fields `name`, `agent`, `display_agent`, `title`, `terminal_title_stripped` and `cwd` are nullable, and `tokens` is a map of strings. The dashboard already falls back through `name`, `display_agent`, `agent` and `pane_id`, so a null is fine. The status enum is exactly `idle`, `working`, `blocked`, `done`, `unknown`.
 
@@ -63,7 +63,7 @@ In `AgentInfo` the fields `name`, `agent`, `display_agent`, `title`, `terminal_t
 
 ### Equal panes
 
-For a project with several agents, `up.split_ratio` asks for ratios of 1/n, then 1/(n-1), and so on, always splitting the newest pane. That gives equal panes only if `--ratio` is the share **kept by the pane being split**. The docs show ratio values without saying which side they describe. If three agents come up as one wide pane and two narrow ones, the ratio means the opposite and `split_ratio` needs `1 - ratio`.
+For a project with several agents, `up.split_ratio` asks for ratios of 1/n, then 1/(n-1), and so on, always splitting the newest pane. That gives equal panes because `--ratio` is the share **kept by the pane being split**. Verified 22 December 2026 on herdr 0.9.5: splitting an 83-column pane with `--ratio 0.3333` left it 28 columns wide and gave the new pane 55; three agents came up at 28, 28 and 27 columns, and with `layout = "rows"` at 11, 12 and 11 lines. The snapshot's `layouts[].splits[]` records each split's `direction` and `ratio`.
 
 ### Starting agents
 
@@ -73,9 +73,17 @@ The docs say:
 - The pane must be an available shell pane: at its interactive shell prompt, with no foreground command, editor or agent running.
 - `--kind` takes an agent id. herdr 0.9.5's own usage text lists them: `pi`, `claude`, `codex`, `gemini`, `cursor`, `devin`, `agy`, `cline`, `omp`, `mastracode`, `opencode`, `copilot`, `kimi`, `kiro`, `droid`, `amp`, `grok`, `hermes`, `kilo`, `qodercli`, `qwen`, `letta`, `maki` and `muse`. So `gemini` in the template comment and README is a real kind after all (verified 22 December 2026).
 - `--timeout` defaults to 30,000 ms. An explicit value must be more than 3,000 and at most 300,000 (the schema's `timeout_ms` description says the same). collie sends 60,000.
-- The documented error code is `agent_not_ready`, for an agent that is blocked during startup.
+The error codes, as seen on herdr 0.9.5 on 22 December 2026:
 
-collie's code also expects two error codes the docs do not mention: `agent_pane_busy`, which it retries for up to 15 seconds while a new pane's shell boots, and `agent_name_taken`. Find out what herdr really returns in those two cases and adjust `up._start_one`.
+| Code | When | What collie does |
+| --- | --- | --- |
+| `agent_not_ready` | "agent NAME is blocked during startup and is not ready for prompts". herdr has **already registered the agent** under its name (the snapshot showed it with `launch_pending: true` and status `blocked`), and it was idle a moment later. Seen once in six Claude Code starts, on the first start in a fresh folder, where Claude's first screen carried a changelog and a "you've got mail" line | Counts the agent as up, lists it under "waiting for you in herdr", exit status 0 |
+| `agent_pane_busy` | "agent target pane ID is not an available shell": the pane hosts an agent or some other foreground command. A pane split a moment earlier was ready at once, so the booting-shell case has not been seen, but it would carry this code | Retries for up to 15 seconds, then reports the agent as failed |
+| `agent_name_taken` | "agent name NAME is already used; candidates: terminal_id=... pane_id=... status=Idle" | Reports the agent as failed, with a short message |
+| `agent_pane_not_found` | The pane id does not exist | Reports herdr's message |
+| `invalid_agent_name` | The name breaks `[a-z][a-z0-9_-]{0,31}`. collie's `slug()` prevents this | Reports herdr's message |
+
+The `argv` in a successful result is the real command line, for example `["claude", "--permission-mode", "plan", "--name", "scratch-lead"]`. Claude Code showed "plan mode on" and the session name from `--name` in its prompt bar, so the arguments and `{name}` arrive as typed.
 
 ## What herdr sets for collie
 
