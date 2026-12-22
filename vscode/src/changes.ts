@@ -19,6 +19,8 @@ export interface Change {
   kind: "new" | "edited" | "deleted";
   /** Missing when nobody knows, empty for a new file. */
   before?: string;
+  /** When the agent first edited it. */
+  at: string;
 }
 
 export interface Touched {
@@ -146,12 +148,23 @@ export class Changes {
     this.known.set(key, now);
 
     const all = await Promise.all(files.map((f) => compare(hostFile(f, container)!, f, now.before.get(f))));
-    return all.filter((c) => c !== undefined).sort((a, b) => (a.file < b.file ? -1 : 1));
+    return all.flatMap((c, i) => (c ? [{ ...c, at: edits.get(files[i]!)! }] : [])).sort(byFile);
   }
 
   forgetAllBut(keys: Set<string>): void {
     for (const key of this.known.keys()) if (!keys.has(key)) this.known.delete(key);
   }
+}
+
+const byFile = (a: { file: string }, b: { file: string }) => (a.file < b.file ? -1 : 1);
+
+/** One entry for each file. When several agents changed it, the first one knows what it was like before all of them. */
+export function mergeChanges<T extends { change: Change }>(changes: T[]): T[] {
+  const first = new Map<string, T>();
+  for (const c of [...changes].sort((a, b) => (a.change.at < b.change.at ? -1 : 1))) {
+    if (!first.has(c.change.file)) first.set(c.change.file, c);
+  }
+  return [...first.values()].sort((a, b) => byFile(a.change, b.change));
 }
 
 /** The folder the agent works in, as the agent itself knows it. */
@@ -165,7 +178,7 @@ function hostFile(file: string, c: Container | undefined): string | undefined {
   return file.startsWith(`${c.mount}/`) ? toHost(file, c) : undefined;
 }
 
-async function compare(file: string, inner: string, before: string | null | undefined): Promise<Change | undefined> {
+async function compare(file: string, inner: string, before: string | null | undefined): Promise<Omit<Change, "at"> | undefined> {
   const after = await fs.readFile(file, "utf8").catch(() => undefined);
   if (after === undefined) return before == null ? undefined : { file, inner, kind: "deleted", before };
   if (before === undefined) return { file, inner, kind: "edited" };

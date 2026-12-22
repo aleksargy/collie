@@ -3,8 +3,13 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "target": "es2022",
-    "lib": ["es2023"],
-    "types": ["node", "vscode"],
+    "lib": [
+      "es2023"
+    ],
+    "types": [
+      "node",
+      "vscode"
+    ],
     "strict": true,
     "noEmit": true,
     "noUncheckedIndexedAccess": true,
@@ -13,5 +18,11 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test"]
+  "include": [
+    "src",
+    "test"
+  ],
+  "exclude": [
+    "src/cockpitPage.ts"
+  ]
 }

@@ -5,19 +5,10 @@ import * as vscode from "vscode";
 import { waitingShort, waitingText } from "./agents.ts";
 import type { Change } from "./changes.ts";
 import { groupOf, type Groups } from "./groups.ts";
-import { shownBucket, type Bucket, type Entry } from "./ledger.ts";
+import type { Bucket } from "./ledger.ts";
 import { groupItem, type GroupNode } from "./notebookView.ts";
-import { isInside, projectOf, titleOf } from "./projects.ts";
-
-export interface Row {
-  key: string;
-  entry: Entry;
-  bucket: Bucket;
-  title: string;
-  project: string;
-  root: string;
-  worktree?: string;
-}
+import { isInside } from "./projects.ts";
+import { ago, sortRows, type Row } from "./rows.ts";
 
 const SECTIONS: { bucket: Bucket; label: string }[] = [
   { bucket: "needs", label: "Needs you" },
@@ -33,26 +24,6 @@ const ICONS: Record<Bucket, vscode.ThemeIcon> = {
   quiet: new vscode.ThemeIcon("circle-outline", new vscode.ThemeColor("disabledForeground")),
 };
 const FAILED = new vscode.ThemeIcon("error", new vscode.ThemeColor("charts.red"));
-
-export function toRow(key: string, entry: Entry, seenAt: number | undefined): Row {
-  const { root, name, worktree } = projectOf(entry.agent.cwd);
-  const bucket = shownBucket(entry, seenAt);
-  return { key, entry, bucket, title: titleOf(entry.agent), project: name, root, ...(worktree ? { worktree } : {}) };
-}
-
-/** Longest wait first where someone is waiting, newest first everywhere else. */
-export function sortRows(rows: Row[]): Row[] {
-  const time = (r: Row) => r.entry.since ?? r.entry.agent.startedAt;
-  return rows.sort((a, b) => (a.bucket === "needs" && b.bucket === "needs" ? time(a) - time(b) : time(b) - time(a)));
-}
-
-export function ago(ms: number): string {
-  const min = Math.floor(ms / 60_000);
-  if (min < 1) return "now";
-  if (min < 60) return `${min}m`;
-  const h = Math.floor(min / 60);
-  return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
-}
 
 /** One file under an agent. Without a change it says that there are none. */
 export interface FileNode {

@@ -8,7 +8,8 @@ import type { Container } from "./containers.ts";
 import { groupOf, mayShare, readGroups, renamed, withGroup, without, withProject, type Groups } from "./groups.ts";
 import { Notebook, type Share } from "./notebook.ts";
 import { isNearlyFull, notesDirOf, readNotes, removeNote, rootOf, type Reading } from "./notes.ts";
-import { NotebookView, titleOfNote, type GroupNode, type NoteNode } from "./notebookView.ts";
+import { isOutOfDate, notesIn, titleOfNote, type NotebookContent, type NoteNode } from "./noteList.ts";
+import { NotebookView, type GroupNode } from "./notebookView.ts";
 import { projectOf } from "./projects.ts";
 
 /** Addresses of notes that this window can't open as a file, because they are in another container. */
@@ -26,6 +27,10 @@ export interface Surroundings {
   containers: () => Promise<Container[]>;
   /** Folders that are open in a window or have an agent. */
   openFolders: () => string[];
+  /** The cockpit shows notes too. */
+  isWatched: () => boolean;
+  /** The notes were read again. */
+  onRead: () => void;
   /** One window looks after the notes while nobody has the list open. */
   isSpeaker: () => boolean;
 }
@@ -92,7 +97,7 @@ export class NotebookPane implements vscode.Disposable {
   tick(): void {
     if (this.waiting) return;
     const age = Date.now() - this.readAt;
-    const isDue = this.tree.visible ? age > VISIBLE_MS : age > HIDDEN_MS && this.around.isSpeaker() && this.notebook.all().length > 0;
+    const isDue = this.tree.visible || this.around.isWatched() ? age > VISIBLE_MS : age > HIDDEN_MS && this.around.isSpeaker() && this.notebook.all().length > 0;
     if (isDue) void this.refresh();
     else if (this.tree.visible) this.draw();
   }
@@ -121,6 +126,7 @@ export class NotebookPane implements vscode.Disposable {
     this.readAt = Date.now();
     void vscode.commands.executeCommand("setContext", "collie.notesRead", true);
     this.draw();
+    this.around.onRead();
   }
 
   private async readOne(c: Container | undefined): Promise<Reading | undefined> {
@@ -144,13 +150,34 @@ export class NotebookPane implements vscode.Disposable {
   }
 
   draw(): void {
-    this.view.show({
+    this.view.show(this.content());
+  }
+
+  content(): NotebookContent {
+    return {
       notes: this.readings().flatMap((r) => r.notes),
       shares: this.notebook.all(),
       groups: this.groups,
       projects: this.openProjects(),
       running: [...new Set(this.containers.map((c) => projectOf(c.folder).root))],
-    });
+    };
+  }
+
+  /** Shows a project's notes in the list. */
+  async reveal(root: string): Promise<void> {
+    await vscode.commands.executeCommand("collie.notebook.focus");
+    this.draw();
+    await this.tree.reveal({ kind: "project", root }, { expand: true, focus: true });
+  }
+
+  /** Brings all copies of a project's notes up to date. */
+  async updateAll(root: string): Promise<void> {
+    const nodes = notesIn(this.content(), root).filter(isOutOfDate);
+    for (const { note, share } of nodes) await this.put(note!, share!.to);
+    const to = [...new Set(nodes.flatMap((n) => n.share!.to))];
+    if (nodes.length === 1) this.confirm(nodes[0]!.note!.title, to, "is up to date in");
+    else if (nodes.length) void vscode.window.showInformationMessage(`${nodes.length} notes are up to date in ${to.map((r) => projectOf(r).name).join(", ")}.`);
+    await this.refresh();
   }
 
   private readings(): Reading[] {

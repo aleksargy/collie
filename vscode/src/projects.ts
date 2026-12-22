@@ -38,6 +38,23 @@ function find(cwd: string): Project {
   }
 }
 
+/** The branch a project is on, or the start of the commit when it is on none. Empty without git. */
+export function branchOf(root: string): string {
+  try {
+    const head = fs.readFileSync(path.join(gitDirOf(root), "HEAD"), "utf8").trim();
+    return /^ref: refs\/heads\/(.+)$/.exec(head)?.[1] ?? head.slice(0, 7);
+  } catch {
+    return "";
+  }
+}
+
+/** A submodule has a file there, which says where the folder is. */
+function gitDirOf(root: string): string {
+  const git = path.join(root, ".git");
+  if (fs.statSync(git).isDirectory()) return git;
+  return path.resolve(root, /^gitdir: (.+)$/m.exec(fs.readFileSync(git, "utf8"))?.[1] ?? ".git");
+}
+
 export function isInside(child: string, parent: string): boolean {
   const rel = path.relative(parent, child);
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));

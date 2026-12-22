@@ -3,15 +3,18 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { waitingText } from "./agents.ts";
-import { Changes, type Change } from "./changes.ts";
+import { Changes, mergeChanges, type Change } from "./changes.ts";
 import { childEnv, findClaude, listAgents, newestClaudeCode } from "./claude.ts";
+import { cockpitOf, readNotify, type Click, type Drawing, type Notify } from "./cockpit.ts";
+import { CockpitPane } from "./cockpitPane.ts";
 import { ContainerAgents, findDocker, folderOfAuthority } from "./containers.ts";
 import { step, type EventKind } from "./ledger.ts";
 import { NotebookPane } from "./notebookPane.ts";
 import { oneWindow } from "./oneWindow.ts";
-import { isInside, isLabelOf } from "./projects.ts";
+import { branchOf, isInside, isLabelOf, projectOf } from "./projects.ts";
 import { Shared, speaker, type Win } from "./shared.ts";
-import { AgentsView, toRow, type FileNode, type Row } from "./view.ts";
+import { toRow, type Row } from "./rows.ts";
+import { AgentsView, type FileNode } from "./view.ts";
 import { ancestorsOf, whereIs } from "./where.ts";
 
 const CLAUDE_CODE = "anthropic.claude-code";
@@ -21,6 +24,11 @@ const BEFORE = "collie-before";
 const NEWS_MS = 30_000;
 /** One failed reading shouldn't empty the list. */
 const HICCUP_MS = 30_000;
+/** Looking for changed files costs a few processes for each chat, and quiet chats rarely change any. */
+const COUNT_MS = 10_000;
+const COUNT_QUIET_MS = 60_000;
+/** In front of a project's folder, this asks another window to start Claude there. */
+const START = "start:";
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const collie = new Collie(context);
@@ -48,6 +56,10 @@ class Collie implements vscode.Disposable {
   private readonly behindIcon = vscode.window.createTreeView("collie.agentsBar", { treeDataProvider: this.view });
   private readonly trees = [this.underFiles, this.behindIcon];
   private readonly notebook: NotebookPane;
+  private readonly cockpit: CockpitPane;
+  /** The files each chat changed, for the cockpit. */
+  private readonly counted = new Map<string, { files: string[]; at: number }>();
+  private counting = false;
   private readonly bar = vscode.window.createStatusBarItem("collie.status", vscode.StatusBarAlignment.Left, 50);
   private readonly attached = new Map<string, vscode.Terminal>();
   private readonly disposables: vscode.Disposable[] = [];
@@ -56,6 +68,7 @@ class Collie implements vscode.Disposable {
   private ticking = false;
   private gone = false;
   private lastProblem = "";
+  private status: "ok" | "noClaude" | "error" = "ok";
 
   constructor(context: vscode.ExtensionContext) {
     // After an update, windows run the old Collie until they are reloaded. The number keeps the two from
@@ -72,7 +85,14 @@ class Collie implements vscode.Disposable {
         return docker ? this.containers.open(docker, Date.now()) : [];
       },
       openFolders: () => this.knownProjects(),
+      isWatched: () => this.cockpit.visible,
+      onRead: () => this.cockpit.draw(),
       isSpeaker: () => speaker(this.shared.windows(Date.now()))?.pid === process.pid,
+    });
+    this.cockpit = new CockpitPane({
+      extension: context.extensionUri,
+      drawing: () => this.drawing(),
+      click: (click) => this.clicked(click),
     });
     this.bar.name = "Collie";
     this.bar.command = "collie.agents.focus";
@@ -85,6 +105,7 @@ class Collie implements vscode.Disposable {
       this.log,
       ...this.trees,
       this.notebook,
+      this.cockpit,
       this.bar,
       on("collie.open", (row) => this.open(row)),
       vscode.commands.registerCommand("collie.startAgent", () => this.startAgent()),
@@ -93,7 +114,8 @@ class Collie implements vscode.Disposable {
       on("collie.markAllSeen", () => this.see(this.rows.filter((r) => r.bucket === "finished"))),
       on("collie.addFolder", (row) => this.addFolder(row)),
       on("collie.oneWindow", () => oneWindow(this.knownProjects())),
-      on("collie.showChanges", (row) => this.showChanges(row)),
+      on("collie.showChanges", (row) => this.showChanges([row], `“${row.title}”`)),
+      on("collie.openCockpit", () => this.openCockpit()),
       vscode.commands.registerCommand("collie.openChange", (node: FileNode) => this.openChange(node)),
       vscode.commands.registerCommand("collie.openFile", (node: FileNode) => vscode.commands.executeCommand("vscode.open", node.uri)),
       vscode.workspace.registerTextDocumentContentProvider(BEFORE, {
@@ -108,9 +130,10 @@ class Collie implements vscode.Disposable {
       }),
       vscode.window.tabGroups.onDidChangeTabs(() => this.seeOpenChat()),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (!e.affectsConfiguration("collie.groups")) return;
+        if (!e.affectsConfiguration("collie")) return;
         this.view.show(this.rows, this.notebook.groups);
         this.notebook.draw();
+        this.cockpit.draw();
       }),
       vscode.window.onDidOpenTerminal(() => void this.writeWindow()),
       vscode.window.onDidCloseTerminal(() => void this.writeWindow()),
@@ -152,12 +175,15 @@ class Collie implements vscode.Disposable {
       const status = now || age > every * 0.8 ? await this.poll() : "ok";
       if (status) void vscode.commands.executeCommand("setContext", "collie.status", status);
       const recent = Date.now() - (this.shared.state()?.polledAt ?? 0) < HICCUP_MS;
+      this.status = status === "error" && recent ? "ok" : (status ?? this.status);
       this.render(status === "ok" || status === undefined || (status === "error" && recent));
       await this.notify();
       await this.refreshFiles();
       this.seeOpenChat();
       this.checkInbox();
       this.notebook.tick();
+      this.cockpit.draw();
+      void this.countFiles();
     } catch (e) {
       this.log.error(e as Error);
     } finally {
@@ -234,11 +260,12 @@ class Collie implements vscode.Disposable {
   // Notifications
 
   private async notify(): Promise<void> {
-    const wanted = this.config.get<string>("notifications", "all");
     const windows = this.shared.windows(Date.now());
-    if (wanted === "off" || speaker(windows)?.pid !== process.pid) return;
+    if (speaker(windows)?.pid !== process.pid) return;
 
     for (const row of this.rows) {
+      const wanted = this.notifyOf(row.root);
+      if (wanted === "off") continue;
       const event = row.entry.event;
       if (!event || Date.now() - event.at > NEWS_MS) continue;
       if (row.bucket !== "needs" && row.bucket !== "finished") continue;
@@ -249,6 +276,18 @@ class Collie implements vscode.Disposable {
       if (!inFront) this.say(row, event.kind, windows.some((w) => w.focused));
       else if (row.bucket === "finished") this.see([row]);
     }
+  }
+
+  /** What the person chose for this project, or else for all of them. */
+  private notifyOf(root: string): Notify {
+    const forAll = readNotify(this.config.get("notifications"), "all");
+    return readNotify(this.config.get<Record<string, unknown>>("projectNotifications", {})[root], forAll);
+  }
+
+  private async setNotify(root: string, value: Notify): Promise<void> {
+    const { [root]: _, ...others } = this.config.get<Record<string, unknown>>("projectNotifications", {});
+    const next = value === readNotify(this.config.get("notifications"), "all") ? others : { ...others, [root]: value };
+    await this.config.update("projectNotifications", next, vscode.ConfigurationTarget.Global);
   }
 
   private say(row: Row, kind: EventKind, vscodeInFront: boolean): void {
@@ -346,18 +385,143 @@ class Collie implements vscode.Disposable {
     else await vscode.commands.executeCommand("vscode.diff", before, uri, `${path.basename(change.file)} (${row.title})`);
   }
 
-  private async showChanges(row: Row): Promise<void> {
-    const files = (await this.filesOf(row)).filter((f) => f.change?.before !== undefined);
-    if (!files.length) {
-      void vscode.window.showInformationMessage(`“${row.title}” hasn't changed any files that are still different.`);
+  private async showChanges(rows: Row[], who: string): Promise<void> {
+    const all = mergeChanges((await Promise.all(rows.map((r) => this.filesOf(r)))).flat() as Required<FileNode>[]);
+    const files = all.filter((f) => f.change.before !== undefined);
+    const unknown = all.filter((f) => f.change.before === undefined).map((f) => path.basename(f.change.file));
+    if (unknown.length) {
+      void vscode.window.showInformationMessage(
+        `Collie can't show what changed in ${unknown.join(", ")}, because there is no earlier version to compare with. ` +
+          "To open a file, unfold its chat under Agents.",
+      );
+    } else if (!files.length) {
+      void vscode.window.showInformationMessage(`${who[0]!.toUpperCase()}${who.slice(1)} left no changed files.`);
+    }
+    if (!files.length) return;
+    const list = files.map(({ row, change, uri }) => [
+      uri,
+      change.kind === "new" ? undefined : this.uriBefore(row, change),
+      change.kind === "deleted" ? undefined : uri,
+    ]);
+    await vscode.commands.executeCommand("vscode.changes", `Changes by ${who}`, list);
+  }
+
+  // The cockpit
+
+  private openCockpit(): void {
+    this.cockpit.open();
+    this.notebook.tick();
+    void this.countFiles();
+  }
+
+  private drawing(): Drawing {
+    if (this.status === "noClaude") return { problem: "Collie can't find Claude Code on this computer. The list of agents says what to do." };
+    if (this.status === "error") return { problem: "Collie couldn't read the list of agents. Run “Collie: Show Log” to see why." };
+    const files = new Map<string, Set<string>>();
+    for (const r of this.rows) {
+      const counted = this.counted.get(r.key);
+      if (counted) files.set(r.root, new Set([...(files.get(r.root) ?? []), ...counted.files]));
+    }
+    // A project without chats has nothing to count.
+    const roots = new Set(this.rows.map((r) => r.root));
+    const notebook = this.notebook.content();
+    const counts = [...notebook.projects, ...Object.values(notebook.groups).flat(), ...files.keys()]
+      .filter((root) => files.has(root) || !roots.has(root))
+      .map((root): [string, number] => [root, files.get(root)?.size ?? 0]);
+    return {
+      cockpit: cockpitOf({ rows: this.rows, notebook, files: new Map(counts), branchOf, notifyOf: (root) => this.notifyOf(root), now: Date.now() }),
+    };
+  }
+
+  private async countFiles(): Promise<void> {
+    if (this.counting || !this.cockpit.visible) return;
+    this.counting = true;
+    for (const key of this.counted.keys()) if (!this.rows.some((r) => r.key === key)) this.counted.delete(key);
+    const isDue = (r: Row) => Date.now() - (this.counted.get(r.key)?.at ?? 0) > (r.bucket === "quiet" ? COUNT_QUIET_MS : COUNT_MS);
+    const due = this.rows.filter(isDue);
+    await Promise.all(
+      due.map(async (r) => {
+        const files = (await this.filesOf(r)).map((f) => f.change!.file);
+        this.counted.set(r.key, { files, at: Date.now() });
+      }),
+    );
+    this.counting = false;
+    if (due.length) this.cockpit.draw();
+  }
+
+  /** Someone clicked in the cockpit. Projects and chats that Collie doesn't know are ignored. */
+  private async clicked(click: Click): Promise<void> {
+    try {
+      if ("root" in click && !this.drawing().cockpit?.columns.some((c) => c.cards.some((card) => card.root === click.root))) return;
+      switch (click.do) {
+        case "open": {
+          const row = this.rows.find((r) => r.key === click.key);
+          if (row) await this.open(row);
+          break;
+        }
+        case "changes": {
+          const rows = this.rows.filter((r) => r.root === click.root);
+          await this.showChanges(rows, `all chats in ${projectOf(click.root).name}`);
+          break;
+        }
+        case "notes":
+          await this.notebook.reveal(click.root);
+          break;
+        case "updateNotes":
+          await this.notebook.updateAll(click.root);
+          break;
+        case "start":
+          await this.startIn(click.root);
+          break;
+        case "notify":
+          await this.setNotify(click.root, readNotify(click.value, "all"));
+          break;
+        case "newGroup":
+          await vscode.commands.executeCommand("collie.newGroup");
+          break;
+        case "oneWindow":
+          await vscode.commands.executeCommand("collie.oneWindow");
+          break;
+        case "settings":
+          await vscode.commands.executeCommand("workbench.action.openSettings", "@ext:aleksargy.collie");
+          break;
+        case "refresh":
+          this.counted.clear();
+          await Promise.all([this.tick(true), vscode.commands.executeCommand("collie.refreshNotebook")]);
+          break;
+      }
+    } catch (e) {
+      this.log.error(e as Error);
+      void vscode.window.showErrorMessage(`That didn't work: ${(e as Error).message}`);
+    }
+  }
+
+  /** A window with a container can only start Claude in its own folder. */
+  private async startHere(root: string): Promise<void> {
+    await this.startAgent(this.place === undefined ? vscode.Uri.file(root) : vscode.workspace.workspaceFolders?.[0]?.uri);
+  }
+
+  /** Starts Claude for a project where it belongs: in its dev container if it has one, else on this computer. */
+  private async startIn(root: string, inContainer = this.notebook.content().running.includes(root)): Promise<void> {
+    const { name } = projectOf(root);
+    const isRight = (place: string | undefined) => (inContainer ? place !== undefined && projectOf(place).root === root : place === undefined);
+    if (isRight(this.place)) {
+      await this.startHere(root);
       return;
     }
-    const list = files.map(({ change, uri }) => [
-      uri,
-      change!.kind === "new" ? undefined : this.uriBefore(row, change!),
-      change!.kind === "deleted" ? undefined : uri,
-    ]);
-    await vscode.commands.executeCommand("vscode.changes", `Changes by “${row.title}”`, list);
+    const others = this.shared.windows(Date.now()).filter((w) => isRight(w.place) && (w.workspaceFile ?? w.folders[0]));
+    const other = others.find((w) => w.folders.some((f) => vscode.Uri.parse(f).fsPath === root)) ?? others[0];
+    if (other) {
+      await this.goToWindow(other, `${START}${root}`);
+      return;
+    }
+    if (!inContainer) {
+      void vscode.window.showInformationMessage(`${name} is on this computer, and this window is in a container. Open ${name} in a window of its own first.`);
+      return;
+    }
+    const go = "Start on This Computer";
+    const text = `${name} has a dev container, but no window has it open. Open the project in VS Code and choose “Reopen in Container”, or start Claude outside the container.`;
+    if ((await vscode.window.showInformationMessage(text, go)) === go) await this.startIn(root, false);
   }
 
   // Going to an agent
@@ -386,7 +550,9 @@ class Collie implements vscode.Disposable {
         break;
       }
       case "window":
-        await this.goToWindow(row, where.window);
+        if (!(await this.goToWindow(where.window, row.key))) {
+          void vscode.window.showInformationMessage(`“${row.title}” is in another VS Code window that has no folder open.`);
+        }
         return;
       case "container":
         void vscode.window.showInformationMessage(
@@ -455,23 +621,23 @@ class Collie implements vscode.Disposable {
     });
   }
 
-  private async goToWindow(row: Row, w: Win): Promise<void> {
+  /** Brings a window to the front, and tells the Collie in there what to do. False when it has nothing open to find it by. */
+  private async goToWindow(w: Win, message: string): Promise<boolean> {
     const target = w.workspaceFile ?? w.folders[0];
-    if (!target) {
-      void vscode.window.showInformationMessage(`“${row.title}” is in another VS Code window that has no folder open.`);
-      return;
-    }
-    this.shared.send(w.pid, row.key);
+    if (!target) return false;
+    this.shared.send(w.pid, message);
     // VS Code goes to the window that already has this open, and only opens one if there is none.
     await vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.parse(target), { forceNewWindow: true });
+    return true;
   }
 
-  /** Another window sent the person here to see an agent. */
+  /** Another window sent the person here, to see an agent or to start one. */
   private checkInbox(): void {
     // Claude Code opens a chat in whichever window has the focus, so wait until that is this one.
     if (!vscode.window.state.focused) return;
-    const key = this.shared.receive(process.pid, Date.now());
-    const row = this.rows.find((r) => r.key === key);
+    const message = this.shared.receive(process.pid, Date.now());
+    if (message?.startsWith(START)) void this.startHere(message.slice(START.length));
+    const row = this.rows.find((r) => r.key === message);
     if (row) void this.open(row);
   }
 

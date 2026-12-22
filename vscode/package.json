@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "Every Claude Code agent in every project, in one list, and a notebook to share what Claude learned between them.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -29,7 +29,8 @@
     "workspace"
   ],
   "activationEvents": [
-    "onStartupFinished"
+    "onStartupFinished",
+    "onWebviewPanel:collie.cockpit"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -124,6 +125,12 @@
       }
     ],
     "commands": [
+      {
+        "command": "collie.openCockpit",
+        "title": "Open Cockpit",
+        "category": "Collie",
+        "icon": "$(dashboard)"
+      },
       {
         "command": "collie.startAgent",
         "title": "Start Claude in a Project…",
@@ -258,6 +265,11 @@
         }
       ],
       "view/title": [
+        {
+          "command": "collie.openCockpit",
+          "when": "view =~ /^collie\\./",
+          "group": "navigation@-1"
+        },
         {
           "command": "collie.startAgent",
           "when": "view =~ /^collie\\.agents/",
@@ -450,6 +462,28 @@
           "command": "collie.deleteNote",
           "when": "false"
         }
+      ],
+      "webview/context": [
+        {
+          "command": "collie.moveToGroup",
+          "when": "webviewId == 'collie.cockpit' && webviewSection == 'project'",
+          "group": "1_group@1"
+        },
+        {
+          "command": "collie.chooseProjects",
+          "when": "webviewId == 'collie.cockpit' && webviewSection == 'group'",
+          "group": "1_group@1"
+        },
+        {
+          "command": "collie.renameGroup",
+          "when": "webviewId == 'collie.cockpit' && webviewSection == 'group'",
+          "group": "1_group@2"
+        },
+        {
+          "command": "collie.removeGroup",
+          "when": "webviewId == 'collie.cockpit' && webviewSection == 'group'",
+          "group": "1_group@3"
+        }
       ]
     },
     "configuration": {
@@ -470,6 +504,20 @@
           "default": "all",
           "scope": "application",
           "description": "When to show a notification."
+        },
+        "collie.projectNotifications": {
+          "type": "object",
+          "default": {},
+          "scope": "application",
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "all",
+              "needsYou",
+              "off"
+            ]
+          },
+          "description": "Projects that differ from the setting above: the project's folder, and all, needsYou or off. Easier to change in the cockpit."
         },
         "collie.systemNotifications": {
           "type": "boolean",
@@ -513,8 +561,10 @@
     }
   },
   "scripts": {
-    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --outfile=dist/extension.js",
-    "typecheck": "tsc --noEmit",
+    "build": "npm run build:extension && npm run build:page",
+    "build:extension": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --outfile=dist/extension.js",
+    "build:page": "esbuild src/cockpitPage.ts --bundle --format=iife --target=chrome120 --outfile=dist/cockpit.js",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.page.json",
     "test": "node --test \"test/*.test.ts\"",
     "check": "npm run typecheck && npm test && npm run build",
     "package": "npm run build && vsce package --no-dependencies --out collie.vsix"

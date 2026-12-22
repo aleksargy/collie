@@ -5,6 +5,7 @@ Every Claude Code agent in every project, in one list under your files. The ones
 ![The Agents list under the file explorer, with one agent that needs you, one that just finished and two at work](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode.png)
 
 - **One list for all projects.** It shows chats in the Claude Code panel, `claude` in a terminal and background agents, whichever window they are in. That includes agents in [dev containers](https://code.visualstudio.com/docs/devcontainers/containers).
+- **A cockpit.** One tab with a card for each project: its chats, the files they changed, its notes, and a switch for its notifications.
 - **A notification when an agent needs you, finishes or fails.** The status bar at the bottom left keeps count.
 - **Click an agent to go to it.** Collie opens its chat, terminal tab or window, and selects its project in the file explorer.
 - **See what each agent changed.** Unfold an agent for its files, and click one for the normal VS Code diff.
@@ -13,6 +14,8 @@ Every Claude Code agent in every project, in one list under your files. The ones
 - **Groups.** Put projects that belong together under one heading. Notes stay inside a group.
 
 ![An agent unfolded to the three files it changed, and the diff of one of them](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-changes.png)
+
+![The cockpit: the agent that needs you on top, and below it a card for each project, in a column for each group](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-cockpit.png)
 
 ![The Collie side bar: agents and notes under the headings of two groups, and a note that is shared with two projects](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-notebook.png)
 
@@ -24,10 +27,13 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 
 | To | Do this |
 | :- | :- |
-| Go to an agent | Click it in **Agents**, or click **Show Me** in the notification |
+| Open the cockpit | Click the dial at the top of **Agents** or **Notebook**, or run **Collie: Open Cockpit** |
+| Go to an agent | Click it in **Agents** or in the cockpit, or click **Show Me** in the notification |
 | See what an agent changed | Click the arrow in front of it, then a file. For all its diffs in one tab, click the icon at the end of the agent's row |
 | Put several projects in one window | Open the Command Palette (`Cmd+Shift+P`) and run **Collie: Put My Projects in One Window** |
-| Start Claude in one of them | Right-click the project in the file explorer and choose **Start Claude Here**, or click **+** in **Agents** |
+| Start Claude in one of them | Right-click the project in the file explorer and choose **Start Claude Here**, click **+** in **Agents**, or **Start Claude** on its card |
+| See what all chats in a project changed | Click **Show all** on its card in the cockpit |
+| Hear less from one project | Change **Notify me** on its card |
 | Clear a finished agent | Click it, or click its check mark |
 | Share a note | Click Collie's icon in the bar on the far left. Under **Notebook**, click the arrow at the end of the note's row and tick the projects |
 | Pass on a change to a shared note | Click the arrows at the end of its row |
@@ -39,13 +45,27 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 
 **Start Claude Here** opens Claude as a tab with its terminal look. The Claude Code panel can't do this yet: in a window with several projects, it starts every chat in the first one ([issue 104879](https://github.com/anthropics/claude-code/issues/104879)).
 
-Settings, under **Collie**: which notifications you get, macOS notifications while you are in another app, how often Collie checks, whether it looks into dev containers, where `claude` is, and your groups.
+Settings, under **Collie**: which notifications you get, in general and for single projects, macOS notifications while you are in another app, how often Collie checks, whether it looks into dev containers, where `claude` is, and your groups.
+
+### The cockpit
+
+The cockpit is a tab like any other, so you can put it beside your files or drag it into a window of its own. Whoever waits for you is on top. Below that is a card for each project that has chats, is open in a window, has a running dev container or is in a group.
+
+These keys work while the cockpit is in front: `g` goes to the agent that waits for you, `n` makes a group, `s` opens the settings and `r` refreshes. A right-click on a card or a group's name shows what else you can do with it.
+
+**Start Claude** on a project with a dev container starts it in the window that has the container open. If there is none, Collie asks before it starts Claude outside the container.
+
+Changed files are counted every 10 seconds, and once a minute for quiet chats, but only while you can see the cockpit.
+
+The colours are those of the terminal dashboard, `collie dash`. They come from [Catppuccin](https://catppuccin.com): Mocha when VS Code is dark, and when it is light, Latte with a few colours darkened so that they are easier to read.
 
 ### What an agent changed
 
 The left side of a diff is the file as it was before the chat first touched it, whether or not you have committed since. The right side is the file as it is now, and you can edit it there. So if another agent or you changed the same file later, that shows up too. A file that is back to how it was leaves the list.
 
 Collie lists the files that Claude and its subagents edit themselves. It doesn't see what their commands change, such as a formatter or `git checkout`. Use Source Control for the full picture.
+
+**Show all** in the cockpit puts the changes of all chats in a project into one tab. If two chats changed the same file, the left side is from before the first of them.
 
 ### The notebook
 
@@ -95,6 +115,8 @@ Tested on Linux in VS Code 1.117 (code-server), with a stand-in for `claude`: th
 
 Tested the same way with Collie 0.3.0: a note shared from the list reaches new chats of the real `claude` 2.1.355 in the other project, on the computer and in a container, and Claude can open it without asking for permission. Updating, stopping, deleting a note, deleting a copy by hand, a rebuilt container, and moving projects between groups do what is described above. How much use Claude makes of a shared note can't be tested with a stand-in.
 
+Tested the same way with Collie 0.4.0: the cockpit in a dark and a light theme, with and without groups, and after a reload of the window; going to an agent, changes of all chats, notes, starting Claude, making a group, moving a project, and the notification switch. A real `claude` 2.1.355 session in a container shows up on its project's card with the file it changed.
+
 One known gap: a chat that leaves a command running in the background ends its turn, and picks up again when the command is done. Collie then says twice that it has finished. `claude agents` doesn't tell the two apart (seen with 2.1.355).
 
 Not tested yet:
@@ -108,6 +130,8 @@ Not tested yet:
 - [ ] Changed files on a Mac, and in a chat from the Claude Code panel
 - [ ] The Notebook on a Mac, and with a real dev container
 - [ ] Claude makes good use of a shared note
+- [ ] The cockpit on a Mac
+- [ ] **Start Claude** on a card starts it in the project's Dev Containers window
 
 ## Work on it
 
