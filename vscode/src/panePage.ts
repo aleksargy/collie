@@ -1,7 +1,6 @@
 // Runs inside Collie's pane. It draws what Collie sends, and sends back what was clicked.
 
 import type { Chat, Click, Drawing, NoteLine, Notify, PageName, Pane, Project, Section } from "./pane.ts";
-import type { Layout } from "./layout.ts";
 import { THEMES, type Theme } from "./themes.ts";
 
 interface Kept {
@@ -55,11 +54,6 @@ const NOTIFY: [Notify, string][] = [
   ["off", "never"],
 ];
 
-const LAYOUTS: [Layout, string][] = [
-  ["middle", "Chat in the middle"],
-  ["side", "Chat on the right"],
-];
-
 function draw(): void {
   if (!drawing) return;
   // Drawing again would close a menu that is open.
@@ -109,10 +103,10 @@ function projectsPage(pane: Pane): Child[] {
   const { sections, waiting } = pane;
   const isGrouped = sections.some((s) => s.group !== undefined);
   return [
-    pane.isRestricted ? trustCard() : pane.layout === undefined ? setUpCard() : pane.layout !== pane.wantedLayout && moveCard(),
+    pane.isRestricted ? trustCard() : pane.panes === "untouched" ? setUpCard() : pane.panes === "old" && moveCard(),
     ...waiting.map(waitingRow),
     ...sections.flatMap((s) => [isGrouped && heading(s), ...s.projects.map(projectRow)]),
-    !sections.length && pane.layout !== undefined && el("p", { class: "empty" }, "No projects yet. Choose the ones you work on."),
+    !sections.length && pane.panes !== "untouched" && el("p", { class: "empty" }, "No projects yet. Choose the ones you work on."),
     button("pick", "act", () => send({ do: "pickProjects" }), "+ Choose projects…"),
     pane.elsewhere > 0 && button("elsewhere", "act", () => send({ do: "pickProjects" }), `${plural(pane.elsewhere, "chat")} in projects not on this list…`),
     pane.hidden > 0 && button("hidden", "act", () => send({ do: "showHidden" }), `${plural(pane.hidden, "hidden chat")}…`),
@@ -128,14 +122,13 @@ function setUpCard(): HTMLElement {
   );
 }
 
-/** After an update from a Collie that knew only one layout. */
+/** After an update from a Collie that put the panes somewhere else. */
 function moveCard(): HTMLElement {
   return el(
     "section",
     { class: "card" },
-    el("p", {}, "The chat can have the middle of the window now. A file opens beside it, and when you close the last one, the chat gets the room back. Moving the chat stops what is at work in this window."),
-    button("setUp", "main", () => send({ do: "setUp" }), "Put the chat in the middle"),
-    button("keep", "act", () => send({ do: "layout", value: "side" }), "Leave it on the right"),
+    el("p", {}, "New: the terminal is a long bar at the bottom, with the chat and your files above it. Chats at work in this window stop when the panes move."),
+    button("setUp", "main", () => send({ do: "setUp" }), "Move the panes"),
   );
 }
 
@@ -307,12 +300,9 @@ function settingsPage(pane: Pane): Child[] {
     ),
     button("newGroup", "act", () => send({ do: "newGroup" }), "+ New group"),
     el("h2", {}, "Window"),
-    ...LAYOUTS.map(([value, name]) =>
-      el("div", { class: "row" }, choice("radio", `layout:${value}`, pane.wantedLayout === value, name, () => send({ do: "layout", value }))),
-    ),
     el("div", { class: "row" }, choice("checkbox", "calm", pane.isCalm, "Hide VS Code's bars", (on) => send({ do: "calm", value: on }))),
     button("pick", "act", () => send({ do: "pickProjects" }), "Choose projects…"),
-    button("setUp", "act", () => send({ do: "setUp" }), pane.layout === undefined ? "Set up the window" : "Put the panes in place again"),
+    button("setUp", "act", () => send({ do: "setUp" }), pane.panes === "untouched" ? "Set up the window" : "Put the panes in place again"),
     button("allSettings", "act", () => send({ do: "allSettings" }), "More settings"),
     button("startOver", "act", () => send({ do: "startOver" }), "Start over…"),
   ];
@@ -340,4 +330,8 @@ window.addEventListener("message", (e: MessageEvent<Drawing>) => {
   drawing = e.data;
   draw();
 });
+/** VS Code tells extensions nothing about sizes. This page is as wide as the left side. */
+const measure = () => send({ do: "size", window: window.outerWidth, left: window.innerWidth });
+window.addEventListener("resize", measure);
+measure();
 send({ do: "ready" });

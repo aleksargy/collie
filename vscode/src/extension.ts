@@ -8,7 +8,7 @@ import { childEnv, findClaude, listAgents, newestClaudeCode } from "./claude.ts"
 import { ContainerAgents, findDocker, folderOfAuthority } from "./containers.ts";
 import { readFolders } from "./groups.ts";
 import { changesFor } from "./calm.ts";
-import { CLAUDE_CODE, RoomForFiles, WRAPPER, keepInPlace, openChat, openChatBar, putBack, putInPlace, readLayout, type Layout } from "./layout.ts";
+import { CLAUDE_CODE, RoomForFiles, WRAPPER, openChat, openChatBar, putBack, putInPlace } from "./layout.ts";
 import { canHide, isHidden, step, type EventKind } from "./ledger.ts";
 import { appOf, MacNotifier, showPlain } from "./macNotifier.ts";
 import { NotebookPane } from "./notebookPane.ts";
@@ -94,7 +94,9 @@ class Collie implements vscode.Disposable {
   private looking = false;
   /** While the setting is being written. */
   private newTheme: Theme | undefined;
-  private readonly room = new RoomForFiles(() => this.stage.isHere && !this.stage.isBusy && this.shared.layout === "middle");
+  /** In pixels: the whole window, and its left side. Collie's pane says so once it is there. */
+  private widths = { window: 1440, left: 300 };
+  private readonly room: RoomForFiles;
   private readonly bar = vscode.window.createStatusBarItem("collie.status", vscode.StatusBarAlignment.Left, 50);
   private readonly attached = new Map<string, vscode.Terminal>();
   private onShow: OnShow = { at: Date.now() };
@@ -128,12 +130,12 @@ class Collie implements vscode.Disposable {
     this.storage = context.globalStorageUri.fsPath;
     const isFirst = !fs.existsSync(path.join(this.storage, "3"));
     this.shared = new Shared(path.join(this.storage, "3"));
-    // Collie 0.5 put the panes in the same places.
-    if (isFirst && fs.existsSync(path.join(this.storage, "2", "set-up"))) this.shared.layout = "side";
+    if (isFirst && fs.existsSync(path.join(this.storage, "2", "set-up"))) this.shared.panes = "old";
     this.extensions = path.dirname(context.extensionPath);
     this.memory = context.workspaceState;
     this.settings = Object.keys(context.extension.packageJSON.contributes.configuration.properties);
     this.one = OneWindow.in(this.storage);
+    this.room = new RoomForFiles(this.memory, () => this.stage.isHere && !this.stage.isBusy && this.shared.panes === "inPlace", () => this.widths);
     this.stage = new Stage({
       one: this.one,
       memory: this.memory,
@@ -567,8 +569,7 @@ class Collie implements vscode.Disposable {
         elsewhere: this.elsewhere.filter((r) => r.bucket !== "quiet").length,
         systemNotifications: this.config.get("systemNotifications", true),
         isMac: process.platform === "darwin",
-        layout: this.shared.layout,
-        wantedLayout: this.wantedLayout,
+        panes: this.shared.panes,
         isCalm: this.isCalm,
         isBare: this.isBare,
         isRestricted: this.stage.isHere && !vscode.workspace.isTrusted,
@@ -655,8 +656,8 @@ class Collie implements vscode.Disposable {
         case "theme":
           await this.setTheme(readTheme(click.value));
           break;
-        case "layout":
-          await this.setLayout(readLayout(click.value));
+        case "size":
+          if (click.window > 0 && click.left > 0) this.widths = { window: click.window, left: click.left };
           break;
         case "calm":
           await this.config.update("calm", click.value === true, vscode.ConfigurationTarget.Global);
@@ -766,17 +767,15 @@ class Collie implements vscode.Disposable {
       return true;
     }
     await isTrusted();
-    const [layout, before] = [this.wantedLayout, this.shared.layout];
-    const isMoving = before !== undefined && before !== layout;
+    const isMoving = this.shared.panes === "old";
     if ((isMoving || this.one.hasOldName) && !(await this.mayMoveChat())) return false;
     if (this.one.hasOldName) {
       this.one.takeNewName();
       await this.openCollies(root, SET_UP);
       return true;
     }
-    await this.room.bring();
-    await putInPlace(layout, before);
-    this.shared.layout = layout;
+    await putInPlace();
+    this.shared.panes = "inPlace";
     await this.calmDown();
     this.render(true);
     await this.stage.showTerminal(root);
@@ -786,24 +785,12 @@ class Collie implements vscode.Disposable {
     return true;
   }
 
-  private get wantedLayout(): Layout {
-    return readLayout(this.config.get("layout"));
-  }
-
   private get isCalm(): boolean {
     return this.config.get("calm", true);
   }
 
   private get isBare(): boolean {
     return this.stage.isHere && this.shared.isSetUp && this.isCalm;
-  }
-
-  private async setLayout(layout: Layout): Promise<void> {
-    const before = this.shared.layout;
-    const set = (to: Layout) => this.config.update("layout", to, vscode.ConfigurationTarget.Global);
-    await set(layout);
-    if (before !== undefined && before !== layout && !(await this.setUp())) await set(before);
-    this.pane.draw();
   }
 
   /** Hides what VS Code shows around the work, or brings it back. Only in Collie's window. */
@@ -825,9 +812,8 @@ class Collie implements vscode.Disposable {
   }
 
   private async undoSetUp(): Promise<void> {
-    await this.room.bring();
-    await putBack(this.shared.layout);
-    this.shared.layout = undefined;
+    await putBack();
+    this.shared.panes = "untouched";
     this.render(true);
     await this.calmDown(false); // the icon bar is the way back to Collie
     await this.showPane();
@@ -836,7 +822,7 @@ class Collie implements vscode.Disposable {
 
   /** Opens the panes that every project's window should have: Collie on the left, and the chat on the right. */
   private async arrange(): Promise<void> {
-    if (await openChatBar()) await keepInPlace(this.shared.layout ?? "side");
+    await openChatBar();
     await this.showPane();
     this.pane.draw();
   }
@@ -861,10 +847,7 @@ class Collie implements vscode.Disposable {
     if (!this.stage.isHere || !here) return;
     if (!vscode.workspace.isTrusted) {
       await isTrusted();
-      if (this.shared.isSetUp) {
-        await this.arrange();
-        if (this.shared.layout === "side") await vscode.commands.executeCommand("workbench.action.closePanel");
-      }
+      if (this.shared.isSetUp) await this.arrange();
     }
     await this.connect().catch((e: Error) => void vscode.window.showErrorMessage(e.message));
     if (this.shared.isSetUp) await this.calmDown(); // a window from an older Collie doesn't have these settings yet
@@ -875,7 +858,7 @@ class Collie implements vscode.Disposable {
     await this.stage.showTerminal(here);
     // Otherwise Claude Code has brought back the last chat by itself.
     if (isUnsettled || hadToWait) await this.showLastChat();
-    else if (this.shared.layout === "middle") await openChatBar(); // the terminal is in the same place there, and in front now
+    this.room.resume();
   }
 
   /** Has Claude Code start its chats through Collie's program, which starts them in the right project. */
@@ -930,8 +913,7 @@ class Collie implements vscode.Disposable {
     if (valueOf(`claudeCode.${WRAPPER}`) === this.one.program) await update(`claudeCode.${WRAPPER}`);
     // Collie 0.5 set this.
     if (valueOf("window.newWindowDimensions") === "inherit") await update("window.newWindowDimensions");
-    await this.room.bring();
-    if (this.shared.isSetUp) await putBack(this.shared.layout);
+    if (this.shared.isSetUp) await putBack();
     for (const key of this.memory.keys()) await this.memory.update(key, undefined);
     this.shared.clear();
     for (const old of ["1", "2"]) fs.rmSync(path.join(this.storage, old), { recursive: true, force: true });
@@ -965,7 +947,7 @@ class Collie implements vscode.Disposable {
         const isThere = await this.stage.show(root);
         if (mine === this.turns) this.going = undefined;
         if (!isThere) return;
-        this.room.settleSoon();
+        void this.room.settle();
         void this.nameWindow(root);
         this.render(true);
         this.pane.draw();

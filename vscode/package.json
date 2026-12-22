@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "All your projects and their Claude Code chats in one window. Click a project, and the window shows its files, its chat and its terminal.",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -43,13 +43,6 @@
         {
           "id": "collie",
           "title": "Collie",
-          "icon": "media/collie.svg"
-        }
-      ],
-      "panel": [
-        {
-          "id": "collie-chat",
-          "title": "Chat",
           "icon": "media/collie.svg"
         }
       ]
@@ -367,24 +360,6 @@
             ]
           },
           "description": "Projects that differ from the setting above: the project's folder, and all, needsYou or off. Easier to change in Collie's pane, under Settings."
-        },
-        "collie.layout": {
-          "type": "string",
-          "enum": [
-            "middle",
-            "side"
-          ],
-          "enumItemLabels": [
-            "Chat in the middle",
-            "Chat on the right"
-          ],
-          "enumDescriptions": [
-            "The chat has the whole middle. A file opens beside it, and the terminal is a tab next to it.",
-            "Files have the middle. The chat is on the right, above the terminal."
-          ],
-          "default": "middle",
-          "scope": "application",
-          "description": "Where Claude Code's chat is in Collie's window. Easier to change in Collie's pane, under Settings."
         },
         "collie.calm": {
           "type": "boolean",

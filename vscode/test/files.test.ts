@@ -182,11 +182,13 @@ test("windows share one list, and one of them speaks", async () => {
   a.rememberAddress("/p/shop", "vscode-remote://dev-container+1/workspace");
   assert.equal(b.addressOf("/p/shop"), "vscode-remote://dev-container+1/workspace");
   assert.equal(b.isSetUp, false);
-  a.layout = "middle";
-  assert.deepEqual([b.isSetUp, b.layout], [true, "middle"]);
-  fs.writeFileSync(at("shared", "set-up"), ""); // as Collie wrote it up to 0.6
-  assert.equal(b.layout, "side");
-  a.layout = undefined;
+  a.panes = "inPlace";
+  assert.deepEqual([b.isSetUp, b.panes], [true, "inPlace"]);
+  for (const text of ["", "middle"]) {
+    fs.writeFileSync(at("shared", "set-up"), text); // as Collie wrote it up to 0.6, and 0.7
+    assert.deepEqual([b.isSetUp, b.panes], [true, "old"]);
+  }
+  a.panes = "untouched";
   assert.equal(b.isSetUp, false);
 });
 

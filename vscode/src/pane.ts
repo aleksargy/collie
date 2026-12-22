@@ -3,7 +3,7 @@
 
 import { waitingShort } from "./agents.ts";
 import { groupOf, mayShare, type Groups } from "./groups.ts";
-import type { Layout } from "./layout.ts";
+import type { Panes } from "./shared.ts";
 import type { Bucket } from "./ledger.ts";
 import { idOfNote, isOutOfDate, notesIn, titleOfNote, type NotebookContent } from "./noteList.ts";
 import { projectOf } from "./projects.ts";
@@ -77,10 +77,7 @@ export interface Pane {
   elsewhere: number;
   systemNotifications: boolean;
   isMac: boolean;
-  /** Where the chat is, or undefined until the panes are in place. */
-  layout: Layout | undefined;
-  /** Where the person wants the chat. */
-  wantedLayout: Layout;
+  panes: Panes;
   isCalm: boolean;
   /** This window has no icon bar, so nothing else leads to Source Control. */
   isBare: boolean;
@@ -103,9 +100,9 @@ export type Click =
   | { do: "editGroup"; group: string }
   | { do: "theme"; value: Theme }
   | { do: "page"; name: PageName }
-  | { do: "layout"; value: Layout }
   | { do: "calm"; value: boolean }
   | { do: "sourceControl" }
+  | { do: "size"; window: number; left: number }
   | { do: "systemNotifications"; value: boolean };
 
 /** What Collie tells the page. Without a pane, `problem` says why. */
@@ -135,7 +132,7 @@ export function listedProjects(chosen: string[], groups: Groups): string[] {
 }
 
 export function paneOf(facts: Facts): Pane {
-  const { notebook, chosen, now, hidden, elsewhere, systemNotifications, isMac, layout, wantedLayout, isCalm, isBare, isRestricted } = facts;
+  const { notebook, chosen, now, hidden, elsewhere, systemNotifications, isMac, panes, isCalm, isBare, isRestricted } = facts;
   const rows = sortRows([...facts.rows]);
   const groups: Groups = notebook.groups;
   const roots = listedProjects(chosen, groups);
@@ -147,7 +144,7 @@ export function paneOf(facts: Facts): Pane {
   return {
     waiting: rows.filter((r) => r.bucket === "needs").map((r) => chatOf(r, now)),
     sections: sections.filter((s) => s.projects.length),
-    hidden, elsewhere, systemNotifications, isMac, layout, wantedLayout, isCalm, isBare, isRestricted,
+    hidden, elsewhere, systemNotifications, isMac, panes, isCalm, isBare, isRestricted,
   }; // prettier-ignore
 }
 

@@ -2,12 +2,12 @@
 
 All your projects and their Claude Code chats in one VS Code window. The ones waiting for you come first. Click a project, and the window shows its files, its chat and its terminal.
 
-![A VS Code window without its bars and buttons: the projects above the files on the left, Claude Code's chat beside them, and a file it changed on the right](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode.png)
+![A VS Code window without its bars and buttons: the projects above the files on the left, a changed file and Claude Code's chat next to them, and the terminal as a long bar below](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode.png)
 
 - **One pane for all projects.** It lists chats in the Claude Code panel, `claude` in a terminal and background agents, whichever window they are in. That includes chats in [dev containers](https://code.visualstudio.com/docs/devcontainers/containers).
 - **Everything else belongs to the project you clicked.** Its files, open tabs, chat and terminal take the place of the last project's. The chats in the other projects keep working, and when you come back, everything is as you left it.
 - **Dev containers too.** A project with a dev container opens in the same window. Its chats and its terminal run in the container.
-- **Claude Code's own chat, in the middle.** It has the whole window next to your projects. When you open a file, the file gets a place beside it. One project can have several chats at once.
+- **Claude Code's own chat, with room.** When you open a file, the file gets a place beside it, and when you close it, the chat has the room again. The terminal is a long bar below both. One project can have several chats at once.
 - **Nothing else in sight.** Collie hides the bars and buttons of VS Code that you don't need for this, only in its own window.
 - **A notification when a chat needs you, finishes or fails.**
 - **See what changed.** Under a project are the files its chats changed. Click one for the normal VS Code diff.
@@ -25,8 +25,8 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | To | Do this |
 | :- | :- |
 | Put the panes in place | Click **Set up the window** in Collie's pane |
-| Have the chat on the right, or VS Code's bars and buttons back | Open the **Settings** page. Both are under **Window** |
-| Open the terminal | Click the **Terminal** tab above the chat, or press `` Ctrl+` `` |
+| Have VS Code's bars and buttons back | Open the **Settings** page. They are under **Window** |
+| Have two terminals side by side | Click the button with two halves at the right end of the terminal bar |
 | Choose which projects are listed | Click **Choose projects…** under the list |
 | Go to a project | Click it |
 | Give a project a window of its own | Right-click it and choose **Open in a Window of Its Own** |
@@ -44,13 +44,11 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 
 ### Set up the window
 
-**Set up the window** opens Collie's window, in place of the one you are in. It also moves some of VS Code's own panes: your files go below your projects on the left, and Claude Code's chat goes into the middle. The terminal is a tab above the chat, and so is **Output**, which now also has Problems, Debug Console and Ports. Drag the lines between the panes to give one more room.
+**Set up the window** opens Collie's window, in place of the one you are in. It also moves some of VS Code's own panes: your files go below your projects on the left, and the terminal becomes a long bar at the bottom, next to them. Claude Code's chat is above it. Problems, Debug Console and Ports are now in the tab **Output**, next to the terminal. Drag the lines between the panes to give one more room.
 
-VS Code keeps the places of its panes for all windows, so you do it once. It also means that in your other windows, Claude Code's chat is now a tab next to the terminal, at the bottom.
+VS Code keeps the places of its panes for all windows, so you do it once. In your other windows, the chat stays on the right, and the terminal goes below it too.
 
-There is only room for files while one is open. Click a file or a change, and it opens to the right of the chat. Close the last one, and the chat has the room again.
-
-If you prefer the chat on the right, with the terminal below it and the files in the middle, choose **Chat on the right** on the Settings page. VS Code loads the chat anew when it moves, so if a chat is at work, Collie asks first.
+There is only room for files while one is open. Click a file or a change, and it opens to the left of the chat and gets half of the room. Close the last one, and the chat has all of it again. If you closed the terminal bar, it comes back when the first file opens or the last one closes: VS Code can't show or hide the room for files without it.
 
 VS Code and Claude Code each want to know whether you trust a project before they run anything in it. In Collie's window you get these questions the first time you go to a project. VS Code's answer counts for the whole window: if you say **No** to one project, chats and terminals in all of them are off, until you click **Trust the files…** in Collie's pane.
 
@@ -188,13 +186,15 @@ Tested the same way with Collie 0.6.0, starting from an empty VS Code profile: s
 
 Tested the same way with Collie 0.6.1: setting up the window from an empty profile, with projects that weren't trusted before, saying no and then yes to one; starting over; and changing the project, which took about 0.2 seconds, and up to 0.9 the first time, with a `docker` that needs an extra 0.2 seconds for each call. With 280 MB of chats in the container, one of them 190 MB: they are copied in the background in about 2 seconds, show up under **Earlier chats**, and carry on in the container. A container whose shell is `zsh`, without settings of its own: the terminal starts without the questions `zsh` asks a new user.
 
-Tested the same way with Collie 0.7.0, in the new layout: setting up the window from an empty profile, many times; opening a file and a diff beside the chat and closing them; changing the project, with open files, with a chat that waits, and three times within half a second; a container project with its chat and terminal; closing and opening VS Code; moving the chat to the right and back, also while a chat waits; the bars on and off; going to Source Control and back; putting the panes back; starting over; an ordinary window next to Collie's; and updating from 0.6.1.
+Tested the same way with Collie 0.7.0, which had the chat in the middle and the terminal in a tab: the bars on and off; going to Source Control and back; and a chat that waits while its project isn't on show.
+
+Tested the same way with Collie 0.8.0, with the terminal bar: setting up the window from an empty profile; opening and closing files, from the list, from Source Control and as a diff of all changes; a question from Claude about a change, which opens and closes a diff while you type in the chat; changing the project, with and without open files, and three times within half a second; a container project; a taller terminal bar, and one that is closed; closing and opening VS Code, with and without a file, and with a file opened from outside; putting the panes back and in place again; starting over; an ordinary window next to Collie's; and updating from 0.6.1 and 0.7.0.
 
 Known gaps: a chat that is done within 3 seconds goes straight to the quiet ones, without a notification. And a chat that leaves a command running in the background ends its turn, and picks up again when the command is done. Collie then says twice that it has finished. `claude agents` doesn't tell the two apart (seen with 2.1.355).
 
 Not tested yet:
 
-- [ ] The chat in the middle on a Mac, and the update from 0.6.1 there
+- [ ] The terminal bar and the room for files on a Mac, and the update from 0.6.1 there
 - [ ] Starting over on a Mac
 - [ ] Chats of a real dev container in Collie's window, with its own Claude Code sign-in, and after a rebuild
 - [ ] A click on a chat that is open in a tab goes to that tab, and doesn't open it twice

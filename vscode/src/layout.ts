@@ -1,18 +1,12 @@
-// Puts the panes of VS Code in place: the project's files under Collie's list, and Claude Code's chat in the middle
-// or on the right. VS Code keeps where its panes are for all windows together, so this is done once.
+// Puts the panes of VS Code in place: the project's files under Collie's list, Claude Code's chat on the right, and the
+// terminal as a long bar under everything but the left side. VS Code keeps where its panes are for all windows together,
+// so this is done once.
 
 import * as vscode from "vscode";
 
 export const CLAUDE_CODE = "anthropic.claude-code";
 /** Its setting for a program to start chats through. */
 export const WRAPPER = "claudeProcessWrapper";
-
-/** `middle`: the chat has the whole middle, and files open beside it. `side`: the files have it, and the chat is on the right. */
-export type Layout = "middle" | "side";
-
-export function readLayout(value: unknown): Layout {
-  return value === "side" ? "side" : "middle";
-}
 
 interface View {
   view: string;
@@ -22,19 +16,29 @@ interface View {
 const COLLIE = "workbench.view.extension.collie";
 const FILES: View = { view: "workbench.explorer.fileView", home: "workbench.view.explorer" };
 const TERMINAL: View = { view: "terminal", home: "terminal" };
-/** Collie's own place in the panel, for the chat in the middle. */
-const CHAT = "workbench.view.extension.collie-chat";
 const OUTPUT = "workbench.panel.output";
-/** The other tabs of the panel. They go into the one called Output, or they would stand in a row over the chat. */
+/** The other tabs of the panel. They go into the one called Output, so that there is little next to the terminal. */
 const OTHERS: View[] = [
   { view: "workbench.panel.markers.view", home: "workbench.panel.markers" },
   { view: "workbench.panel.repl.view", home: "workbench.panel.repl" },
   { view: "~remote.forwardedPorts", home: "~remote.forwardedPortsContainer" },
 ];
 
-const OPENS = "workbench.panel.opensMaximized";
+/** VS Code changes the size of its panes only by this many pixels at a time. */
+const STEP = 60;
+/** How wide the files are right after they come back, before Collie gives them more. */
+const NARROW = 216;
+
+/**
+ * Puts the bar under the chat too, and brings back the room for files if that was hidden: VS Code only does so when the
+ * bar goes from "center" to "right". The chat is away meanwhile, or it would take some width from the left side.
+ */
+const BRING_ROOM = ["toggleAuxiliaryBar", "alignPanelCenter", "alignPanelRight", "toggleAuxiliaryBar"];
 
 const run = (command: string, ...args: unknown[]) => vscode.commands.executeCommand(command, ...args);
+/** Sends them all at once, so that VS Code doesn't draw each step. It keeps the order. */
+const runAll = (...commands: string[]) => Promise.all(commands.map((c) => run(`workbench.action.${c}`)));
+const times = (n: number, command: string) => Array<string>(n).fill(command);
 
 /** Claude Code's chat, and its home in the side bar on the right. In a container's window Collie can't look it up. */
 function chat(): View {
@@ -60,58 +64,13 @@ async function patiently(step: () => PromiseLike<unknown>, tries = 20): Promise<
   }
 }
 
-/** `before` is where the panes are now, if Collie put them there. */
-export async function putInPlace(layout: Layout, before: Layout | undefined): Promise<void> {
+export async function putInPlace(): Promise<void> {
   await move(FILES.view, COLLIE);
   await putFirst();
-  if (layout === "middle") await putInMiddle();
-  else {
-    if (before === "middle") await leaveMiddle();
-    await openChatBar();
-    await keepInPlace(layout);
-    await run("workbench.action.closePanel");
-  }
-}
-
-async function putInMiddle(): Promise<void> {
-  const { view } = chat();
-  await move(TERMINAL.view, TERMINAL.home);
+  await bringHome();
   for (const other of OTHERS) await move(other.view, OUTPUT, 1).catch(() => {}); // not every window has them all
-  await move(view, CHAT);
-  await run("workbench.action.positionPanelLeft");
-  await run("workbench.action.closeAuxiliaryBar");
-  // The panel opens again beside the files, also if it had their room before. See RoomForFiles.
-  const settings = vscode.workspace.getConfiguration();
-  const old = settings.inspect(OPENS)?.workspaceValue;
-  await settings.update(OPENS, "never", vscode.ConfigurationTarget.Workspace);
-  await run("workbench.action.closePanel");
-  // The panel gets about 500 pixels. VS Code can only change its width step by step, by 60 pixels. It has to be one of
-  // VS Code's own panes that is made wider, not the chat, and "increaseViewWidth" makes a panel on the left narrower.
-  // Collie's side is closed meanwhile, or it would give up some of its width.
-  await run("workbench.action.closeSidebar");
-  await run("workbench.panel.output.focus");
-  for (let i = 0; i < 12; i++) await run("workbench.action.decreaseViewSize"); // it may have been wide before
-  for (let i = 0; i < 4; i++) await run("workbench.action.increaseViewSize");
-  await run(`${view}.focus`);
-  await settings.update(OPENS, old, vscode.ConfigurationTarget.Workspace);
-  await run("workbench.action.closeAuxiliaryBar"); // once more: in a new window, VS Code may open it late
-}
-
-async function leaveMiddle(): Promise<void> {
-  const { view, home } = chat();
-  for (const other of OTHERS) await move(other.view, other.home, 1).catch(() => {});
-  await move(view, home);
-  await run("workbench.action.positionPanelBottom");
-}
-
-/**
- * While Claude Code's extension is off, its side bar isn't there, and VS Code puts the terminal back at the bottom
- * for good. Does nothing when everything is in place.
- */
-export async function keepInPlace(layout: Layout): Promise<void> {
-  const { view, home } = chat();
-  if (layout === "side") await move(TERMINAL.view, home);
-  else await move(view, CHAT);
+  await run(`${TERMINAL.view}.focus`);
+  await runAll(...BRING_ROOM, ...times(20, "increaseViewHeight"), ...times(2, "decreaseViewHeight"));
 }
 
 /** In a window opened later, the files would come above Collie. VS Code only remembers an order that someone changed. */
@@ -123,10 +82,19 @@ async function putFirst(): Promise<void> {
   });
 }
 
-export async function putBack(before: Layout | undefined): Promise<void> {
-  await move(FILES.view, FILES.home);
-  if (before === "middle") await leaveMiddle();
+/** Up to 0.7, Collie moved the terminal to the chat, or the chat to the middle. */
+async function bringHome(): Promise<void> {
+  const { view, home } = chat();
+  await move(view, home, 1).catch(() => {}); // without Claude Code's extension
   await move(TERMINAL.view, TERMINAL.home);
+}
+
+export async function putBack(): Promise<void> {
+  await move(FILES.view, FILES.home);
+  for (const other of OTHERS) await move(other.view, other.home, 1).catch(() => {});
+  await bringHome();
+  // The chat becomes narrow again, as VS Code has it at first.
+  await runAll(...BRING_ROOM, ...times(20, "increaseViewWidth"), ...times(3, "decreaseViewWidth"), "alignPanelCenter");
 }
 
 /** Shows a chat in its tab, if it has one, and otherwise where Claude Code's chat is. False without Claude Code's extension. */
@@ -156,23 +124,27 @@ export async function openChatBar(): Promise<boolean> {
 }
 
 /**
- * With the chat in the middle, there is only room for files while one is open. VS Code makes room when a file opens,
- * and Collie gives it back to the chat after the last one. VS Code doesn't say whether there is room, only how to
- * change it, so Collie keeps count.
+ * Files only have room while one is open. Otherwise the chat has it. VS Code can hide the room for files, but over a
+ * terminal bar of this kind it doesn't bring it back when a file opens. Collie does.
  */
 export class RoomForFiles implements vscode.Disposable {
-  private isThere: boolean;
+  /** VS Code doesn't say, so Collie keeps track. To hide the room twice does no harm. */
+  private isThere = true;
   private readonly tabs: vscode.Disposable;
   private timer: NodeJS.Timeout | undefined;
   private readonly isWanted: () => boolean;
+  private readonly memory: vscode.Memento;
+  /** The width of the whole window and of its left side. */
+  private readonly widths: () => { window: number; left: number };
 
   /** `isWanted` says whether Collie should look after it now. */
-  constructor(isWanted: () => boolean) {
+  constructor(memory: vscode.Memento, isWanted: () => boolean, widths: () => { window: number; left: number }) {
+    this.memory = memory;
     this.isWanted = isWanted;
-    this.isThere = hasTabs(); // VS Code brings a window back as it was
-    this.tabs = vscode.window.tabGroups.onDidChangeTabs(() => {
-      if (hasTabs()) this.isThere = true;
-      this.settleSoon();
+    this.widths = widths;
+    this.tabs = vscode.window.tabGroups.onDidChangeTabs(({ opened, closed }) => {
+      if (hasTabs()) void this.settle(opened);
+      else this.settleSoon(closed);
     });
   }
 
@@ -181,30 +153,46 @@ export class RoomForFiles implements vscode.Disposable {
     this.tabs.dispose();
   }
 
-  /** After the panes were put in place, there is room. */
+  /** After the panes were put in place. */
   isBack(): void {
     this.isThere = true;
-    this.settleSoon();
+    void this.settle();
   }
 
-  /** Before the chat goes somewhere else. Otherwise the left side would take the room that the chat leaves. */
-  async bring(): Promise<void> {
-    if (this.isThere || !this.isWanted()) return;
-    this.isThere = true;
-    await run("workbench.action.toggleMaximizedPanel");
+  /** VS Code opens a window as it was, without the room. By now there may be a file in it, from outside. */
+  resume(): void {
+    this.isThere = !hasTabs() || this.memory.get(ROOM, true);
+    void this.settle();
   }
 
   /** Often one file closes because another one is about to open. */
-  settleSoon(): void {
+  private settleSoon(changed: readonly vscode.Tab[]): void {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.settle(), 120);
+    this.timer = setTimeout(() => void this.settle(changed), 120);
   }
 
-  private async settle(): Promise<void> {
-    if (hasTabs() || !this.isThere || !this.isWanted()) return;
-    this.isThere = false;
-    await run("workbench.action.toggleMaximizedPanel");
+  /** `changed` are the tabs that someone opened or closed just now. */
+  async settle(changed: readonly vscode.Tab[] = []): Promise<void> {
+    if (hasTabs() === this.isThere || !this.isWanted()) return;
+    this.isThere = !this.isThere;
+    void this.memory.update(ROOM, this.isThere);
+    if (this.isThere) await this.makeRoom();
+    else await runAll("toggleEditorVisibility");
+    // VS Code leaves the keyboard in the terminal. Someone who was asked about a change is in the chat.
+    if (!changed.length) return;
+    if (this.isThere && !changed.some(isProposal)) await runAll("focusActiveEditorGroup");
+    else await run("claude-vscode.focus").then(undefined, () => {});
+  }
+
+  /** The files get half of what is right of the left side. */
+  private async makeRoom(): Promise<void> {
+    const { window, left } = this.widths();
+    const steps = Math.max(0, Math.round(((window - left) / 2 - NARROW) / STEP));
+    await runAll(...BRING_ROOM, ...times(steps, "increaseViewWidth"));
   }
 }
 
+const ROOM = "room";
 const hasTabs = () => vscode.window.tabGroups.all.some((g) => g.tabs.length > 0);
+/** A change that Claude Code asks about, while the chat waits for the answer. */
+const isProposal = ({ input }: vscode.Tab) => input instanceof vscode.TabInputTextDiff && input.modified.scheme.startsWith("_claude");

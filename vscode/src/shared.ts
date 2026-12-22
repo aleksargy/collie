@@ -5,7 +5,6 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { canHide, type State } from "./ledger.ts";
-import type { Layout } from "./layout.ts";
 
 export interface Win {
   /** The window's extension host. Chats in the Claude Code panel are its child processes. */
@@ -25,6 +24,10 @@ export interface Win {
   isCollies?: boolean;
   at: number;
 }
+
+/** Whether Collie put VS Code's panes in place. `old`: an earlier Collie did, and put them somewhere else. */
+export type Panes = "untouched" | "old" | "inPlace";
+const IN_PLACE = "terminal below";
 
 const WINDOW_GONE_MS = 60_000;
 const LOCK_STALE_MS = 30_000;
@@ -130,19 +133,19 @@ export class Shared {
     return path.join(this.inbox, `${typeof to === "number" ? to : hash(to)}.json`);
   }
 
-  /** Where the panes of VS Code were put, if they were. Before Collie 0.7, there was only one way. */
-  get layout(): Layout | undefined {
+  /** Where the panes of VS Code are. */
+  get panes(): Panes {
     const text = read(path.join(this.dir, "set-up"));
-    return text === undefined ? undefined : text === "middle" ? "middle" : "side";
+    return text === undefined ? "untouched" : text === IN_PLACE ? "inPlace" : "old";
   }
 
-  set layout(layout: Layout | undefined) {
-    if (layout) fs.writeFileSync(path.join(this.dir, "set-up"), layout);
-    else fs.rmSync(path.join(this.dir, "set-up"), { force: true });
+  set panes(panes: Panes) {
+    if (panes === "untouched") fs.rmSync(path.join(this.dir, "set-up"), { force: true });
+    else fs.writeFileSync(path.join(this.dir, "set-up"), panes === "inPlace" ? IN_PLACE : "");
   }
 
   get isSetUp(): boolean {
-    return this.layout !== undefined;
+    return this.panes !== "untouched";
   }
 
   /** True once: for the first window that asks after Collie was installed. */
