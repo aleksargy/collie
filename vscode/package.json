@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "Every Claude Code agent in every project, in one list, and a notebook to share what Claude learned between them.",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -177,6 +177,23 @@
         "icon": "$(check-all)"
       },
       {
+        "command": "collie.hideChat",
+        "title": "Hide This Chat",
+        "category": "Collie",
+        "icon": "$(eye-closed)"
+      },
+      {
+        "command": "collie.hideAll",
+        "title": "Hide All Quiet Chats",
+        "category": "Collie",
+        "icon": "$(eye-closed)"
+      },
+      {
+        "command": "collie.showHidden",
+        "title": "Show Hidden Chats…",
+        "category": "Collie"
+      },
+      {
         "command": "collie.addFolder",
         "title": "Add This Project to the Window",
         "category": "Collie"
@@ -291,6 +308,11 @@
           "group": "1_collie@1"
         },
         {
+          "command": "collie.showHidden",
+          "when": "view =~ /^collie\\.agents/ && collie.hasHidden",
+          "group": "1_collie@3"
+        },
+        {
           "command": "collie.showLog",
           "when": "view =~ /^collie\\.agents/",
           "group": "2_collie@1"
@@ -326,6 +348,26 @@
           "command": "collie.markSeen",
           "when": "view =~ /^collie\\.agents/ && viewItem =~ /\\bfinished\\b/",
           "group": "inline@2"
+        },
+        {
+          "command": "collie.hideChat",
+          "when": "view =~ /^collie\\.agents/ && viewItem =~ /^agent quiet\\b/",
+          "group": "inline@2"
+        },
+        {
+          "command": "collie.hideAll",
+          "when": "view =~ /^collie\\.agents/ && viewItem == 'section quiet'",
+          "group": "inline@1"
+        },
+        {
+          "command": "collie.hideChat",
+          "when": "view =~ /^collie\\.agents/ && viewItem =~ /^agent (quiet|finished)\\b/",
+          "group": "3_hide@1"
+        },
+        {
+          "command": "collie.hideAll",
+          "when": "view =~ /^collie\\.agents/ && viewItem == 'section quiet'",
+          "group": "3_hide@1"
         },
         {
           "command": "collie.open",
@@ -403,6 +445,18 @@
           "when": "false"
         },
         {
+          "command": "collie.hideChat",
+          "when": "false"
+        },
+        {
+          "command": "collie.hideAll",
+          "when": "false"
+        },
+        {
+          "command": "collie.showHidden",
+          "when": "collie.hasHidden"
+        },
+        {
           "command": "collie.addFolder",
           "when": "false"
         },
@@ -464,6 +518,16 @@
         }
       ],
       "webview/context": [
+        {
+          "command": "collie.hideChat",
+          "when": "webviewId == 'collie.cockpit' && collieChat == 'resting'",
+          "group": "0_chat@1"
+        },
+        {
+          "command": "collie.showHidden",
+          "when": "webviewId == 'collie.cockpit' && collie.hasHidden",
+          "group": "2_hidden@1"
+        },
         {
           "command": "collie.moveToGroup",
           "when": "webviewId == 'collie.cockpit' && webviewSection == 'project'",

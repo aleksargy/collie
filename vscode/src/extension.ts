@@ -8,14 +8,14 @@ import { childEnv, findClaude, listAgents, newestClaudeCode } from "./claude.ts"
 import { cockpitOf, readNotify, type Click, type Drawing, type Notify } from "./cockpit.ts";
 import { CockpitPane } from "./cockpitPane.ts";
 import { ContainerAgents, findDocker, folderOfAuthority } from "./containers.ts";
-import { step, type EventKind } from "./ledger.ts";
+import { canHide, isHidden, step, type EventKind } from "./ledger.ts";
 import { NotebookPane } from "./notebookPane.ts";
 import { oneWindow } from "./oneWindow.ts";
 import { branchOf, isInside, isLabelOf, projectOf } from "./projects.ts";
 import { Shared, speaker, type Win } from "./shared.ts";
-import { toRow, type Row } from "./rows.ts";
+import { sortRows, toRow, type Row } from "./rows.ts";
 import { readTheme, type Theme } from "./themes.ts";
-import { AgentsView, type FileNode } from "./view.ts";
+import { AgentsView, type FileNode, type Section } from "./view.ts";
 import { ancestorsOf, whereIs } from "./where.ts";
 
 const CLAUDE_CODE = "anthropic.claude-code";
@@ -69,6 +69,7 @@ class Collie implements vscode.Disposable {
   private readonly attached = new Map<string, vscode.Terminal>();
   private readonly disposables: vscode.Disposable[] = [];
   private rows: Row[] = [];
+  private hidden: Row[] = [];
   private timer: NodeJS.Timeout | undefined;
   private ticking = false;
   private gone = false;
@@ -117,6 +118,9 @@ class Collie implements vscode.Disposable {
       vscode.commands.registerCommand("collie.startAgentHere", (folder: vscode.Uri) => this.startAgent(folder)),
       on("collie.markSeen", (row) => this.see([row])),
       on("collie.markAllSeen", () => this.see(this.rows.filter((r) => r.bucket === "finished"))),
+      on("collie.hideChat", (row) => this.hide([row])),
+      vscode.commands.registerCommand("collie.hideAll", (section: Section) => this.hide(this.view.rowsIn(section))),
+      on("collie.showHidden", () => this.showHidden()),
       on("collie.addFolder", (row) => this.addFolder(row)),
       on("collie.oneWindow", () => oneWindow(this.knownProjects())),
       on("collie.showChanges", (row) => this.showChanges([row], `“${row.title}”`)),
@@ -223,7 +227,7 @@ class Collie implements vscode.Disposable {
         ]);
         const state = step(this.shared.state(), [...here, ...inside], Date.now());
         this.shared.writeState(state);
-        this.shared.tidy(Date.now(), new Set(Object.keys(state.entries)));
+        this.shared.tidy(Date.now(), state.entries);
         if (this.lastProblem !== "") this.log.info("Working again.");
         this.lastProblem = "";
         status = "ok";
@@ -242,12 +246,15 @@ class Collie implements vscode.Disposable {
 
   private render(ok: boolean): void {
     const entries = ok ? (this.shared.state()?.entries ?? {}) : {};
-    this.rows = Object.entries(entries).map(([key, e]) => toRow(key, e, this.shared.seenAt(key)));
+    const all = Object.entries(entries).map(([key, e]) => toRow(key, e, this.shared.seenAt(key)));
+    this.hidden = all.filter((r) => isHidden(r.entry, this.shared.hiddenAt(r.key)));
+    this.rows = all.filter((r) => !this.hidden.includes(r));
     this.view.show(this.rows, this.notebook.groups);
 
     const count = (bucket: Row["bucket"]) => this.rows.filter((r) => r.bucket === bucket).length;
     const [needs, finished, working] = [count("needs"), count("finished"), count("working")];
     void vscode.commands.executeCommand("setContext", "collie.hasFinished", finished > 0);
+    void vscode.commands.executeCommand("setContext", "collie.hasHidden", this.hidden.length > 0);
     this.behindIcon.badge = needs ? { value: needs, tooltip: needs === 1 ? "1 agent needs you" : `${needs} agents need you` } : undefined;
 
     const parts = [
@@ -345,6 +352,22 @@ class Collie implements vscode.Disposable {
   private see(rows: Row[]): void {
     for (const r of rows) this.shared.markSeen(r.key, Date.now());
     this.render(true);
+  }
+
+  // Hidden chats
+
+  private hide(rows: Row[]): void {
+    for (const r of rows) if (canHide(r.entry)) this.shared.hide(r.key, Date.now());
+    this.render(true);
+    this.cockpit.draw();
+  }
+
+  private async showHidden(): Promise<void> {
+    const items = sortRows([...this.hidden]).map((row) => ({ label: row.title, description: row.project, row }));
+    const picked = await vscode.window.showQuickPick(items, { canPickMany: true, title: "Hidden Chats", placeHolder: "Which ones should be on the list again?" });
+    for (const { row } of picked ?? []) this.shared.unhide(row.key);
+    this.render(true);
+    this.cockpit.draw();
   }
 
   // What an agent changed
@@ -700,7 +723,7 @@ class Collie implements vscode.Disposable {
       if (w.place !== undefined) return [w.place];
       return w.folders.map((f) => vscode.Uri.parse(f).fsPath);
     });
-    return [...open, ...this.rows.map((r) => r.root)];
+    return [...open, ...[...this.rows, ...this.hidden].map((r) => r.root)];
   }
 
   // This window

@@ -35,6 +35,9 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | See what all chats in a project changed | Click **Show all** on its card in the cockpit |
 | Change the colours of the cockpit | Press `t` in it until you like them |
 | Hear less from one project | Change **Notify me** on its card |
+| Take a chat off the lists | Right-click it and choose **Hide This Chat**. For all quiet ones, click the icon at the end of **Quiet** |
+| Bring it back | Click **…** at the top of **Agents** and choose **Show Hidden Chats…** |
+| Hide one of the two **Agents** lists | Right-click its title and choose **Hide 'Agents'**. Collie's own icon in the bar on the far left has the same list |
 | Clear a finished agent | Click it, or click its check mark |
 | Share a note | Click Collie's icon in the bar on the far left. Under **Notebook**, click the arrow at the end of the note's row and tick the projects |
 | Pass on a change to a shared note | Click the arrows at the end of its row |
@@ -67,6 +70,10 @@ Changed files are counted every 10 seconds, and once a minute for quiet chats, b
 The first theme has the colours of the terminal dashboard, `collie dash`. They come from [Catppuccin](https://catppuccin.com). **Border Collie** is black and white, and **Follow VS Code** takes the colours of your VS Code theme. The others are named after the themes they come from: Tokyo Night, Gruvbox, Nord, Rosé Pine and Everforest. Each has a light version for when VS Code is light. Some colours differ from the originals, so that all text is easy to read.
 
 ![The cockpit in its eight themes](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-themes.png)
+
+### Hidden chats
+
+Hiding only changes what Collie shows. The chat stays open and keeps its history. It is back on the lists as soon as it works or needs you, so you can't miss anything. That is also why you can't hide a chat that is working or waiting. The files that a hidden chat changed don't count on its project's card.
 
 ### What an agent changed
 
@@ -127,6 +134,8 @@ Tested the same way with Collie 0.3.0: a note shared from the list reaches new c
 Tested the same way with Collie 0.4.0: the cockpit in a dark and a light theme, with and without groups, and after a reload of the window; going to an agent, changes of all chats, notes, starting Claude, making a group, moving a project, and the notification switch. A real `claude` 2.1.355 session in a container shows up on its project's card with the file it changed.
 
 Tested the same way with Collie 0.4.1: all themes, dark and light, **Follow VS Code** also in high contrast, switching with the key and in the settings, and that chats gather in one pane beside the cockpit.
+
+Tested the same way with Collie 0.4.2: hiding a chat from the list and from the cockpit, hiding all quiet ones, bringing one back, and that a hidden chat returns with its notification when it works again.
 
 One known gap: a chat that leaves a command running in the background ends its turn, and picks up again when the command is done. Collie then says twice that it has finished. `claude agents` doesn't tell the two apart (seen with 2.1.355).
 

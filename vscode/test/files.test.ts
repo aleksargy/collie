@@ -8,6 +8,7 @@ import { commonParent, isInside, isLabelOf, projectOf, titleOf } from "../src/pr
 import { Shared, speaker, type Win } from "../src/shared.ts";
 import { chain, whereIs } from "../src/where.ts";
 import type { Agent } from "../src/agents.ts";
+import type { Bucket } from "../src/ledger.ts";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "collie-test-"));
 after(() => fs.rmSync(tmp, { recursive: true }));
@@ -142,7 +143,7 @@ test("windows share one list, and one of them speaks", async () => {
 
   a.markSeen("k", 7);
   assert.equal(b.seenAt("k"), 7);
-  b.tidy(Date.now(), new Set());
+  b.tidy(Date.now(), {});
   assert.equal(a.seenAt("k"), undefined);
 
   let ran = 0;
@@ -158,6 +159,21 @@ test("windows share one list, and one of them speaks", async () => {
   assert.equal(b.receive(5, Date.now()), undefined);
   a.send(5, "k");
   assert.equal(b.receive(5, Date.now() + 60_000), undefined);
+});
+
+test("a hidden chat stays hidden while it rests, also when it is missing for a while", () => {
+  const s = new Shared(at("shared3"));
+  const now = Date.now();
+  const tidied = (later: number, bucket?: Bucket) => {
+    s.tidy(now + later, bucket ? { k: { agent: agent(), bucket } } : {});
+    return s.hiddenAt("k") !== undefined;
+  };
+  s.hide("k", now);
+  assert.equal(tidied(0, "quiet"), true);
+  assert.equal(tidied(24 * 3_600_000), true);
+  assert.equal(tidied(0, "working"), false);
+  s.hide("k", now);
+  assert.equal(tidied(8 * 24 * 3_600_000), false);
 });
 
 test("windows that are gone don't count", () => {

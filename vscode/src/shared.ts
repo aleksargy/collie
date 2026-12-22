@@ -3,7 +3,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { State } from "./ledger.ts";
+import { canHide, type State } from "./ledger.ts";
 
 export interface Win {
   /** The window's extension host. Chats in the Claude Code panel are its child processes. */
@@ -26,6 +26,8 @@ const WINDOW_GONE_MS = 60_000;
 const LOCK_STALE_MS = 30_000;
 const CLAIM_KEEP_MS = 60 * 60_000;
 const MESSAGE_KEEP_MS = 15_000;
+/** A chat can be missing for a while, for example while its container is stopped. */
+const HIDDEN_KEEP_MS = 7 * 24 * 60 * 60_000;
 
 export class Shared {
   readonly dir: string;
@@ -34,7 +36,7 @@ export class Shared {
   constructor(dir: string) {
     this.dir = dir;
     this.inbox = path.join(dir, "inbox");
-    for (const d of ["windows", "seen", "claims", "inbox"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
+    for (const d of ["windows", "seen", "hidden", "claims", "inbox"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
   }
 
   state(): State | undefined {
@@ -82,11 +84,19 @@ export class Shared {
   }
 
   seenAt(key: string): number | undefined {
-    try {
-      return Number(fs.readFileSync(path.join(this.dir, "seen", key), "utf8"));
-    } catch {
-      return undefined;
-    }
+    return readTime(path.join(this.dir, "seen", key));
+  }
+
+  hide(key: string, at: number): void {
+    fs.writeFileSync(path.join(this.dir, "hidden", key), String(at));
+  }
+
+  unhide(key: string): void {
+    fs.rmSync(path.join(this.dir, "hidden", key), { force: true });
+  }
+
+  hiddenAt(key: string): number | undefined {
+    return readTime(path.join(this.dir, "hidden", key));
   }
 
   /** True for the first window to ask. */
@@ -107,9 +117,13 @@ export class Shared {
     return now - message.at < MESSAGE_KEEP_MS ? message.key : undefined;
   }
 
-  tidy(now: number, known: Set<string>): void {
+  tidy(now: number, entries: State["entries"]): void {
     for (const f of list(path.join(this.dir, "seen"))) {
-      if (!known.has(f)) fs.rmSync(path.join(this.dir, "seen", f), { force: true });
+      if (!entries[f]) fs.rmSync(path.join(this.dir, "seen", f), { force: true });
+    }
+    for (const f of list(path.join(this.dir, "hidden"))) {
+      const isOver = entries[f] ? !canHide(entries[f]) : now - (this.hiddenAt(f) ?? 0) > HIDDEN_KEEP_MS;
+      if (isOver) this.unhide(f);
     }
     for (const f of list(path.join(this.dir, "claims"))) {
       const file = path.join(this.dir, "claims", f);
@@ -144,6 +158,14 @@ function createNew(file: string): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+function readTime(file: string): number | undefined {
+  try {
+    return Number(fs.readFileSync(file, "utf8"));
+  } catch {
+    return undefined;
   }
 }
 

@@ -81,3 +81,13 @@ function advance(
 export function shownBucket(e: Entry, seenAt: number | undefined): Bucket {
   return e.bucket === "finished" && seenAt !== undefined && seenAt >= (e.since ?? 0) ? "quiet" : e.bucket;
 }
+
+/** A chat can only be hidden while it rests. It is back as soon as it works, needs someone or has news. */
+export function canHide(e: Entry): boolean {
+  return e.bucket === "finished" || e.bucket === "quiet";
+}
+
+export function isHidden(e: Entry, hiddenAt: number | undefined): boolean {
+  if (hiddenAt === undefined) return false;
+  return e.bucket === "quiet" || (e.bucket === "finished" && (e.since ?? 0) <= hiddenAt);
+}

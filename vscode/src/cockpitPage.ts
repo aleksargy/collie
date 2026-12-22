@@ -174,7 +174,13 @@ function cardOf(card: Card): HTMLElement {
 function chatRow(chat: Chat): HTMLElement {
   return el(
     "button",
-    { class: `row ${chat.state}`, "data-id": `chat:${chat.key}`, title: chat.title, click: () => send({ do: "open", key: chat.key }) },
+    {
+      class: `row ${chat.state}`,
+      "data-id": `chat:${chat.key}`,
+      title: chat.title,
+      click: () => send({ do: "open", key: chat.key }),
+      ...(chat.state === "needs" || chat.state === "working" ? {} : context({ collieChat: "resting", key: chat.key })),
+    },
     el("span", { class: "mark", "aria-hidden": "true" }, MARKS[chat.state]),
     el("span", { class: "what" }, chat.title),
     el("span", { class: "end" }, chat.text),

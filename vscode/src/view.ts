@@ -33,7 +33,7 @@ export interface FileNode {
 }
 
 /** Without groups, or for the agents that need you, a section holds the agents of every project. */
-interface Section {
+export interface Section {
   section: Bucket;
   group?: GroupNode;
 }
@@ -84,7 +84,7 @@ export class AgentsView implements vscode.TreeDataProvider<Node> {
     return files.length ? files : [{ row: node }];
   }
 
-  private rowsIn(node: Section | GroupNode): Row[] {
+  rowsIn(node: Section | GroupNode): Row[] {
     const inGroup = (r: Row, g: GroupNode) => groupOf(this.groups, r.root) === g.group;
     if ("kind" in node) return this.rows.filter((r) => r.bucket !== "needs" && inGroup(r, node));
     return this.rows.filter((r) => r.bucket === node.section && (!node.group || inGroup(r, node.group)));
@@ -97,6 +97,7 @@ export class AgentsView implements vscode.TreeDataProvider<Node> {
       const item = new vscode.TreeItem(section.label, vscode.TreeItemCollapsibleState[open]);
       item.id = `section:${node.section}${node.group ? `:${node.group.group ?? ""}` : ""}`;
       item.description = String(this.rowsIn(node).length);
+      item.contextValue = `section ${node.section}`;
       return item;
     }
     if ("kind" in node) {
