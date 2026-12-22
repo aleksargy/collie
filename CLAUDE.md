@@ -1,59 +1,37 @@
 # collie
 
-collie is a thin layer on top of [herdr](https://herdr.dev), a terminal multiplexer for coding agents. One config file lists your projects and agents. `collie up` starts them all in herdr, `collie dash` shows every agent on one screen, and `collie hook`, behind a Claude Code plugin, checks every tool call against guardrail rules and records what was blocked. It is a Python 3.11+ CLI with a Textual dashboard, managed with uv.
+collie is a thin layer on top of [herdr](https://herdr.dev), a terminal multiplexer for coding agents: one config file, `collie up` to start everything, `collie dash` to watch it, and `collie hook` to hold Claude Code to guardrail rules.
+
+This file holds only what the code can't tell you. Don't add file lists or descriptions of what the code does: they go stale, and reading the code is more reliable.
 
 ## Where things stand
 
-v0.1 is written and its tests pass, but all of it was built in a sandbox against a stand-in, `tests/fake_herdr.py`. It has never run against a real herdr, a real install of the Claude Code plugin, or macOS. Expect the real tools to disagree with the code in places. Finding and fixing those places is the job.
+v0.1 was built in a sandbox against a stand-in, `tests/fake_herdr.py`. It has never run against a real herdr, a real install of the Claude Code plugin, or macOS. So passing tests prove less than usual here. Expect the real tools to disagree with the code. Finding and fixing those places is the job.
 
-## Current goal: core collie working end to end
+Work through [docs/roadmap.md](docs/roadmap.md) from the top: launcher, then dashboard, then guardrails, because each stands on the one before.
 
-On a real machine, in this order:
+- Tick a box, or write "verified" in a doc, only for something you saw working against the real tool, with the date and versions. The docs are how we know what is proven. If the real tool can't run where you are, say so and leave the box alone.
+- Don't start on anything in `docs/later/`, the release steps or the known gaps, or add dependencies for them, unless asked. An unproven core is a bad base for more features.
 
-1. The launcher: `collie up`, with `collie doctor` and `collie init`.
-2. The dashboard: `collie dash`.
-3. The guardrails: `collie hook` and the `collie-guardrails` plugin.
+## Read before you touch
 
-[docs/roadmap.md](docs/roadmap.md) has a checklist for each one. Work from the top. Tick a box, or write "verified" in a doc, only for something you saw working against the real tool, and note the date and versions. If the real tool can't run where you are, say so and leave the box alone.
+- `herdr.py`, `up.py`, `dash.py` or the fake herdr: [docs/herdr.md](docs/herdr.md) lists which herdr behaviour is only assumed.
+- `hook.py`, `guardrails.py` or `claude-plugin/`: [docs/claude-code.md](docs/claude-code.md) lists what the hook relies on and which calls it never sees.
+- Anything that changes how the parts fit together: [docs/design.md](docs/design.md) has the reasons.
 
-Not now: `collie meet` and `collie ask` ([docs/later/collie-meet.md](docs/later/collie-meet.md)), the release steps, and the known gaps at the end of the roadmap. Don't start on them, and don't add dependencies for them, unless asked.
+## Checking your work
 
-## Read first
+`scripts/check.sh` runs the tests, ruff and mypy. CI runs the same script, and so does a Stop hook each time you finish a turn, so run single tests while you work (`uv run pytest tests/test_up.py -k ratios`) and leave the full run to the hook. Fix what a check finds. Don't skip a test or silence a rule to get past it.
 
-- [docs/roadmap.md](docs/roadmap.md) before any work: the status, how to test safely, and the checklists.
-- [docs/design.md](docs/design.md) for what collie is, how its parts work, and why.
-- [docs/herdr.md](docs/herdr.md) before touching `herdr.py`, `up.py`, `dash.py` or the fake herdr: every herdr command collie relies on, and which assumptions nobody has checked.
-- [docs/claude-code.md](docs/claude-code.md) before touching `hook.py`, `guardrails.py` or `claude-plugin/`: what the hook and the plugin rely on in Claude Code, and which calls the hook never sees.
-- [docs/workspace.md](docs/workspace.md) for the Ghostty, herdr and Claude Code setup around collie.
+`collie up` starts real agents and `collie init` writes into `~/.config`. For experiments, point `COLLIE_CONFIG` and `COLLIE_STATE_DIR` at throwaway paths and start with `collie up --dry-run`. The roadmap has a scratch setup.
 
-## Commands
+`.claude/settings.json` denies pushes to `main`, force pushes, merges and publishing, because those can't be taken back. If one is refused, don't look for another spelling. Push a branch and leave the rest to Alex.
 
-```sh
-uv sync                                   # install
-uv run pytest                             # all tests
-uv run pytest tests/test_up.py -k ratios  # some of them
-uv run collie <command>                   # run the working copy
-```
+## Rules, and why
 
-`collie up` creates real workspaces and starts real agents, and `collie init` writes into `~/.config`. For experiments, point `COLLIE_CONFIG` and `COLLIE_STATE_DIR` at throwaway paths and start with `collie up --dry-run`. The roadmap has a scratch setup.
-
-## Layout
-
-- `src/collie/config.py` parses `collie.toml` strictly: unknown keys are errors, so typos in guardrail rules can't fail silently.
-- `src/collie/guardrails.py` is the rule engine. `hook.py` is the Claude Code hook that uses it.
-- `src/collie/events.py` is the shared JSONL event log.
-- `src/collie/herdr.py` is the only place that runs the herdr CLI.
-- `src/collie/up.py` boots projects. `dash.py` is the dashboard. `init.py` and `template.toml` write the starter config. `doctor.py` checks the install.
-- `claude-plugin/` is the Claude Code plugin, listed in `.claude-plugin/marketplace.json`. `herdr-plugin.toml` is the herdr plugin.
-
-## Rules for changes
-
-- Guardrails only restrict. Never add an "allow" action, and never return `permissionDecision: "allow"` from the hook.
-- The hook runs on every tool call, so keep it fast and fail open unless `fail_closed` is set. Never import textual on the hook path; keep heavy imports inside functions in `cli.py`.
-- Call herdr through `collie.herdr.Herdr` with argv lists, never shell strings.
-- Tests use `tests/fake_herdr.py` instead of a real herdr. When you use a new herdr command, add it to the fake using herdr's real JSON shapes, which `herdr api schema --json` prints.
-- The real herdr wins over the fake. When they disagree, fix `herdr.py` or its caller, make the fake answer the way the real herdr did, and update `docs/herdr.md`, all in one change.
-- The real Claude Code wins over the tests in the same way. When a session sends the hook something the tests don't, fix `hook.py` or the plugin files, feed the tests what Claude Code really sent, and update `docs/claude-code.md`.
-- Keep the docs true. When code and docs disagree, fix whichever is wrong in the same change.
-- If you change a starter rule in `template.toml`, update the table in `tests/test_guardrails.py`.
-- Keep the version in `pyproject.toml`, `src/collie/__init__.py`, `herdr-plugin.toml` and `claude-plugin/.claude-plugin/plugin.json` in step. A test checks this.
+- **Guardrails only restrict.** Never add an "allow" action or return `permissionDecision: "allow"` from the hook. An allow would skip Claude Code's own permission prompt, so a config typo could make a session less safe than having no collie.
+- **Keep the hook path light, and fail open unless `fail_closed` is set.** It runs on every tool call, so a slow import is paid every time and a crash would block all work. Never import textual there. Keep heavy imports inside functions in `cli.py`.
+- **Unknown config keys stay errors.** A misspelled guardrail key that is ignored looks like protection that isn't there.
+- **Call herdr only through `collie.herdr.Herdr`, with argv lists.** Project names and paths come from the config, and a shell string would run whatever is in them.
+- **The real tool wins over the tests.** When the real herdr or Claude Code disagrees with the fake or the test input, fix the code, make the fake or the test use what the real tool sent, and update the doc, all in one change. Otherwise the tests go on proving the wrong thing. `herdr api schema --json` prints herdr's real shapes.
+- **Keep docs true in the same change as the code.** The docs separate what is verified from what is assumed, and that only helps while it is right.
