@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { after, test } from "node:test";
+import type { Bucket } from "../src/ledger.ts";
+import type { NotebookContent } from "../src/noteList.ts";
+import type { Note } from "../src/notes.ts";
+import { paneOf, readNotify, type Facts } from "../src/pane.ts";
+import { branchOf } from "../src/projects.ts";
+import { isBlank, type Row } from "../src/rows.ts";
+import { shareId, type Share } from "../src/notebook.ts";
+
+const MIN = 60_000;
+const row = (root: string, title: string, bucket: Bucket, minutes: number, more = {}): Row => ({
+  key: title,
+  bucket,
+  title,
+  project: path.basename(root),
+  root,
+  entry: { agent: { cwd: root, kind: "interactive", startedAt: 0, ...more }, bucket, since: 100 * MIN - minutes * MIN } as Row["entry"],
+});
+const empty: NotebookContent = { notes: [], shares: [], groups: {}, projects: [], running: [] };
+const facts = (rows: Row[], notebook: Partial<NotebookContent> = {}, more: Partial<Facts> = {}): Facts => ({
+  rows,
+  notebook: { ...empty, ...notebook },
+  chosen: [],
+  open: [],
+  here: undefined,
+  files: undefined,
+  branchOf: () => "main",
+  notifyOf: (root) => (root === "/p/blog" ? "off" : "all"),
+  now: 100 * MIN,
+  hidden: 0,
+  systemNotifications: true,
+  isMac: true,
+  folders: 1,
+  isSetUp: true,
+  ...more,
+});
+const projectsOf = (f: Facts) => paneOf(f).sections.flatMap((s) => s.projects);
+
+test("whoever waits longest comes first, and chats are under their project", () => {
+  const rows = [
+    row("/p/shop", "new", "needs", 2, { waitingFor: "permission prompt" }),
+    row("/p/api", "old", "needs", 9),
+    row("/p/shop", "busy", "working", 1),
+    row("/p/shop", "asleep", "quiet", 50),
+    row("/p/shop", "done", "finished", 3),
+  ];
+  const f = facts(rows, { running: ["/p/api"] }, { open: ["/p/shop", "/p/blog"], here: "/p/shop", files: [{ file: "/p/shop/a", name: "a", text: "" }] });
+  assert.deepEqual(paneOf(f).waiting.map((c) => [c.title, c.text]), [["old", "waiting · 9m"], ["new", "permission · 2m"]]);
+  const projects = projectsOf(f);
+  assert.deepEqual(projects.map((p) => [p.name, p.place, p.here, p.files?.length, p.notify]), [["api", "dev container", false, undefined, "all"], ["blog", "main", false, undefined, "off"], ["shop", "main", true, 1, "all"]]);
+  assert.deepEqual(projects[2]!.chats.map((c) => c.title), ["new", "done", "busy"]);
+  assert.deepEqual(projects[2]!.quiet.map((c) => c.title), ["asleep"]);
+});
+
+test("lists what someone chose, what is open and what is at work, but not a project with only quiet chats or notes", () => {
+  const rows = [row("/p/old", "asleep", "quiet", 50), row("/p/api", "busy", "working", 1), row("/p/shop", "asleep too", "quiet", 50)];
+  const notes: Note[] = [{ root: "/p/noted", dir: "x", file: "a.md", text: "x", title: "a", description: "" }];
+  const f = facts(rows, { notes, groups: { Work: ["/p/grouped"] } }, { chosen: ["/p/shop"], open: ["/p/open"] });
+  assert.deepEqual(projectsOf(f).map((p) => [p.name, p.listed]), [["grouped", true], ["api", false], ["open", false], ["shop", true]]);
+});
+
+test("a chat that failed says so", () => {
+  const failed = row("/p/shop", "x", "finished", 0);
+  failed.entry.failed = true;
+  assert.deepEqual(projectsOf(facts([failed]))[0]!.chats[0], { key: "x", title: "x", project: "shop", state: "failed", text: "failed · now" });
+});
+
+test("a heading for each group, and one for the rest", () => {
+  const groups = { Work: ["/p/shop", "/p/api"], Client: ["/p/secret"] };
+  const shape = (open: string[]) => paneOf(facts([], { groups }, { open })).sections.map((s) => [s.group, s.projects.map((p) => p.name)]);
+  assert.deepEqual(shape(["/p/blog"]), [["Work", ["api", "shop"]], ["Client", ["secret"]], [undefined, ["blog"]]]);
+  assert.deepEqual(shape([]), [["Work", ["api", "shop"]], ["Client", ["secret"]]]);
+});
+
+test("a note says who has it, who can get it, and whether it changed", () => {
+  const note = (root: string, file: string, text = "x"): Note => ({ root, dir: root, file, text, title: file, description: "" });
+  const original = note("/p/shop", "a.md", "new text");
+  const share = {
+    id: shareId(original), root: "/p/shop", from: "shop", dir: "/p/shop", file: "a.md", text: "old text", title: "a", description: "", day: "",
+    to: ["/p/api"], copies: [{ root: "/p/api", dir: "/p/api", file: "from-shop-a.md", version: "" }],
+  } satisfies Share; // prettier-ignore
+  const notes = [original, note("/p/shop", "b.md"), note("/p/api", "from-shop-a.md")];
+  const groups = { Work: ["/p/shop", "/p/api", "/p/docs"], Client: ["/p/secret"] };
+  const [api, , shop] = projectsOf(facts([], { notes, shares: [share], groups }, { open: ["/p/blog"] }));
+  assert.deepEqual(api!.notes.map((n) => [n.title, n.from, n.outOfDate, n.to]), [["a", "shop", false, []]]);
+  const to = (n: { to: { name: string; on: boolean }[] }) => n.to.map((t) => `${t.name}${t.on ? " ✓" : ""}`);
+  assert.deepEqual(shop!.notes.map((n) => [n.title, n.outOfDate, to(n)]), [["a.md", true, ["api ✓", "docs"]], ["b.md", false, ["api", "docs"]]]);
+  assert.equal(shop!.notes[0]!.id, share.id);
+});
+
+test("only takes notification settings it knows", () => {
+  assert.equal(readNotify("off", "all"), "off");
+  assert.equal(readNotify("sometimes", "needsYou"), "needsYou");
+  assert.equal(readNotify(undefined, "all"), "all");
+});
+
+test("reads the branch without running git", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "collie-branch-"));
+  after(() => fs.rmSync(tmp, { recursive: true }));
+  assert.equal(branchOf(tmp), "");
+  fs.mkdirSync(path.join(tmp, "real"));
+  fs.writeFileSync(path.join(tmp, "real", "HEAD"), "ref: refs/heads/feature/x\n");
+  fs.writeFileSync(path.join(tmp, ".git"), "gitdir: real\n");
+  assert.equal(branchOf(tmp), "feature/x");
+  fs.writeFileSync(path.join(tmp, "real", "HEAD"), "0123456789abcdef\n");
+  assert.equal(branchOf(tmp), "0123456");
+});
+
+test("a chat that nobody has written in is left out", () => {
+  assert.equal(isBlank(row("/p/shop", "shop-4f", "quiet", 1)), true);
+  assert.equal(isBlank(row("/p/shop", "Fix the cart", "quiet", 1)), false);
+  assert.equal(isBlank(row("/p/shop", "shop-4f", "working", 1)), false);
+});

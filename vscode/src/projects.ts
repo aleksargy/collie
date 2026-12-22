@@ -60,15 +60,6 @@ export function isInside(child: string, parent: string): boolean {
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
 
-/** The deepest folder that holds all of these. */
-export function commonParent(dirs: string[]): string {
-  let parent = path.dirname(dirs[0]!);
-  while (!dirs.every((d) => isInside(d, parent)) && path.dirname(parent) !== parent) {
-    parent = path.dirname(parent);
-  }
-  return parent;
-}
-
 const titles = new Map<string, string>();
 
 /**
@@ -93,7 +84,7 @@ export function isLabelOf(label: string, title: string): boolean {
   return l.endsWith("…") && l.length > 1 ? t.startsWith(l.slice(0, -1)) : l === t;
 }
 
-function isPlaceholder(name: string, cwd: string): boolean {
+export function isPlaceholder(name: string, cwd: string): boolean {
   const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return plain(name).replace(/-[a-z0-9]{2}$/, "") === plain(path.basename(cwd));
 }

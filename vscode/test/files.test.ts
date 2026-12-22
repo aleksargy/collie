@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, test } from "node:test";
 import { findClaude, listAgents, newestClaudeCode } from "../src/claude.ts";
-import { commonParent, isInside, isLabelOf, projectOf, titleOf } from "../src/projects.ts";
+import { isInside, isLabelOf, projectOf, titleOf } from "../src/projects.ts";
 import { Shared, speaker, type Win } from "../src/shared.ts";
 import { chain, whereIs } from "../src/where.ts";
 import type { Agent } from "../src/agents.ts";
@@ -36,13 +36,10 @@ test("a submodule is its own project, and so is a folder without git", () => {
   assert.equal(projectOf("/nowhere/plain").name, "plain");
 });
 
-test("folder arithmetic", () => {
+test("a folder is inside itself, but not inside one whose name starts the same", () => {
   assert.equal(isInside("/a/bc", "/a/b"), false);
   assert.equal(isInside("/a/b/..c", "/a/b"), false);
   assert.equal(isInside("/a/b", "/a/b"), true);
-  assert.equal(commonParent(["/u/me/code/a", "/u/me/code/b"]), "/u/me/code");
-  assert.equal(commonParent(["/u/me/code/a", "/u/me/uni/b"]), "/u/me");
-  assert.equal(commonParent(["/u/me/code/a"]), "/u/me/code");
 });
 
 test("a chat without a title is called by what was asked", () => {
@@ -159,6 +156,29 @@ test("windows share one list, and one of them speaks", async () => {
   assert.equal(b.receive(5, Date.now()), undefined);
   a.send(5, "k");
   assert.equal(b.receive(5, Date.now() + 60_000), undefined);
+  // A window that is only just opening has no process to write to yet, and takes longer.
+  a.send("/p/shop", "k");
+  assert.equal(b.receive("/p/api", Date.now()), undefined);
+  assert.equal(b.receive("/p/shop", Date.now() + 60_000), "k");
+
+  assert.equal(b.addressOf("/p/shop"), undefined);
+  a.rememberAddress("/p/shop", "vscode-remote://dev-container+1/workspace");
+  assert.equal(b.addressOf("/p/shop"), "vscode-remote://dev-container+1/workspace");
+  assert.equal(b.isSetUp, false);
+  a.isSetUp = true;
+  assert.equal(b.isSetUp, true);
+});
+
+test("one window gets the click on a Mac notification", () => {
+  const [a, b] = [new Shared(at("shared4")), new Shared(at("shared4"))];
+  assert.equal(a.takeClick(Date.now()), undefined);
+  a.notified("first");
+  a.notified("second");
+  fs.writeFileSync(a.clicked, "");
+  assert.equal(b.takeClick(Date.now()), "second");
+  assert.equal(a.takeClick(Date.now()), undefined);
+  fs.writeFileSync(a.clicked, "");
+  assert.equal(a.takeClick(Date.now() + 60_000), undefined);
 });
 
 test("a hidden chat stays hidden while it rests, also when it is missing for a while", () => {

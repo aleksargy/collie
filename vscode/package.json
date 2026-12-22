@@ -1,8 +1,8 @@
 {
   "name": "collie",
   "displayName": "Collie",
-  "description": "Every Claude Code agent in every project, in one list, and a notebook to share what Claude learned between them.",
-  "version": "0.4.2",
+  "description": "All your projects and their Claude Code chats in one pane. Click a project, and VS Code shows its files, its chat and its terminal.",
+  "version": "0.5.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -48,145 +48,36 @@
       ]
     },
     "views": {
-      "explorer": [
-        {
-          "id": "collie.agents",
-          "name": "Agents",
-          "icon": "media/collie.svg",
-          "contextualTitle": "Collie",
-          "visibility": "visible"
-        }
-      ],
       "collie": [
         {
-          "id": "collie.agentsBar",
-          "name": "Agents",
-          "icon": "media/collie.svg",
-          "contextualTitle": "Collie"
-        },
-        {
-          "id": "collie.notebook",
-          "name": "Notebook",
+          "id": "collie.pane",
+          "name": "Cockpit",
+          "type": "webview",
           "icon": "media/collie.svg",
           "contextualTitle": "Collie"
         }
       ]
     },
-    "viewsWelcome": [
-      {
-        "view": "collie.agents",
-        "contents": "Looking for agents…",
-        "when": "!collie.status"
-      },
-      {
-        "view": "collie.agents",
-        "contents": "No agents are running.\n\nStart Claude in any project, in a chat or in a terminal, and it shows up here.\n\n[Start Claude in a Project](command:collie.startAgent)\n[Put My Projects in One Window](command:collie.oneWindow)",
-        "when": "collie.status == 'ok'"
-      },
-      {
-        "view": "collie.agents",
-        "contents": "Collie can't find Claude Code on this computer.\n\nInstall the Claude Code extension or the `claude` command. If you already have it, tell Collie where it is.\n\n[Set the Path to Claude](command:workbench.action.openSettings?%5B%22collie.claudePath%22%5D)",
-        "when": "collie.status == 'noClaude'"
-      },
-      {
-        "view": "collie.agents",
-        "contents": "Collie found Claude Code, but couldn't read the list of agents. Updating Claude Code often fixes this.\n\n[Show What Went Wrong](command:collie.showLog)\n[Try Again](command:collie.refresh)",
-        "when": "collie.status == 'error'"
-      },
-      {
-        "view": "collie.agentsBar",
-        "contents": "Looking for agents…",
-        "when": "!collie.status"
-      },
-      {
-        "view": "collie.agentsBar",
-        "contents": "No agents are running.\n\nStart Claude in any project, in a chat or in a terminal, and it shows up here.\n\n[Start Claude in a Project](command:collie.startAgent)\n[Put My Projects in One Window](command:collie.oneWindow)",
-        "when": "collie.status == 'ok'"
-      },
-      {
-        "view": "collie.agentsBar",
-        "contents": "Collie can't find Claude Code on this computer.\n\nInstall the Claude Code extension or the `claude` command. If you already have it, tell Collie where it is.\n\n[Set the Path to Claude](command:workbench.action.openSettings?%5B%22collie.claudePath%22%5D)",
-        "when": "collie.status == 'noClaude'"
-      },
-      {
-        "view": "collie.agentsBar",
-        "contents": "Collie found Claude Code, but couldn't read the list of agents. Updating Claude Code often fixes this.\n\n[Show What Went Wrong](command:collie.showLog)\n[Try Again](command:collie.refresh)",
-        "when": "collie.status == 'error'"
-      },
-      {
-        "view": "collie.notebook",
-        "contents": "Looking for notes…",
-        "when": "!collie.notesRead"
-      },
-      {
-        "view": "collie.notebook",
-        "contents": "No notes yet.\n\nWhile it works, Claude writes down what it learns about a project. Those notes show up here, and you can share them with your other projects.",
-        "when": "collie.notesRead"
-      }
-    ],
     "commands": [
       {
-        "command": "collie.openCockpit",
-        "title": "Open Cockpit",
-        "category": "Collie",
-        "icon": "$(dashboard)"
-      },
-      {
-        "command": "collie.startAgent",
-        "title": "Start Claude in a Project…",
-        "category": "Collie",
-        "icon": "$(add)"
-      },
-      {
-        "command": "collie.startAgentHere",
-        "title": "Start Claude Here",
+        "command": "collie.show",
+        "title": "Show Collie",
         "category": "Collie"
       },
       {
-        "command": "collie.open",
-        "title": "Go to Agent",
+        "command": "collie.newChat",
+        "title": "New Chat in This Project",
         "category": "Collie"
       },
       {
-        "command": "collie.showChanges",
-        "title": "Show All Changes",
-        "category": "Collie",
-        "icon": "$(diff-multiple)"
-      },
-      {
-        "command": "collie.openChange",
-        "title": "Show What Changed",
+        "command": "collie.pickProjects",
+        "title": "Choose Projects…",
         "category": "Collie"
       },
       {
-        "command": "collie.openFile",
-        "title": "Open File",
-        "category": "Collie",
-        "icon": "$(go-to-file)"
-      },
-      {
-        "command": "collie.markSeen",
-        "title": "Mark as Seen",
-        "category": "Collie",
-        "icon": "$(check)"
-      },
-      {
-        "command": "collie.markAllSeen",
-        "title": "Mark All as Seen",
-        "category": "Collie",
-        "icon": "$(check-all)"
-      },
-      {
-        "command": "collie.hideChat",
-        "title": "Hide This Chat",
-        "category": "Collie",
-        "icon": "$(eye-closed)"
-      },
-      {
-        "command": "collie.hideAll",
-        "title": "Hide All Quiet Chats",
-        "category": "Collie",
-        "icon": "$(eye-closed)"
+        "command": "collie.newGroup",
+        "title": "New Group of Projects…",
+        "category": "Collie"
       },
       {
         "command": "collie.showHidden",
@@ -194,13 +85,13 @@
         "category": "Collie"
       },
       {
-        "command": "collie.addFolder",
-        "title": "Add This Project to the Window",
+        "command": "collie.setUp",
+        "title": "Set Up the Window",
         "category": "Collie"
       },
       {
-        "command": "collie.oneWindow",
-        "title": "Put My Projects in One Window…",
+        "command": "collie.undoSetUp",
+        "title": "Put VS Code's Panes Back",
         "category": "Collie"
       },
       {
@@ -215,45 +106,38 @@
         "category": "Collie"
       },
       {
-        "command": "collie.openNote",
-        "title": "Open Note",
+        "command": "collie.showChanges",
+        "title": "Show What This Chat Changed",
         "category": "Collie"
       },
       {
-        "command": "collie.shareNote",
-        "title": "Share with…",
-        "category": "Collie",
-        "icon": "$(live-share)"
-      },
-      {
-        "command": "collie.updateNote",
-        "title": "Update the Shared Copies",
-        "category": "Collie",
-        "icon": "$(sync)"
-      },
-      {
-        "command": "collie.stopSharing",
-        "title": "Stop Sharing",
+        "command": "collie.markSeen",
+        "title": "Mark as Seen",
         "category": "Collie"
       },
       {
-        "command": "collie.deleteNote",
-        "title": "Delete Note…",
+        "command": "collie.hideChat",
+        "title": "Hide This Chat",
+        "category": "Collie"
+      },
+      {
+        "command": "collie.newChatIn",
+        "title": "New Chat",
         "category": "Collie"
       },
       {
         "command": "collie.moveToGroup",
-        "title": "Move Project to Group…",
+        "title": "Move to Group…",
         "category": "Collie"
       },
       {
-        "command": "collie.newGroup",
-        "title": "New Group of Projects…",
+        "command": "collie.takeOff",
+        "title": "Take off the List",
         "category": "Collie"
       },
       {
         "command": "collie.chooseProjects",
-        "title": "Choose Projects…",
+        "title": "Choose Its Projects…",
         "category": "Collie"
       },
       {
@@ -267,177 +151,94 @@
         "category": "Collie"
       },
       {
-        "command": "collie.refreshNotebook",
-        "title": "Refresh",
-        "category": "Collie",
-        "icon": "$(refresh)"
+        "command": "collie.deleteNote",
+        "title": "Delete Note…",
+        "category": "Collie"
       }
     ],
     "menus": {
-      "explorer/context": [
-        {
-          "command": "collie.startAgentHere",
-          "when": "explorerResourceIsFolder && resourceScheme =~ /^(file|vscode-remote)$/",
-          "group": "2_workspace@9"
-        }
-      ],
       "view/title": [
         {
-          "command": "collie.openCockpit",
-          "when": "view =~ /^collie\\./",
-          "group": "navigation@-1"
-        },
-        {
-          "command": "collie.startAgent",
-          "when": "view =~ /^collie\\.agents/",
-          "group": "navigation@0"
-        },
-        {
-          "command": "collie.markAllSeen",
-          "when": "view =~ /^collie\\.agents/ && collie.hasFinished",
+          "command": "collie.refresh",
+          "when": "view == collie.pane",
           "group": "navigation@1"
         },
         {
-          "command": "collie.refresh",
-          "when": "view =~ /^collie\\.agents/",
-          "group": "navigation@2"
-        },
-        {
-          "command": "collie.oneWindow",
-          "when": "view =~ /^collie\\.agents/",
+          "command": "collie.setUp",
+          "when": "view == collie.pane",
           "group": "1_collie@1"
         },
         {
-          "command": "collie.showHidden",
-          "when": "view =~ /^collie\\.agents/ && collie.hasHidden",
-          "group": "1_collie@3"
-        },
-        {
-          "command": "collie.showLog",
-          "when": "view =~ /^collie\\.agents/",
-          "group": "2_collie@1"
-        },
-        {
-          "command": "collie.refreshNotebook",
-          "when": "view == collie.notebook",
-          "group": "navigation@1"
-        },
-        {
-          "command": "collie.showLog",
-          "when": "view == collie.notebook",
-          "group": "2_collie@1"
-        },
-        {
-          "command": "collie.newGroup",
-          "when": "view =~ /^collie\\./",
+          "command": "collie.undoSetUp",
+          "when": "view == collie.pane && collie.isSetUp",
           "group": "1_collie@2"
+        },
+        {
+          "command": "collie.showLog",
+          "when": "view == collie.pane",
+          "group": "2_collie@1"
         }
       ],
-      "view/item/context": [
+      "webview/context": [
         {
           "command": "collie.showChanges",
-          "when": "view =~ /^collie\\.agents/ && viewItem =~ /\\bagent\\b/",
-          "group": "inline@1"
-        },
-        {
-          "command": "collie.openFile",
-          "when": "view =~ /^collie\\.agents/ && viewItem == file",
-          "group": "inline@1"
+          "when": "webviewId == 'collie.pane' && collieChat",
+          "group": "0_chat@1"
         },
         {
           "command": "collie.markSeen",
-          "when": "view =~ /^collie\\.agents/ && viewItem =~ /\\bfinished\\b/",
-          "group": "inline@2"
+          "when": "webviewId == 'collie.pane' && collieChat == 'finished'",
+          "group": "0_chat@2"
         },
         {
           "command": "collie.hideChat",
-          "when": "view =~ /^collie\\.agents/ && viewItem =~ /^agent quiet\\b/",
-          "group": "inline@2"
+          "when": "webviewId == 'collie.pane' && collieChat =~ /finished|quiet/",
+          "group": "0_chat@3"
         },
         {
-          "command": "collie.hideAll",
-          "when": "view =~ /^collie\\.agents/ && viewItem == 'section quiet'",
-          "group": "inline@1"
-        },
-        {
-          "command": "collie.hideChat",
-          "when": "view =~ /^collie\\.agents/ && viewItem =~ /^agent (quiet|finished)\\b/",
-          "group": "3_hide@1"
-        },
-        {
-          "command": "collie.hideAll",
-          "when": "view =~ /^collie\\.agents/ && viewItem == 'section quiet'",
-          "group": "3_hide@1"
-        },
-        {
-          "command": "collie.open",
-          "when": "view =~ /^collie\\.agents/ && viewItem =~ /\\bagent\\b/",
-          "group": "1_open@1"
-        },
-        {
-          "command": "collie.addFolder",
-          "when": "view =~ /^collie\\.agents/ && viewItem =~ /\\belsewhere\\b/",
-          "group": "1_open@2"
-        },
-        {
-          "command": "collie.updateNote",
-          "when": "view == collie.notebook && viewItem =~ /\\bchanged\\b/",
-          "group": "inline@1"
-        },
-        {
-          "command": "collie.shareNote",
-          "when": "view == collie.notebook && viewItem =~ /\\boriginal\\b/",
-          "group": "inline@2"
-        },
-        {
-          "command": "collie.openNote",
-          "when": "view == collie.notebook && viewItem =~ /\\bnote\\b/",
-          "group": "1_open@1"
-        },
-        {
-          "command": "collie.shareNote",
-          "when": "view == collie.notebook && viewItem =~ /\\boriginal\\b/",
-          "group": "2_share@1"
-        },
-        {
-          "command": "collie.updateNote",
-          "when": "view == collie.notebook && viewItem =~ /\\bchanged\\b/",
-          "group": "2_share@2"
-        },
-        {
-          "command": "collie.stopSharing",
-          "when": "view == collie.notebook && viewItem =~ /\\b(shared|copy)\\b/",
-          "group": "2_share@3"
+          "command": "collie.newChatIn",
+          "when": "webviewId == 'collie.pane' && webviewSection == 'project'",
+          "group": "1_project@1"
         },
         {
           "command": "collie.moveToGroup",
-          "when": "view =~ /^collie\\./ && viewItem =~ /\\b(agent|project)\\b/",
-          "group": "3_group@1"
+          "when": "webviewId == 'collie.pane' && webviewSection == 'project'",
+          "group": "1_project@2"
+        },
+        {
+          "command": "collie.takeOff",
+          "when": "webviewId == 'collie.pane' && webviewSection == 'project' && collieListed",
+          "group": "1_project@3"
+        },
+        {
+          "command": "collie.showHidden",
+          "when": "webviewId == 'collie.pane' && collie.hasHidden",
+          "group": "2_hidden@1"
         },
         {
           "command": "collie.chooseProjects",
-          "when": "view =~ /^collie\\./ && viewItem == group",
+          "when": "webviewId == 'collie.pane' && webviewSection == 'group'",
           "group": "1_group@1"
         },
         {
           "command": "collie.renameGroup",
-          "when": "view =~ /^collie\\./ && viewItem == group",
+          "when": "webviewId == 'collie.pane' && webviewSection == 'group'",
           "group": "1_group@2"
         },
         {
           "command": "collie.removeGroup",
-          "when": "view =~ /^collie\\./ && viewItem == group",
+          "when": "webviewId == 'collie.pane' && webviewSection == 'group'",
           "group": "1_group@3"
         },
         {
           "command": "collie.deleteNote",
-          "when": "view == collie.notebook && viewItem =~ /\\boriginal\\b/",
-          "group": "9_delete@1"
+          "when": "webviewId == 'collie.pane' && webviewSection == 'note'",
+          "group": "1_note@1"
         }
       ],
       "commandPalette": [
         {
-          "command": "collie.open",
+          "command": "collie.showChanges",
           "when": "false"
         },
         {
@@ -449,7 +250,31 @@
           "when": "false"
         },
         {
-          "command": "collie.hideAll",
+          "command": "collie.newChatIn",
+          "when": "false"
+        },
+        {
+          "command": "collie.moveToGroup",
+          "when": "false"
+        },
+        {
+          "command": "collie.takeOff",
+          "when": "false"
+        },
+        {
+          "command": "collie.chooseProjects",
+          "when": "false"
+        },
+        {
+          "command": "collie.renameGroup",
+          "when": "false"
+        },
+        {
+          "command": "collie.removeGroup",
+          "when": "false"
+        },
+        {
+          "command": "collie.deleteNote",
           "when": "false"
         },
         {
@@ -457,102 +282,23 @@
           "when": "collie.hasHidden"
         },
         {
-          "command": "collie.addFolder",
-          "when": "false"
-        },
-        {
-          "command": "collie.startAgentHere",
-          "when": "false"
-        },
-        {
-          "command": "collie.showChanges",
-          "when": "false"
-        },
-        {
-          "command": "collie.openChange",
-          "when": "false"
-        },
-        {
-          "command": "collie.openFile",
-          "when": "false"
-        },
-        {
-          "command": "collie.openNote",
-          "when": "false"
-        },
-        {
-          "command": "collie.shareNote",
-          "when": "false"
-        },
-        {
-          "command": "collie.updateNote",
-          "when": "false"
-        },
-        {
-          "command": "collie.stopSharing",
-          "when": "false"
-        },
-        {
-          "command": "collie.moveToGroup",
-          "when": "false"
-        },
-        {
-          "command": "collie.renameGroup",
-          "when": "false"
-        },
-        {
-          "command": "collie.removeGroup",
-          "when": "false"
-        },
-        {
-          "command": "collie.refreshNotebook",
-          "when": "false"
-        },
-        {
-          "command": "collie.chooseProjects",
-          "when": "false"
-        },
-        {
-          "command": "collie.deleteNote",
-          "when": "false"
-        }
-      ],
-      "webview/context": [
-        {
-          "command": "collie.hideChat",
-          "when": "webviewId == 'collie.cockpit' && collieChat == 'resting'",
-          "group": "0_chat@1"
-        },
-        {
-          "command": "collie.showHidden",
-          "when": "webviewId == 'collie.cockpit' && collie.hasHidden",
-          "group": "2_hidden@1"
-        },
-        {
-          "command": "collie.moveToGroup",
-          "when": "webviewId == 'collie.cockpit' && webviewSection == 'project'",
-          "group": "1_group@1"
-        },
-        {
-          "command": "collie.chooseProjects",
-          "when": "webviewId == 'collie.cockpit' && webviewSection == 'group'",
-          "group": "1_group@1"
-        },
-        {
-          "command": "collie.renameGroup",
-          "when": "webviewId == 'collie.cockpit' && webviewSection == 'group'",
-          "group": "1_group@2"
-        },
-        {
-          "command": "collie.removeGroup",
-          "when": "webviewId == 'collie.cockpit' && webviewSection == 'group'",
-          "group": "1_group@3"
+          "command": "collie.undoSetUp",
+          "when": "collie.isSetUp"
         }
       ]
     },
     "configuration": {
       "title": "Collie",
       "properties": {
+        "collie.projects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "application",
+          "description": "The folders of the projects to list, besides those that are open in a window, in a group or have a chat at work. Easier to change in Collie's pane, with Choose Projects."
+        },
         "collie.notifications": {
           "type": "string",
           "enum": [
@@ -563,7 +309,7 @@
           "enumDescriptions": [
             "When an agent needs you, finishes or fails.",
             "Only when an agent needs you or fails.",
-            "Never. The list and the status bar still update."
+            "Never. Collie's pane and the status bar still update."
           ],
           "default": "all",
           "scope": "application",
@@ -581,7 +327,7 @@
               "off"
             ]
           },
-          "description": "Projects that differ from the setting above: the project's folder, and all, needsYou or off. Easier to change in the cockpit."
+          "description": "Projects that differ from the setting above: the project's folder, and all, needsYou or off. Easier to change in Collie's pane, under Settings."
         },
         "collie.theme": {
           "type": "string",
@@ -607,13 +353,13 @@
           ],
           "default": "collie",
           "scope": "application",
-          "description": "The colours of the cockpit. In the cockpit, the t key goes to the next one."
+          "description": "The colours of Collie's pane."
         },
         "collie.systemNotifications": {
           "type": "boolean",
           "default": true,
           "scope": "application",
-          "description": "Also show a macOS notification while you are in another app. macOS lists it under Script Editor."
+          "description": "Also show a macOS notification while you are in another app. A click on it goes to the chat."
         },
         "collie.refreshSeconds": {
           "type": "number",
@@ -645,7 +391,7 @@
               "type": "string"
             }
           },
-          "description": "Your groups of projects: a name, and the folders in it. Easier to change with a right-click on a project in either list. Notes can only be shared inside a group."
+          "description": "Your groups of projects: a name, and the folders in it. Easier to change in Collie's pane, under Settings. Notes can only be shared inside a group."
         }
       }
     }
@@ -653,7 +399,7 @@
   "scripts": {
     "build": "npm run build:extension && npm run build:page",
     "build:extension": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --outfile=dist/extension.js",
-    "build:page": "esbuild src/cockpitPage.ts --bundle --format=iife --target=chrome120 --outfile=dist/cockpit.js",
+    "build:page": "esbuild src/panePage.ts --bundle --format=iife --target=chrome120 --outfile=dist/pane.js",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.page.json",
     "test": "node --test \"test/*.test.ts\"",
     "check": "npm run typecheck && npm test && npm run build",

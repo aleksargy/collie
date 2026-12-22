@@ -35,11 +35,13 @@ export function without(groups: Groups, name: string): Groups {
   return Object.fromEntries(Object.entries(groups).filter(([n]) => n !== name));
 }
 
-/** People type the setting by hand too, so take what makes sense of it. */
+/** People type the settings by hand too, so take what makes sense of them. */
+export function readFolders(setting: unknown, home: string): string[] {
+  return (Array.isArray(setting) ? setting : [])
+    .filter((r): r is string => typeof r === "string")
+    .map((r) => r.replace(/^~(?=$|\/)/, home).replace(/(?<=.)\/$/, ""));
+}
+
 export function readGroups(setting: unknown, home: string): Groups {
-  const read = (roots: unknown) =>
-    (Array.isArray(roots) ? roots : [])
-      .filter((r): r is string => typeof r === "string")
-      .map((r) => r.replace(/^~(?=$|\/)/, home).replace(/(?<=.)\/$/, ""));
-  return clean(Object.fromEntries(Object.entries(setting ?? {}).map(([name, roots]) => [name, read(roots)])));
+  return clean(Object.fromEntries(Object.entries(setting ?? {}).map(([name, roots]) => [name, readFolders(roots, home)])));
 }

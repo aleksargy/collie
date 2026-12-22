@@ -1,6 +1,7 @@
 // A folder that every VS Code window's Collie reads and writes, so that one window asks Claude Code
 // for the list, all windows show the same thing, and a notification appears once.
 
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { canHide, type State } from "./ledger.ts";
@@ -26,6 +27,8 @@ const WINDOW_GONE_MS = 60_000;
 const LOCK_STALE_MS = 30_000;
 const CLAIM_KEEP_MS = 60 * 60_000;
 const MESSAGE_KEEP_MS = 15_000;
+/** A window that is only just opening needs longer to get to its messages, most of all with a container. */
+const OPENING_KEEP_MS = 3 * 60_000;
 /** A chat can be missing for a while, for example while its container is stopped. */
 const HIDDEN_KEEP_MS = 7 * 24 * 60 * 60_000;
 
@@ -36,7 +39,7 @@ export class Shared {
   constructor(dir: string) {
     this.dir = dir;
     this.inbox = path.join(dir, "inbox");
-    for (const d of ["windows", "seen", "hidden", "claims", "inbox"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
+    for (const d of ["windows", "seen", "hidden", "claims", "inbox", "addresses"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
   }
 
   state(): State | undefined {
@@ -104,17 +107,65 @@ export class Shared {
     return createNew(path.join(this.dir, "claims", `${key}-${at}`));
   }
 
-  /** Asks another window to go to an agent once it has the focus. */
-  send(pid: number, key: string): void {
-    writeJson(path.join(this.inbox, `${pid}.json`), { key, at: Date.now() });
+  /**
+   * Asks another window to do something once it has the focus. `to` is the window's process, or the project
+   * of a window that is only just opening.
+   */
+  send(to: number | string, message: string): void {
+    writeJson(this.letter(to), { key: message, at: Date.now() });
   }
 
-  receive(pid: number, now: number): string | undefined {
-    const file = path.join(this.inbox, `${pid}.json`);
+  receive(to: number | string, now: number): string | undefined {
+    const file = this.letter(to);
     const message = readJson<{ key: string; at: number }>(file);
     if (!message) return undefined;
     fs.rmSync(file, { force: true });
-    return now - message.at < MESSAGE_KEEP_MS ? message.key : undefined;
+    return now - message.at < (typeof to === "number" ? MESSAGE_KEEP_MS : OPENING_KEEP_MS) ? message.key : undefined;
+  }
+
+  private letter(to: number | string): string {
+    return path.join(this.inbox, `${typeof to === "number" ? to : hash(to)}.json`);
+  }
+
+  /** Whether the panes of VS Code were put in place. */
+  get isSetUp(): boolean {
+    return fs.existsSync(path.join(this.dir, "set-up"));
+  }
+
+  set isSetUp(yes: boolean) {
+    if (yes) fs.writeFileSync(path.join(this.dir, "set-up"), "");
+    else fs.rmSync(path.join(this.dir, "set-up"), { force: true });
+  }
+
+  /** What a project was last open as, for example in its dev container. */
+  rememberAddress(root: string, address: string): void {
+    if (this.addressOf(root) !== address) fs.writeFileSync(path.join(this.dir, "addresses", hash(root)), address);
+  }
+
+  addressOf(root: string): string | undefined {
+    return read(path.join(this.dir, "addresses", hash(root)));
+  }
+
+  /** The Mac's notification leaves this file when someone clicks it. */
+  get clicked(): string {
+    return path.join(this.inbox, "clicked");
+  }
+
+  /** Which chat the last Mac notification was about. */
+  notified(key: string): void {
+    fs.writeFileSync(path.join(this.dir, "notified"), key);
+  }
+
+  /** The chat of the notification that was just clicked. Only the first window to ask gets it. */
+  takeClick(now: number): string | undefined {
+    const at = fs.statSync(this.clicked, { throwIfNoEntry: false })?.mtimeMs;
+    if (at === undefined) return undefined;
+    try {
+      fs.unlinkSync(this.clicked);
+    } catch {
+      return undefined;
+    }
+    return now - at < MESSAGE_KEEP_MS ? read(path.join(this.dir, "notified")) : undefined;
   }
 
   tidy(now: number, entries: State["entries"]): void {
@@ -161,12 +212,21 @@ function createNew(file: string): boolean {
   }
 }
 
-function readTime(file: string): number | undefined {
+function hash(text: string): string {
+  return createHash("sha256").update(text).digest("hex").slice(0, 16);
+}
+
+function read(file: string): string | undefined {
   try {
-    return Number(fs.readFileSync(file, "utf8"));
+    return fs.readFileSync(file, "utf8");
   } catch {
     return undefined;
   }
+}
+
+function readTime(file: string): number | undefined {
+  const time = read(file);
+  return time === undefined ? undefined : Number(time);
 }
 
 function readJson<T>(file: string): T | undefined {

@@ -1,0 +1,290 @@
+// Runs inside Collie's pane. It draws what Collie sends, and sends back what was clicked.
+
+import type { Chat, Click, Drawing, NoteLine, Notify, Pane, Project, Section } from "./pane.ts";
+import { THEMES, type Theme } from "./themes.ts";
+
+type PageName = "Projects" | "Notes" | "Settings";
+
+interface Kept {
+  page: PageName;
+  unfolded: string[];
+  /** The project whose notes are shown. */
+  notesOf?: string;
+}
+
+declare function acquireVsCodeApi(): {
+  postMessage(click: Click): void;
+  getState(): Kept | undefined;
+  setState(state: Kept): void;
+};
+
+const vscode = acquireVsCodeApi();
+const send = (click: Click) => vscode.postMessage(click);
+let kept: Kept = { page: "Projects", unfolded: [], ...vscode.getState() };
+let drawing: Drawing | undefined;
+let drawn = "";
+
+function keep(change: Partial<Kept>): void {
+  kept = { ...kept, ...change };
+  vscode.setState(kept);
+  draw();
+}
+
+type Child = Node | string | false | undefined;
+
+/** Text only ever goes in as text, never as HTML: titles and names come from chats and folders. */
+function el(tag: string, props: Record<string, string | (() => void)> = {}, ...children: Child[]): HTMLElement {
+  const e = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) {
+    if (typeof value === "function") e.addEventListener("click", value);
+    else e.setAttribute(name, value);
+  }
+  e.append(...children.filter((c): c is Node | string => Boolean(c)));
+  return e;
+}
+
+const button = (id: string, look: string, run: () => void, ...children: Child[]) => el("button", { class: look, "data-id": id, click: run }, ...children);
+const mark = (sign: string) => el("span", { class: "mark", "aria-hidden": "true" }, sign);
+const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+
+const MARKS = { needs: "◐", working: "●", finished: "✓", failed: "✗", quiet: "○" };
+const NOTIFY: [Notify, string][] = [
+  ["all", "always"],
+  ["needsYou", "when it needs me"],
+  ["off", "never"],
+];
+
+function draw(): void {
+  if (!drawing) return;
+  // Drawing again would close a menu that is open.
+  if (document.activeElement instanceof HTMLSelectElement) return;
+  const now = JSON.stringify([drawing, kept]);
+  if (now === drawn) return;
+  drawn = now;
+  const focused = document.activeElement?.getAttribute("data-id");
+  const main = document.querySelector("main");
+  const scrolled = main?.dataset.page === kept.page ? main.scrollTop : 0;
+  const { pane, problem, theme } = drawing;
+  document.body.dataset.theme = theme;
+  if (pane) document.body.replaceChildren(pages(pane), el("main", { "data-page": kept.page }, ...PAGES[kept.page](pane)));
+  else document.body.replaceChildren(el("main", {}, el("p", { class: "empty" }, problem ?? "Looking for chats…")));
+  document.querySelector("main")!.scrollTop = scrolled;
+  if (focused) document.querySelector<HTMLElement>(`[data-id="${CSS.escape(focused)}"]`)?.focus();
+}
+
+function pages({ waiting }: Pane): HTMLElement {
+  const tab = (name: PageName) =>
+    el(
+      "button",
+      { role: "tab", "aria-selected": String(name === kept.page), "data-id": `page:${name}`, click: () => keep({ page: name }) },
+      name,
+      name === "Projects" && kept.page !== name && waiting.length > 0 && el("span", { class: "needs" }, ` ${MARKS.needs}`),
+    );
+  return el("nav", { role: "tablist" }, tab("Projects"), tab("Notes"), tab("Settings"));
+}
+
+const PAGES: Record<PageName, (pane: Pane) => Child[]> = { Projects: projectsPage, Notes: notesPage, Settings: settingsPage };
+
+/** Tells VS Code what a right-click is on. The keys go to the command as they are. */
+function context(what: Record<string, string | boolean>): Record<string, string> {
+  return { "data-vscode-context": JSON.stringify({ ...what, preventDefaultContextMenuItems: true }) };
+}
+
+// Projects
+
+function projectsPage(pane: Pane): Child[] {
+  const { sections, waiting } = pane;
+  const isGrouped = sections.some((s) => s.group !== undefined);
+  return [
+    !pane.isSetUp && setUpCard(),
+    ...waiting.map(waitingRow),
+    ...sections.flatMap((s) => [isGrouped && heading(s), ...s.projects.map(projectRow)]),
+    !sections.length && el("p", { class: "empty" }, "No projects yet. Choose the ones you work on."),
+    pane.folders > 1 && el("p", { class: "hint" }, `This window holds ${pane.folders} projects at once. Click one to give it its own window, with its own files, chats and terminal.`),
+    button("pick", "act", () => send({ do: "pickProjects" }), "+ Choose projects…"),
+    pane.hidden > 0 && button("hidden", "act", () => send({ do: "showHidden" }), `${plural(pane.hidden, "hidden chat")}…`),
+  ];
+}
+
+function setUpCard(): HTMLElement {
+  return el(
+    "section",
+    { class: "card" },
+    el("p", {}, "Put everything in place: your files under this list, Claude Code's chat on the right, and the terminal below it."),
+    button("setUp", "main", () => send({ do: "setUp" }), "Set up the window"),
+  );
+}
+
+function heading({ group }: Section): HTMLElement {
+  return el("h2", context(group === undefined ? {} : { webviewSection: "group", group }), group ?? "No group");
+}
+
+function waitingRow(chat: Chat): HTMLElement {
+  return button(
+    `waiting:${chat.key}`,
+    "waiting",
+    () => send({ do: "open", key: chat.key }),
+    el("strong", {}, `${MARKS.needs} ${chat.project} needs you`),
+    el("span", {}, `${chat.title} · ${chat.text}`),
+  );
+}
+
+function projectRow(p: Project): HTMLElement {
+  const { root } = p;
+  const chats = [...p.chats, ...p.quiet];
+  const isOpen = p.here || kept.unfolded.includes(root);
+  const about = context({ webviewSection: "project", root, collieListed: p.listed });
+  const isContainer = p.place === "dev container";
+  const name = el("span", { class: "what" }, el("b", {}, p.name), isContainer && el("span", { class: "quiet" }, " dev container"));
+  if (!p.here) {
+    return el(
+      "section",
+      { class: "project", ...about },
+      el(
+        "div",
+        { class: "row" },
+        chats.length
+          ? el("button", { class: "mark", "data-id": `fold:${root}`, "aria-expanded": String(isOpen), "aria-label": `Chats in ${p.name}`, click: () => fold(root) }, isOpen ? "▾" : "▸")
+          : mark(""),
+        el("button", { class: "go", title: root, "data-id": `go:${root}`, click: () => send({ do: "go", root }) }, name, summary(p)),
+      ),
+      ...(isOpen ? chats.map(chatRow) : []),
+    );
+  }
+  const quietIsOpen = kept.unfolded.includes(`quiet:${root}`);
+  return el(
+    "section",
+    { class: "project here", ...about },
+    el("div", { class: "row", title: root }, name, !isContainer && el("span", { class: "end" }, p.place)),
+    ...p.chats.map(chatRow),
+    p.quiet.length > 0 && button(`quiet:${root}`, "row quiet", () => fold(`quiet:${root}`), mark(quietIsOpen ? "▾" : "▸"), el("span", { class: "what" }, plural(p.quiet.length, "quiet chat"))),
+    ...(quietIsOpen ? p.quiet.map(chatRow) : []),
+    ...filesOf(p),
+    el("div", { class: "row" }, button("newChat", "act end", () => send({ do: "newChat", root }), "+ New chat")),
+  );
+}
+
+/** The one thing to know about a project you are not in. */
+function summary({ chats, place }: Project): Child {
+  const count = (state: Chat["state"]) => chats.filter((c) => c.state === state).length;
+  const state = (["needs", "failed", "finished", "working"] as const).find(count);
+  if (!state) return place !== "dev container" && el("span", { class: "end quiet" }, place);
+  const text = state === "needs" ? "needs you" : `${count(state)} ${state}`;
+  return el("span", { class: `end ${state}` }, `${MARKS[state]} ${text}`);
+}
+
+function filesOf({ root, files }: Project): Child[] {
+  if (!files?.length) return [];
+  const id = `files:${root}`;
+  const isOpen = kept.unfolded.includes(id);
+  const row = button(id, "go", () => fold(id), mark(isOpen ? "▾" : "▸"), el("span", { class: "what" }, plural(files.length, "changed file")));
+  const list = files.map((f) =>
+    button(`file:${f.file}`, "row file", () => send({ do: "file", file: f.file }), mark("±"), el("span", { class: "what", title: f.file }, f.name), el("span", { class: "end quiet" }, f.text)),
+  );
+  return [el("div", { class: "row" }, row, button("changes", "act end", () => send({ do: "changes", root }), "Show all")), ...(isOpen ? list : [])];
+}
+
+function chatRow(chat: Chat): HTMLElement {
+  return el(
+    "button",
+    { class: `row chat ${chat.state}`, title: chat.title, "data-id": `chat:${chat.key}`, click: () => send({ do: "open", key: chat.key }), ...context({ collieChat: chat.state, key: chat.key }) },
+    mark(MARKS[chat.state]),
+    el("span", { class: "what" }, chat.title),
+    el("span", { class: "end" }, chat.text),
+  );
+}
+
+function fold(id: string): void {
+  const others = kept.unfolded.filter((u) => u !== id);
+  keep({ unfolded: others.length < kept.unfolded.length ? others : [...others, id] });
+}
+
+// Notes
+
+function notesPage({ sections }: Pane): Child[] {
+  const projects = sections.flatMap((s) => s.projects);
+  const p = projects.find((x) => x.root === kept.notesOf) ?? projects.find((x) => x.here) ?? projects[0];
+  if (!p) return [el("p", { class: "empty" }, "Choose your projects first, on the first page.")];
+  const select = menu("notesOf", "Project", projects.map((x) => [x.root, `${x.name} (${x.notes.length})`]), p.root, (root) => keep({ notesOf: root }));
+  const outOfDate = p.notes.filter((n) => n.outOfDate).length;
+  return [
+    el("p", { class: "hint" }, "While Claude works, it writes down what it will need again. Every new chat in that project knows it. Tick another project under a note, and new chats there know it too."),
+    select,
+    outOfDate > 0 &&
+      el("p", { class: "card" }, `${plural(outOfDate, "note")} changed since you shared ${outOfDate === 1 ? "it" : "them"}. `, button("updateNotes", "act", () => send({ do: "updateNotes", root: p.root }), "Update the copies")),
+    ...p.notes.map((n) => noteRow(p, n)),
+    !p.notes.length && el("p", { class: "empty" }, `Claude hasn't written anything down in ${p.name} yet.`),
+    p.notes.length > 0 && !p.notes.some((n) => n.to.length) && el("p", { class: "hint" }, "There is no other project to share these with. Notes stay inside a group."),
+  ];
+}
+
+function noteRow({ root, name }: Project, note: NoteLine): HTMLElement {
+  const { id } = note;
+  const chip = ({ root: to, name: label, on }: NoteLine["to"][number]) =>
+    el(
+      "button",
+      { class: "chip", role: "checkbox", "aria-checked": String(on), "data-id": `share:${id}:${to}`, click: () => send({ do: "shareNote", root, id, to, on: !on }) },
+      on ? `✓ ${label}` : label,
+    );
+  return el(
+    "section",
+    { class: "note", ...(note.from === undefined ? context({ webviewSection: "note", root, id }) : {}) },
+    button(`note:${id}`, "title", () => send({ do: "openNote", root, id }), note.title, note.outOfDate && el("span", { class: "needs" }, " changed")),
+    note.from !== undefined && el("div", { class: "chips" }, el("span", { class: "quiet" }, `from ${note.from}`), button(`stop:${id}`, "chip", () => send({ do: "stopCopy", root, id }), `stop using it in ${name}`)),
+    note.to.length > 0 && el("div", { class: "chips" }, el("span", { class: "quiet" }, "share with"), ...note.to.map(chip)),
+  );
+}
+
+// Settings
+
+function settingsPage(pane: Pane): Child[] {
+  const projects = pane.sections.flatMap((s) => s.projects);
+  const groups = pane.sections.filter((s) => s.group !== undefined);
+  const look = (Object.keys(THEMES) as Theme[]).map((t) =>
+    el(
+      "button",
+      { class: "look", "data-theme": t, role: "radio", "aria-checked": String(t === drawing!.theme), "data-id": `theme:${t}`, click: () => send({ do: "theme", value: t }) },
+      el("i", { "aria-hidden": "true" }),
+      THEMES[t],
+    ),
+  );
+  const tick = el("input", { type: "checkbox", "data-id": "system" }) as HTMLInputElement;
+  tick.checked = pane.systemNotifications;
+  tick.addEventListener("change", () => send({ do: "systemNotifications", value: tick.checked }));
+  return [
+    el("h2", {}, "Look"),
+    el("div", { class: "looks", role: "radiogroup", "aria-label": "Look" }, ...look),
+    el("h2", {}, "Tell me when a chat is done or needs me"),
+    ...projects.map((p) =>
+      el("div", { class: "row" }, el("span", { class: "what" }, p.name), menu(`notify:${p.root}`, `Notifications from ${p.name}`, NOTIFY, p.notify, (value) => send({ do: "notify", root: p.root, value: value as Notify }))),
+    ),
+    pane.isMac && el("div", { class: "row" }, el("label", { class: "what" }, tick, " Also on the Mac, while I'm in another app"), pane.systemNotifications && button("test", "act end", () => send({ do: "testNotification" }), "Test")),
+    el("h2", {}, "Groups"),
+    el("p", { class: "hint" }, "Projects that belong together. Notes can be shared inside a group, but not into or out of it."),
+    ...groups.map(({ group, projects: inside }) =>
+      el("div", { class: "row", ...context({ webviewSection: "group", group: group! }) }, el("span", { class: "what" }, el("b", {}, group!), ` ${inside.map((p) => p.name).join(", ")}`), button(`group:${group}`, "act end", () => send({ do: "editGroup", group: group! }), "Edit")),
+    ),
+    button("newGroup", "act", () => send({ do: "newGroup" }), "+ New group"),
+    el("h2", {}, "Window"),
+    button("pick", "act", () => send({ do: "pickProjects" }), "Choose projects…"),
+    button("setUp", "act", () => send({ do: "setUp" }), pane.isSetUp ? "Put the panes in place again" : "Set up the window"),
+    button("allSettings", "act", () => send({ do: "allSettings" }), "More settings"),
+  ];
+}
+
+function menu(id: string, label: string, options: [string, string][], now: string, run: (value: string) => void): HTMLElement {
+  const select = el("select", { "data-id": id, "aria-label": label }) as HTMLSelectElement;
+  for (const [value, text] of options) select.append(new Option(text, value, value === now, value === now));
+  select.addEventListener("change", () => {
+    select.blur();
+    run(select.value);
+  });
+  select.addEventListener("blur", () => setTimeout(draw));
+  return select;
+}
+
+window.addEventListener("message", (e: MessageEvent<Drawing>) => {
+  drawing = e.data;
+  draw();
+});
+send({ do: "ready" });

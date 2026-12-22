@@ -1,7 +1,7 @@
 // One chat as the lists and the cockpit show it.
 
 import { shownBucket, type Bucket, type Entry } from "./ledger.ts";
-import { projectOf, titleOf } from "./projects.ts";
+import { isPlaceholder, projectOf, titleOf } from "./projects.ts";
 
 export interface Row {
   key: string;
@@ -17,6 +17,11 @@ export function toRow(key: string, entry: Entry, seenAt: number | undefined): Ro
   const { root, name, worktree } = projectOf(entry.agent.cwd);
   const bucket = shownBucket(entry, seenAt);
   return { key, entry, bucket, title: titleOf(entry.agent), project: name, root, ...(worktree ? { worktree } : {}) };
+}
+
+/** Claude Code starts a chat as soon as its pane opens. Until someone writes in it, there is nothing to list. */
+export function isBlank({ entry, title }: Row): boolean {
+  return entry.bucket === "quiet" && entry.agent.kind === "interactive" && isPlaceholder(title, entry.agent.cwd);
 }
 
 /** Longest wait first where someone is waiting, newest first everywhere else. */

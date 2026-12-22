@@ -1,0 +1,75 @@
+/* Collie's pane: narrow, one column. The colours are in themes.css. */
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; padding: 0; display: flex; flex-direction: column;
+  background: var(--base); color: var(--text);
+  font: 12.5px/20px var(--vscode-editor-font-family, ui-monospace), Menlo, monospace;
+}
+h2, p { margin: 0; font: inherit; }
+button, select { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+
+nav { display: flex; border-bottom: 1px solid var(--line); }
+nav button { flex: 1; padding: 7px 0 5px; text-align: center; color: var(--quiet); border-bottom: 2px solid transparent; }
+nav button:hover { color: var(--text); }
+nav [aria-selected="true"] { color: var(--accent); border-color: var(--accent); }
+
+main { flex: 1; overflow: auto; padding: 10px; }
+h2 { margin: 14px 4px 4px; color: var(--yellow); font-weight: 700; }
+main > h2:first-child { margin-top: 2px; }
+.hint { margin: 6px 4px 8px; color: var(--quiet); }
+.empty { margin: 16px 4px; color: var(--quiet); }
+.quiet { color: var(--quiet); }
+.act { color: var(--accent); white-space: nowrap; }
+.act:hover, .title:hover { text-decoration: underline; }
+main > .act { display: block; margin: 8px 4px 0; }
+
+.card { border: 1px solid var(--accent); border-radius: 6px; padding: 8px 10px; margin-bottom: 10px; }
+.main { margin-top: 8px; padding: 3px 12px; border-radius: 4px; background: var(--accent); color: var(--on-accent); font-weight: 700; }
+
+/* Whoever waits for you gets the highlighted rows on top. */
+.waiting {
+  display: grid; width: 100%; padding: 5px 10px; margin-bottom: 6px; border-radius: 6px;
+  background: var(--highlight, var(--accent)); color: var(--on-accent);
+  border: 1px solid var(--vscode-contrastActiveBorder, transparent); /* only high contrast themes set this */
+}
+.waiting > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.row { display: flex; gap: 8px; width: 100%; padding: 2px 6px; min-width: 0; align-items: baseline; }
+.what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.end { margin-left: auto; white-space: nowrap; flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; color: var(--quiet); }
+.act.end { color: var(--accent); }
+.mark { flex: none; width: 1.3ch; }
+button.mark { color: var(--quiet); }
+.go { display: flex; gap: 8px; flex: 1; min-width: 0; }
+.project { border: 1px solid transparent; border-radius: 6px; padding: 1px 0; margin-bottom: 2px; }
+.project > .row:has(.go):hover, button.row:hover { background: var(--surface); }
+.project.here { border-color: var(--accent); padding: 4px 0; margin: 2px 0 6px; }
+.project.here b { color: var(--accent); }
+.project:not(.here) .chat { padding-left: 26px; }
+.file { padding-left: 26px; }
+.needs, .needs > .mark, .needs > .end { color: var(--yellow); }
+.working.end, .working > .mark { color: var(--accent); }
+.finished.end, .finished > .mark, .finished > .end { color: var(--green); }
+.failed.end, .failed > .mark, .failed > .end { color: var(--red); }
+.chat.needs { color: var(--text); }
+
+.note { padding: 7px 4px; border-top: 1px solid var(--rule, var(--surface)); }
+.note .title { display: block; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 3px; align-items: baseline; }
+.chip { padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; color: var(--quiet); font-size: 11.5px; line-height: 18px; }
+.chip:hover { color: var(--text); border-color: var(--text); }
+.chip[aria-checked="true"] { color: var(--green); border-color: var(--green); }
+
+select { min-width: 0; max-width: 100%; margin-left: auto; padding: 1px 4px; background: var(--surface); border-radius: 3px; text-overflow: ellipsis; }
+main > select { display: block; width: 100%; margin: 4px 0 10px; padding: 3px 6px; }
+option { background: var(--surface); color: var(--text); }
+label { cursor: pointer; }
+input { accent-color: var(--accent); vertical-align: -2px; margin: 0 4px 0 0; }
+.looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 6px; margin: 0 4px; }
+/* Each of these has its own theme's colours. */
+.look { display: flex; gap: 8px; align-items: center; padding: 4px 8px; border: 2px solid var(--line); border-radius: 5px; background: var(--base); color: var(--text); white-space: nowrap; overflow: hidden; }
+.look i { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); }
+.look[aria-checked="true"] { border-color: var(--accent); font-weight: 700; }

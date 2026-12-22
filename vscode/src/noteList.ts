@@ -1,4 +1,4 @@
-// Which notes to list under a project: its own, and the copies it got from others.
+// Which notes to list for a project: its own, and the copies it got from others.
 
 import type { Groups } from "./groups.ts";
 import { shareId, type Share } from "./notebook.ts";
@@ -42,6 +42,11 @@ export function notesIn({ notes, shares }: NotebookContent, root: string): NoteN
     if (share.root === root && share.to.length && !nodes.has(share.id)) nodes.set(share.id, { kind: "note", root, share, isCopy: false });
   }
   return [...nodes.values()].sort((a, b) => Number(a.isCopy) - Number(b.isCopy) || titleOfNote(a).localeCompare(titleOfNote(b)));
+}
+
+/** The same for as long as the note is there, shared or not. */
+export function idOfNote({ note, share }: NoteNode): string {
+  return share?.id ?? shareId(note!);
 }
 
 export function titleOfNote({ note, share, isCopy }: NoteNode): string {

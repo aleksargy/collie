@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import { test } from "node:test";
-import { nextTheme, readTheme, THEMES, type Theme } from "../src/themes.ts";
+import { readTheme, THEMES, type Theme } from "../src/themes.ts";
 
 const read = (file: string) => fs.readFileSync(file, "utf8");
 const names = Object.keys(THEMES) as Theme[];
 
 /** The colours a theme sets, for a dark or a light VS Code. */
 function coloursOf(theme: Theme, light: boolean): Record<string, string> {
-  const start = `body${light ? ".vscode-light" : ""}[data-theme="${theme}"] {`;
+  const start = light ? `.vscode-light[data-theme="${theme}"], .vscode-light [data-theme="${theme}"] {` : `[data-theme="${theme}"] {`;
   const block = read("media/themes.css").split("\n" + start)[1]?.split("}")[0] ?? "";
   return Object.fromEntries([...block.matchAll(/--([\w-]+): (#[0-9a-f]{6});/g)].map((m) => [m[1]!, m[2]!]));
 }
@@ -22,13 +22,6 @@ function contrast(a: string, b: string): number {
   const [dim, bright] = [light(a), light(b)].sort((x, y) => x - y);
   return (bright! + 0.05) / (dim! + 0.05);
 }
-
-test("the t key goes through all themes and starts again", () => {
-  const seen: Theme[] = ["collie"];
-  while (seen.length < names.length) seen.push(nextTheme(seen.at(-1)!));
-  assert.deepEqual(seen, names);
-  assert.equal(nextTheme(seen.at(-1)!), "collie");
-});
 
 test("a theme that doesn't exist is the first one", () => {
   assert.equal(readTheme("nord"), "nord");
@@ -45,7 +38,6 @@ test("all text can be read in every theme, dark and light", () => {
   const on: Record<string, string[]> = {
     base: ["text", "quiet", "accent", "yellow", "green", "red"],
     surface: ["text", "quiet"],
-    bar: ["text", "yellow", "green", "key"],
     accent: ["on-accent"],
   };
   for (const theme of names.filter((n) => n !== "vscode")) {

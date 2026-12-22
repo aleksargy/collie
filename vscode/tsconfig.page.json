@@ -11,7 +11,7 @@
     ]
   },
   "include": [
-    "src/cockpitPage.ts"
+    "src/panePage.ts"
   ],
   "exclude": []
 }

@@ -23,6 +23,6 @@
     "test"
   ],
   "exclude": [
-    "src/cockpitPage.ts"
+    "src/panePage.ts"
   ]
 }

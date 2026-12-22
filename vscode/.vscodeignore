@@ -1,11 +1,12 @@
 **
 !dist/extension.js
-!dist/cockpit.js
+!dist/pane.js
 !media/icon.png
 !media/collie.svg
 !media/collie-dark.svg
-!media/cockpit.css
+!media/pane.css
 !media/themes.css
+!media/collie.icns
 !README.md
 !LICENSE
 !package.json
