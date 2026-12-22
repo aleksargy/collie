@@ -1,0 +1,91 @@
+/* One block for each name in src/themes.ts, and one for a light VS Code. Most colours come from the themes
+   these are named after. Some are lighter or darker than there, so that all text has a contrast of 4.5 to 1. */
+body[data-theme="collie"] {
+  --base: #1e1e2e; --surface: #313244; --bar: #45475a; --line: #585b70;
+  --text: #cdd6f4; --quiet: #9aa0ba; --accent: #f5c2e7; --on-accent: #181825;
+  --yellow: #fae3b0; --green: #abe9b3; --red: #f28fad; --key: #fab387;
+}
+body.vscode-light[data-theme="collie"] {
+  --base: #eff1f5; --surface: #dce0e8; --bar: #ccd0da; --line: #9ca0b0;
+  --text: #4c4f69; --quiet: #5c5f77; --accent: #8839ef; --on-accent: #ffffff;
+  --yellow: #824a00; --green: #246317; --red: #c40d38; --key: #9c3a06;
+}
+
+body[data-theme="borderCollie"] {
+  --base: #121212; --surface: #262626; --bar: #2a2a2a; --line: #5a5a5a;
+  --text: #ededed; --quiet: #a3a3a3; --accent: #ffffff; --on-accent: #121212;
+  --yellow: #f0b429; --green: #8fd19e; --red: #ff7b72; --key: #f0b429;
+}
+body.vscode-light[data-theme="borderCollie"] {
+  --base: #fafafa; --surface: #e8e8e8; --bar: #e2e2e2; --line: #9a9a9a;
+  --text: #1a1a1a; --quiet: #5f5f5f; --accent: #000000; --on-accent: #ffffff;
+  --yellow: #855300; --green: #22692f; --red: #b42318; --key: #855300;
+}
+
+body[data-theme="tokyoNight"] {
+  --base: #1a1b26; --surface: #24283b; --bar: #292e42; --line: #545c7e;
+  --text: #c0caf5; --quiet: #8f97bd; --accent: #7aa2f7; --on-accent: #16161e;
+  --yellow: #e0af68; --green: #73daca; --red: #f7768e; --key: #ff9e64;
+}
+body.vscode-light[data-theme="tokyoNight"] {
+  --base: #e6e7ed; --surface: #d5d6db; --bar: #cbccd6; --line: #9699a8;
+  --text: #343b59; --quiet: #565b73; --accent: #2959aa; --on-accent: #ffffff;
+  --yellow: #755000; --green: #1f5f4c; --red: #a02e42; --key: #8f3f12;
+}
+
+body[data-theme="gruvbox"] {
+  --base: #282828; --surface: #3c3836; --bar: #3c3836; --line: #7c6f64;
+  --text: #ebdbb2; --quiet: #b8a994; --accent: #fe8019; --on-accent: #1d2021;
+  --yellow: #fabd2f; --green: #b8bb26; --red: #ff6a55; --key: #8ec07c;
+}
+body.vscode-light[data-theme="gruvbox"] {
+  --base: #fbf1c7; --surface: #ebdbb2; --bar: #ebdbb2; --line: #a89984;
+  --text: #3c3836; --quiet: #665c54; --accent: #af3a03; --on-accent: #fbf1c7;
+  --yellow: #855200; --green: #5d5a08; --red: #9d0006; --key: #326148;
+}
+
+body[data-theme="nord"] {
+  --base: #2e3440; --surface: #3b4252; --bar: #3b4252; --line: #616e88;
+  --text: #e5e9f0; --quiet: #a9b3c6; --accent: #88c0d0; --on-accent: #2e3440;
+  --yellow: #ebcb8b; --green: #a3be8c; --red: #e8959d; --key: #e0a48c;
+}
+body.vscode-light[data-theme="nord"] {
+  --base: #eceff4; --surface: #dce1ea; --bar: #d8dee9; --line: #9aa5b8;
+  --text: #2e3440; --quiet: #55607a; --accent: #426a96; --on-accent: #ffffff;
+  --yellow: #7a5605; --green: #41662a; --red: #a8323f; --key: #944326;
+}
+
+body[data-theme="rosePine"] {
+  --base: #191724; --surface: #26233a; --bar: #403d52; --line: #6e6a86;
+  --text: #e0def4; --quiet: #a5a1c0; --accent: #c4a7e7; --on-accent: #191724;
+  --yellow: #f6c177; --green: #9ccfd8; --red: #eb6f92; --key: #ebbcba;
+}
+body.vscode-light[data-theme="rosePine"] {
+  --base: #faf4ed; --surface: #f2e9e1; --bar: #e9dfd8; --line: #b3a9a4;
+  --text: #575279; --quiet: #696483; --accent: #7a5c9e; --on-accent: #ffffff;
+  --yellow: #855106; --green: #286983; --red: #a5405f; --key: #96453f;
+}
+
+body[data-theme="everforest"] {
+  --base: #2d353b; --surface: #3d484d; --bar: #3d484d; --line: #7a8478;
+  --text: #d3c6aa; --quiet: #b0baa9; --accent: #a7c080; --on-accent: #232a2e;
+  --yellow: #dbbc7f; --green: #8ac6be; --red: #ec8c8e; --key: #eda283;
+}
+body.vscode-light[data-theme="everforest"] {
+  --base: #fdf6e3; --surface: #efebd4; --bar: #e6e2cc; --line: #a6b0a0;
+  --text: #4a555c; --quiet: #5f6a64; --accent: #5a6b00; --on-accent: #ffffff;
+  --yellow: #825900; --green: #1d6489; --red: #bb2f2c; --key: #994a08;
+}
+
+/* Whatever the VS Code theme says. Its own border and description colours can be as strong as its accent, so
+   lines and quiet text are a mix of text and background instead. */
+body[data-theme="vscode"] {
+  --base: var(--vscode-editor-background); --surface: var(--vscode-dropdown-background); --bar: var(--vscode-sideBar-background);
+  --line: color-mix(in srgb, var(--text) 40%, var(--base)); --rule: color-mix(in srgb, var(--text) 18%, var(--base));
+  --text: var(--vscode-foreground); --quiet: color-mix(in srgb, var(--text) 72%, var(--base));
+  --accent: var(--vscode-textLink-foreground); --key: var(--vscode-textLink-foreground);
+  --highlight: var(--vscode-button-background); --on-accent: var(--vscode-button-foreground);
+  --yellow: var(--vscode-list-warningForeground); --green: var(--vscode-charts-green); --red: var(--vscode-errorForeground);
+}
+
+body.vscode-high-contrast[data-theme] { --line: var(--text); --quiet: var(--text); }

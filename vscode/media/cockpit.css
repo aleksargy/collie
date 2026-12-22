@@ -1,15 +1,4 @@
-/* The look of `collie dash`: Catppuccin Mocha with a pink accent, and panels with their name in the border. */
-:root {
-  --base: #1e1e2e; --mantle: #181825; --surface: #313244; --bar: #45475a; --line: #585b70;
-  --text: #cdd6f4; --quiet: #9aa0ba; --accent: #f5c2e7; --on-accent: #181825;
-  --yellow: #fae3b0; --green: #abe9b3; --red: #f28fad; --key: #fab387;
-}
-body.vscode-light {
-  --base: #eff1f5; --mantle: #e6e9ef; --surface: #dce0e8; --bar: #ccd0da; --line: #9ca0b0;
-  --text: #4c4f69; --quiet: #6c6f85; --accent: #8839ef; --on-accent: #eff1f5;
-  --yellow: #a35f00; --green: #2f7d1f; --red: #d20f39; --key: #b8460a;
-}
-body.vscode-high-contrast { --line: #9aa0ba; --quiet: #cdd6f4; }
+/* The look of `collie dash`: panels with their name in the border. The colours are in themes.css. */
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -37,8 +26,9 @@ main { flex: 1; overflow: auto; padding: 16px; }
 /* Whoever waits for you gets the highlighted row. */
 .waiting { margin-bottom: 20px; display: grid; gap: 4px; }
 .waiting button {
-  display: flex; gap: 12px; width: 100%; padding: 6px 12px; text-align: left;
-  background: var(--accent); color: var(--on-accent);
+  display: flex; gap: 12px; width: 100%; padding: 5px 11px; text-align: left;
+  background: var(--highlight, var(--accent)); color: var(--on-accent);
+  border: 1px solid var(--vscode-contrastActiveBorder, transparent); /* only high contrast themes set this */
 }
 .waiting button:hover { text-decoration: none; filter: brightness(1.06); }
 .waiting strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -71,6 +61,7 @@ button.row:hover { background: var(--surface); text-decoration: none; }
 .failed > .mark, .failed > .end { color: var(--red); }
 .quiet { color: var(--quiet); }
 .act { margin-left: auto; color: var(--accent); white-space: nowrap; }
-.rule { height: 1px; margin: 7px 14px; background: var(--surface); }
-.card select { background: var(--surface); border-radius: 3px; padding: 0 4px; }
+.rule { height: 1px; margin: 7px 14px; background: var(--rule, var(--surface)); }
+.card label { display: flex; gap: 8px; min-width: 0; white-space: nowrap; }
+.card select { min-width: 0; background: var(--surface); border-radius: 3px; padding: 0 4px; text-overflow: ellipsis; }
 .card option { background: var(--surface); }

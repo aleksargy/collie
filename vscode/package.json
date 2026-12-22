@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "Every Claude Code agent in every project, in one list, and a notebook to share what Claude learned between them.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -518,6 +518,32 @@
             ]
           },
           "description": "Projects that differ from the setting above: the project's folder, and all, needsYou or off. Easier to change in the cockpit."
+        },
+        "collie.theme": {
+          "type": "string",
+          "enum": [
+            "collie",
+            "borderCollie",
+            "tokyoNight",
+            "gruvbox",
+            "nord",
+            "rosePine",
+            "everforest",
+            "vscode"
+          ],
+          "enumItemLabels": [
+            "Collie",
+            "Border Collie",
+            "Tokyo Night",
+            "Gruvbox",
+            "Nord",
+            "Rosé Pine",
+            "Everforest",
+            "Follow VS Code"
+          ],
+          "default": "collie",
+          "scope": "application",
+          "description": "The colours of the cockpit. In the cockpit, the t key goes to the next one."
         },
         "collie.systemNotifications": {
           "type": "boolean",

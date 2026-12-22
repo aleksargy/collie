@@ -6,6 +6,7 @@ import type { Bucket } from "./ledger.ts";
 import { isOutOfDate, notesIn, type NotebookContent } from "./noteList.ts";
 import { projectOf } from "./projects.ts";
 import { ago, sortRows, type Row } from "./rows.ts";
+import type { Theme } from "./themes.ts";
 
 export type Notify = "all" | "needsYou" | "off";
 
@@ -51,10 +52,12 @@ export type Click =
   | { do: "ready" | "newGroup" | "settings" | "refresh" | "oneWindow" }
   | { do: "open"; key: string }
   | { do: "changes" | "notes" | "updateNotes" | "start"; root: string }
-  | { do: "notify"; root: string; value: Notify };
+  | { do: "notify"; root: string; value: Notify }
+  | { do: "theme"; value: Theme };
 
 /** What Collie tells the page. Without a cockpit, `problem` says why. */
 export interface Drawing {
+  theme: Theme;
   cockpit?: Cockpit;
   problem?: string;
 }

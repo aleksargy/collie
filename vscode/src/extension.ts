@@ -14,6 +14,7 @@ import { oneWindow } from "./oneWindow.ts";
 import { branchOf, isInside, isLabelOf, projectOf } from "./projects.ts";
 import { Shared, speaker, type Win } from "./shared.ts";
 import { toRow, type Row } from "./rows.ts";
+import { readTheme, type Theme } from "./themes.ts";
 import { AgentsView, type FileNode } from "./view.ts";
 import { ancestorsOf, whereIs } from "./where.ts";
 
@@ -29,6 +30,8 @@ const COUNT_MS = 10_000;
 const COUNT_QUIET_MS = 60_000;
 /** In front of a project's folder, this asks another window to start Claude there. */
 const START = "start:";
+/** What the tab of a chat is called, before the project or the title. */
+const CHAT = "Claude: ";
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const collie = new Collie(context);
@@ -60,6 +63,8 @@ class Collie implements vscode.Disposable {
   /** The files each chat changed, for the cockpit. */
   private readonly counted = new Map<string, { files: string[]; at: number }>();
   private counting = false;
+  /** While the setting is being written. */
+  private newTheme: Theme | undefined;
   private readonly bar = vscode.window.createStatusBarItem("collie.status", vscode.StatusBarAlignment.Left, 50);
   private readonly attached = new Map<string, vscode.Terminal>();
   private readonly disposables: vscode.Disposable[] = [];
@@ -290,6 +295,16 @@ class Collie implements vscode.Disposable {
     await this.config.update("projectNotifications", next, vscode.ConfigurationTarget.Global);
   }
 
+  /** Whoever presses the key quickly is ahead of the setting. Until it has caught up, the last press counts. */
+  private async setTheme(theme: Theme): Promise<void> {
+    this.newTheme = theme;
+    try {
+      await this.config.update("theme", theme, vscode.ConfigurationTarget.Global);
+    } finally {
+      if (this.newTheme === theme) this.newTheme = undefined;
+    }
+  }
+
   private say(row: Row, kind: EventKind, vscodeInFront: boolean): void {
     const what = { needs: waitingText(row.entry.agent), finished: "has finished", failed: "stopped with an error" }[kind];
     void vscode.window.showInformationMessage(`${row.project}: “${row.title}” ${what}.`, "Show Me").then((choice) => {
@@ -415,8 +430,9 @@ class Collie implements vscode.Disposable {
   }
 
   private drawing(): Drawing {
-    if (this.status === "noClaude") return { problem: "Collie can't find Claude Code on this computer. The list of agents says what to do." };
-    if (this.status === "error") return { problem: "Collie couldn't read the list of agents. Run “Collie: Show Log” to see why." };
+    const theme = this.newTheme ?? readTheme(this.config.get("theme"));
+    if (this.status === "noClaude") return { theme, problem: "Collie can't find Claude Code on this computer. The list of agents says what to do." };
+    if (this.status === "error") return { theme, problem: "Collie couldn't read the list of agents. Run “Collie: Show Log” to see why." };
     const files = new Map<string, Set<string>>();
     for (const r of this.rows) {
       const counted = this.counted.get(r.key);
@@ -429,6 +445,7 @@ class Collie implements vscode.Disposable {
       .filter((root) => files.has(root) || !roots.has(root))
       .map((root): [string, number] => [root, files.get(root)?.size ?? 0]);
     return {
+      theme,
       cockpit: cockpitOf({ rows: this.rows, notebook, files: new Map(counts), branchOf, notifyOf: (root) => this.notifyOf(root), now: Date.now() }),
     };
   }
@@ -475,6 +492,9 @@ class Collie implements vscode.Disposable {
           break;
         case "notify":
           await this.setNotify(click.root, readNotify(click.value, "all"));
+          break;
+        case "theme":
+          await this.setTheme(readTheme(click.value));
           break;
         case "newGroup":
           await vscode.commands.executeCommand("collie.newGroup");
@@ -595,12 +615,24 @@ class Collie implements vscode.Disposable {
       return (await vscode.window.showWorkspaceFolderPick({ placeHolder: "Which project should Claude work in?" }))?.uri;
     };
     const uri = folder ?? (await pick());
-    if (uri) this.runClaude(`Claude: ${path.basename(uri.path)}`, uri, [])?.show();
+    if (uri) this.runClaude(`${CHAT}${path.basename(uri.path)}`, uri, [])?.show();
     else if (!vscode.workspace.workspaceFolders?.length) void vscode.window.showInformationMessage("Open a folder first.");
   }
 
+  /** Chats go where other chats are, and never into the cockpit's pane. */
+  private columnForChats(): vscode.ViewColumn {
+    const names = [...this.attached.values()].map((t) => t.name);
+    const isWebview = ({ input }: vscode.Tab, type: RegExp) => input instanceof vscode.TabInputWebview && type.test(input.viewType);
+    const isChat = (tab: vscode.Tab) =>
+      isWebview(tab, /claude/i) || (tab.input instanceof vscode.TabInputTerminal && (tab.label.startsWith(CHAT) || names.includes(tab.label)));
+    const { all, activeTabGroup: active } = vscode.window.tabGroups;
+    const pane = [active, ...all].find((g) => g.tabs.some(isChat));
+    if (pane) return pane.viewColumn;
+    return active.tabs.some((t) => isWebview(t, /collie\.cockpit$/)) ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active;
+  }
+
   private runClaude(name: string, folder: vscode.Uri, args: string[]): vscode.Terminal | undefined {
-    const look = { name, iconPath: new vscode.ThemeIcon("hubot"), location: vscode.TerminalLocation.Editor };
+    const look = { name, iconPath: new vscode.ThemeIcon("hubot"), location: { viewColumn: this.columnForChats() } };
     if (this.place !== undefined) {
       // Terminals in this window run in the container, where only a shell knows the way to claude.
       const terminal = vscode.window.createTerminal({ ...look, ...(folder.scheme === "file" ? {} : { cwd: folder }) });

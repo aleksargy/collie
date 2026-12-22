@@ -55,7 +55,7 @@ export class CockpitPane implements vscode.Disposable {
     });
     const { webview } = panel;
     const file = (dir: vscode.Uri, name: string) => String(webview.asWebviewUri(vscode.Uri.joinPath(dir, name)));
-    // Only Collie's own two files can load, and nothing can go out.
+    // Only Collie's own files can load, and nothing can go out.
     const allow = `default-src 'none'; style-src ${webview.cspSource}; script-src ${webview.cspSource}`;
     webview.html = `<!doctype html>
 <html lang="en">
@@ -63,10 +63,11 @@ export class CockpitPane implements vscode.Disposable {
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${allow}">
 <meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="${file(media, "themes.css")}">
 <link rel="stylesheet" href="${file(media, "cockpit.css")}">
 <title>Cockpit</title>
 </head>
-<body><script src="${file(dist, "cockpit.js")}"></script></body>
+<body data-theme="${this.around.drawing().theme}"><script src="${file(dist, "cockpit.js")}"></script></body>
 </html>`;
   }
 }

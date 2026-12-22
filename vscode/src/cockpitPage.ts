@@ -1,6 +1,7 @@
 // Runs inside the cockpit's tab. It draws what Collie sends, and sends back what was clicked.
 
 import type { Card, Chat, Click, Cockpit, Column, Drawing, Notify } from "./cockpit.ts";
+import { nextTheme, THEMES } from "./themes.ts";
 
 declare function acquireVsCodeApi(): {
   postMessage(click: Click): void;
@@ -48,7 +49,8 @@ function draw(): void {
   drawn = now;
   const focused = document.activeElement?.getAttribute("data-id");
   const scrolled = document.querySelector("main")?.scrollTop ?? 0;
-  const { cockpit, problem } = drawing;
+  const { cockpit, problem, theme } = drawing;
+  document.body.dataset.theme = theme;
   document.body.replaceChildren(...(cockpit ? page(cockpit) : [el("main", {}, el("div", { class: "empty" }, problem ?? "Looking for agents…"))]));
   document.querySelector("main")!.scrollTop = scrolled;
   if (focused) document.querySelector<HTMLElement>(`[data-id="${CSS.escape(focused)}"]`)?.focus();
@@ -75,6 +77,7 @@ function page({ grouped, waiting, columns, counts }: Cockpit): Node[] {
     { class: "bar" },
     ...(waiting.length ? [key("g", "Go to who waits", KEYS.g!)] : []),
     key("n", "New group", KEYS.n!),
+    key("t", `Theme: ${THEMES[drawing!.theme]}`, KEYS.t!),
     key("s", "Settings", KEYS.s!),
     key("r", "Refresh", KEYS.r!),
   );
@@ -164,7 +167,7 @@ function cardOf(card: Card): HTMLElement {
     row("±", files, !card.files, Boolean(card.files) && act("changes", "Show all", () => send({ do: "changes", root }))),
     row("≡", card.notes ? notes : "No notes", !card.notes, card.notes > 0 && notesAct),
     el("div", { class: "rule" }),
-    el("div", { class: "row" }, el("label", {}, "Notify me ", select), act("start", "+ Start Claude", () => send({ do: "start", root }))),
+    el("div", { class: "row" }, el("label", {}, "Notify me", select), act("start", "+ Start Claude", () => send({ do: "start", root }))),
   );
 }
 
@@ -184,6 +187,12 @@ const KEYS: Record<string, () => void> = {
     if (first) send({ do: "open", key: first.key });
   },
   n: () => send({ do: "newGroup" }),
+  t: () => {
+    if (!drawing) return;
+    drawing = { ...drawing, theme: nextTheme(drawing.theme) };
+    draw();
+    send({ do: "theme", value: drawing.theme });
+  },
   s: () => send({ do: "settings" }),
   r: () => send({ do: "refresh" }),
 };
