@@ -7,6 +7,7 @@ import { Changes, type Change } from "./changes.ts";
 import { childEnv, findClaude, listAgents, newestClaudeCode } from "./claude.ts";
 import { ContainerAgents, findDocker, folderOfAuthority } from "./containers.ts";
 import { step, type EventKind } from "./ledger.ts";
+import { NotebookPane } from "./notebookPane.ts";
 import { oneWindow } from "./oneWindow.ts";
 import { isInside, isLabelOf } from "./projects.ts";
 import { Shared, speaker, type Win } from "./shared.ts";
@@ -42,7 +43,11 @@ class Collie implements vscode.Disposable {
   private readonly view = new AgentsView((row) => this.filesOf(row));
   /** The agents whose files are unfolded, with the files as last drawn. */
   private readonly unfolded = new Map<string, string>();
-  private readonly tree: vscode.TreeView<unknown>;
+  /** The same list twice: under the files, and behind Collie's own icon. */
+  private readonly underFiles = vscode.window.createTreeView("collie.agents", { treeDataProvider: this.view });
+  private readonly behindIcon = vscode.window.createTreeView("collie.agentsBar", { treeDataProvider: this.view });
+  private readonly trees = [this.underFiles, this.behindIcon];
+  private readonly notebook: NotebookPane;
   private readonly bar = vscode.window.createStatusBarItem("collie.status", vscode.StatusBarAlignment.Left, 50);
   private readonly attached = new Map<string, vscode.Terminal>();
   private readonly disposables: vscode.Disposable[] = [];
@@ -58,7 +63,17 @@ class Collie implements vscode.Disposable {
     this.shared = new Shared(path.join(context.globalStorageUri.fsPath, "2"));
     this.extensions = path.dirname(context.extensionPath);
     this.log.info(`This window's files are ${this.place === undefined ? "on this computer" : `in the container of ${this.place}`}.`);
-    this.tree = vscode.window.createTreeView("collie.agents", { treeDataProvider: this.view });
+    this.notebook = new NotebookPane({
+      folder: path.join(context.globalStorageUri.fsPath, "notebook"),
+      log: this.log,
+      place: this.place,
+      containers: async () => {
+        const docker = this.docker();
+        return docker ? this.containers.open(docker, Date.now()) : [];
+      },
+      openFolders: () => this.knownProjects(),
+      isSpeaker: () => speaker(this.shared.windows(Date.now()))?.pid === process.pid,
+    });
     this.bar.name = "Collie";
     this.bar.command = "collie.agents.focus";
 
@@ -68,7 +83,8 @@ class Collie implements vscode.Disposable {
       vscode.commands.registerCommand(id, (row?: Row) => run(latest(row)!));
     this.disposables.push(
       this.log,
-      this.tree,
+      ...this.trees,
+      this.notebook,
       this.bar,
       on("collie.open", (row) => this.open(row)),
       vscode.commands.registerCommand("collie.startAgent", () => this.startAgent()),
@@ -91,17 +107,24 @@ class Collie implements vscode.Disposable {
         this.checkInbox();
       }),
       vscode.window.tabGroups.onDidChangeTabs(() => this.seeOpenChat()),
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (!e.affectsConfiguration("collie.groups")) return;
+        this.view.show(this.rows, this.notebook.groups);
+        this.notebook.draw();
+      }),
       vscode.window.onDidOpenTerminal(() => void this.writeWindow()),
       vscode.window.onDidCloseTerminal(() => void this.writeWindow()),
     );
     const rowOf = (node: unknown) => (node && typeof node === "object" && "bucket" in node ? (node as Row) : undefined);
-    this.disposables.push(
-      this.tree.onDidExpandElement(({ element }) => {
-        const row = rowOf(element);
-        if (row) this.unfolded.set(row.key, "");
-      }),
-      this.tree.onDidCollapseElement(({ element }) => void this.unfolded.delete(rowOf(element)?.key ?? "")),
-    );
+    for (const tree of this.trees) {
+      this.disposables.push(
+        tree.onDidExpandElement(({ element }) => {
+          const row = rowOf(element);
+          if (row) this.unfolded.set(row.key, "");
+        }),
+        tree.onDidCollapseElement(({ element }) => void this.unfolded.delete(rowOf(element)?.key ?? "")),
+      );
+    }
     const inbox = fs.watch(this.shared.inbox, () => this.checkInbox());
     this.disposables.push({ dispose: () => inbox.close() });
   }
@@ -134,6 +157,7 @@ class Collie implements vscode.Disposable {
       await this.refreshFiles();
       this.seeOpenChat();
       this.checkInbox();
+      this.notebook.tick();
     } catch (e) {
       this.log.error(e as Error);
     } finally {
@@ -147,6 +171,10 @@ class Collie implements vscode.Disposable {
     return findClaude(this.config.get("claudePath", ""), bundled);
   }
 
+  private docker(): string | undefined {
+    return this.config.get("devContainers", true) ? findDocker() : undefined;
+  }
+
   /** Undefined when another window is already asking. */
   private async poll(): Promise<"ok" | "noClaude" | "error" | undefined> {
     const claude = this.claude();
@@ -157,7 +185,7 @@ class Collie implements vscode.Disposable {
     let status: "ok" | "error" | undefined;
     await this.shared.locked(async () => {
       try {
-        const docker = this.config.get("devContainers", true) ? findDocker() : undefined;
+        const docker = this.docker();
         const [here, inside] = await Promise.all([
           listAgents(claude),
           docker ? this.containers.list(docker, Date.now()) : [],
@@ -184,12 +212,12 @@ class Collie implements vscode.Disposable {
   private render(ok: boolean): void {
     const entries = ok ? (this.shared.state()?.entries ?? {}) : {};
     this.rows = Object.entries(entries).map(([key, e]) => toRow(key, e, this.shared.seenAt(key)));
-    this.view.show(this.rows);
+    this.view.show(this.rows, this.notebook.groups);
 
     const count = (bucket: Row["bucket"]) => this.rows.filter((r) => r.bucket === bucket).length;
     const [needs, finished, working] = [count("needs"), count("finished"), count("working")];
     void vscode.commands.executeCommand("setContext", "collie.hasFinished", finished > 0);
-    this.tree.badge = needs ? { value: needs, tooltip: needs === 1 ? "1 agent needs you" : `${needs} agents need you` } : undefined;
+    this.behindIcon.badge = needs ? { value: needs, tooltip: needs === 1 ? "1 agent needs you" : `${needs} agents need you` } : undefined;
 
     const parts = [
       needs && `$(bell-dot) ${needs} ${needs === 1 ? "needs" : "need"} you`,
@@ -280,7 +308,7 @@ class Collie implements vscode.Disposable {
   /** Draws the list again when an unfolded agent has changed something. */
   private async refreshFiles(): Promise<void> {
     this.changes.forgetAllBut(new Set(this.rows.map((r) => r.key)));
-    if (!this.tree.visible) return;
+    if (!this.trees.some((t) => t.visible)) return;
     const rows = this.rows.filter((r) => this.unfolded.has(r.key));
     const drawings = await Promise.all(rows.map(async (r) => JSON.stringify((await this.filesOf(r)).map((f) => [f.change?.file, f.change?.kind]))));
     const changed = rows.filter((r, i) => this.unfolded.get(r.key) !== drawings[i]);

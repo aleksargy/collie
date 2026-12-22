@@ -6,6 +6,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { parseAgents, type Agent } from "./agents.ts";
 import { childEnv, isProgram, searchPath } from "./claude.ts";
+import { isInside } from "./projects.ts";
 
 export interface Container {
   id: string;
@@ -46,9 +47,13 @@ export class ContainerAgents {
     this.report = report;
   }
 
+  /** The dev containers that are running. */
+  async open(program: string, now: number): Promise<Container[]> {
+    return (await this.unlessItJustFailed("docker", now, () => this.running(program))) ?? [];
+  }
+
   async list(program: string, now: number): Promise<Agent[]> {
-    const running = await this.unlessItJustFailed("docker", now, () => this.running(program));
-    const lists = (running ?? []).map(async (c) => {
+    const lists = (await this.open(program, now)).map(async (c) => {
       const agents = await this.unlessItJustFailed(c.id, now, () => ask(program, c));
       if (agents) this.last.set(c.id, { agents, at: now });
       const last = this.last.get(c.id);
@@ -90,7 +95,13 @@ export function readContainer(id: string, details: unknown): Container {
   };
   const folder = Config.Labels[FOLDER_LABEL]!;
   // Docker Desktop can put /host_mnt in front of a path on the Mac.
-  const mount = Mounts?.find((m) => m.Source?.replace(/^\/host_mnt/, "") === folder)?.Destination;
+  const inside = (Mounts ?? []).flatMap(({ Source, Destination }) => {
+    const source = Source?.replace(/^\/host_mnt(?=\/)/, "");
+    // For a folder further down in a git repository, the whole repository is there.
+    return source && Destination && isInside(folder, source) ? [{ source, Destination }] : [];
+  });
+  const nearest = inside.sort((a, b) => b.source.length - a.source.length)[0];
+  const mount = nearest && path.posix.join(nearest.Destination, path.relative(nearest.source, folder));
   return { id, folder, mount: mount ?? "/workspace", user: remoteUser(Config.Labels) ?? (Config.User || "root") };
 }
 

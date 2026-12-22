@@ -4,13 +4,12 @@
 // the chat's first edit: https://code.claude.com/docs/en/checkpointing. It keeps no copies for subagents,
 // so for their files Collie takes the last commit from before the edit.
 
-import { execFile } from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { Agent } from "./agents.ts";
-import { childEnv } from "./claude.ts";
-import { findDocker, toHost, type Container } from "./containers.ts";
+import { toHost, type Container } from "./containers.ts";
+import { run } from "./shell.ts";
 
 export interface Change {
   /** On this computer. */
@@ -57,21 +56,6 @@ while [ $# -gt 0 ]; do
   elif git -C "$dir" cat-file blob "$commit:./$(basename "$file")" >"$tmp" 2>/dev/null; then show "$tmp"
   else echo none; fi
 done`;
-
-/** Runs a script where the agent runs: on this computer, or in its container. */
-function run(c: Container | undefined, script: string, args: string[]): Promise<Buffer> {
-  const command = ["-c", script, "sh", ...args];
-  const docker = c && findDocker();
-  const [program, all] = c ? [docker, ["exec", "-u", c.user, c.id, "sh", ...command]] : ["/bin/sh", command];
-  return new Promise((resolve, reject) => {
-    if (!program) return reject(new Error("docker is gone"));
-    const options = { env: childEnv(), encoding: "buffer" as const, timeout: 20_000, maxBuffer: 256 * 1024 * 1024 };
-    execFile(program, all, options, (error, stdout, stderr) => {
-      if (error) reject(new Error(stderr.toString().trim() || error.message));
-      else resolve(stdout);
-    });
-  });
-}
 
 /** Goes through transcript lines. Their format is internal to Claude Code, so skip what doesn't fit. */
 export function readTranscript(lines: string[], cwd: string): Touched {

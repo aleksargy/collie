@@ -26,6 +26,15 @@ test("reads which project a container is for, and who works in it", () => {
   assert.equal(readContainer("c1", details([], { "devcontainer.metadata": "{broken" })).user, "node");
 });
 
+test("a folder inside a git repository, which is there as a whole", () => {
+  const Labels = { "devcontainer.local_folder": "/u/me/mono/apps/shop" };
+  const Mounts = [
+    { Source: "/u/me", Destination: "/home/dev/mac" },
+    { Source: "/host_mnt/u/me/mono", Destination: "/workspaces/mono" },
+  ];
+  assert.equal(readContainer("c1", { Config: { Labels }, Mounts }).mount, "/workspaces/mono/apps/shop");
+});
+
 test("a folder in the container is one in the project", () => {
   const c = readContainer("c1", details([]));
   assert.equal(toHost("/workspace", c), "/u/me/shop");

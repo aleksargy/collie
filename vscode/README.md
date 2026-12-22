@@ -9,8 +9,12 @@ Every Claude Code agent in every project, in one list under your files. The ones
 - **Click an agent to go to it.** Collie opens its chat, terminal tab or window, and selects its project in the file explorer.
 - **See what each agent changed.** Unfold an agent for its files, and click one for the normal VS Code diff.
 - **One window for several projects.** Collie makes a VS Code workspace from the projects you pick, and starts Claude in any of them.
+- **Share what Claude learned.** The Notebook shows the notes Claude keeps in each project. Share one, and Claude knows it in your other projects too.
+- **Groups.** Put projects that belong together under one heading. Notes stay inside a group.
 
 ![An agent unfolded to the three files it changed, and the diff of one of them](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-changes.png)
+
+![The Collie side bar: agents and notes under the headings of two groups, and a note that is shared with two projects](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-notebook.png)
 
 ## Install
 
@@ -25,18 +29,42 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | Put several projects in one window | Open the Command Palette (`Cmd+Shift+P`) and run **Collie: Put My Projects in One Window** |
 | Start Claude in one of them | Right-click the project in the file explorer and choose **Start Claude Here**, or click **+** in **Agents** |
 | Clear a finished agent | Click it, or click its check mark |
+| Share a note | Click Collie's icon in the bar on the far left. Under **Notebook**, click the arrow at the end of the note's row and tick the projects |
+| Pass on a change to a shared note | Click the arrows at the end of its row |
+| Stop sharing a note | Right-click it and choose **Stop Sharing**. On a copy, this stops it for that one project |
+| Delete a note | Right-click it and choose **Delete Note…** |
+| Put projects in a group | Right-click one in either list and choose **Move Project to Group…** |
 | Give the list more room | Drag its top edge up |
 | See why something doesn't work | Run **Collie: Show Log** |
 
 **Start Claude Here** opens Claude as a tab with its terminal look. The Claude Code panel can't do this yet: in a window with several projects, it starts every chat in the first one ([issue 104879](https://github.com/anthropics/claude-code/issues/104879)).
 
-Settings, under **Collie**: which notifications you get, macOS notifications while you are in another app, how often Collie checks, whether it looks into dev containers, and where `claude` is.
+Settings, under **Collie**: which notifications you get, macOS notifications while you are in another app, how often Collie checks, whether it looks into dev containers, where `claude` is, and your groups.
 
 ### What an agent changed
 
 The left side of a diff is the file as it was before the chat first touched it, whether or not you have committed since. The right side is the file as it is now, and you can edit it there. So if another agent or you changed the same file later, that shows up too. A file that is back to how it was leaves the list.
 
 Collie lists the files that Claude and its subagents edit themselves. It doesn't see what their commands change, such as a formatter or `git checkout`. Use Source Control for the full picture.
+
+### The notebook
+
+While it works, Claude writes down things about a project that it will need again. Claude Code calls this [auto memory](https://code.claude.com/docs/en/memory.md#auto-memory). The notes are text files under `~/.claude/projects`, and Claude only sees the ones of the project it works in. The Notebook lists them for all projects, and a click opens one. There you can correct it too, unless it is in a container that this window isn't connected to.
+
+When you share a note, Collie puts a copy with the other project's notes, and a line about it in that project's `MEMORY.md`, which Claude Code gives to every new chat. The copy says which project it is from. Chats that are already open don't see it.
+
+- **Nothing is shared until you do it.** A copy stays as it is when the original changes. The list then shows that, and one click brings the copies up to date.
+- **You can delete a copy, and so can Claude.** Collie takes that as the end of sharing with that project, and doesn't put it back.
+- **Dev containers count as part of their project.** If a container isn't running, it gets its copy when it next does. After a rebuild, Collie puts the shared notes back. Notes you never shared are lost with the old container, as they are without Collie.
+- **Stop sharing before you uninstall Collie,** if you don't want the copies to stay.
+
+### Groups
+
+A project is in one group or in none. Notes can be shared inside a group, but not into or out of it. Projects without a group can share with each other. So to keep a project to itself, put it in a group of its own. If you move a project and that breaks up a shared note, Collie asks first and then removes those copies.
+
+In **Agents**, whoever waits for you still comes first, whatever the group.
+
+This is a fence for Collie only. Claude Code lets agents on one computer [message each other](https://code.claude.com/docs/en/cross-session-messaging.md), whatever group their projects are in.
 
 ### Dev containers
 
@@ -54,6 +82,7 @@ Some things rest on more than that command:
 
 - **Titles.** A new chat is called something like `my-app-3f` until Claude Code gives it a title. Until then Collie shows your first message, which it reads from the transcript. That format is internal to Claude Code. If it changes, you see `my-app-3f` again.
 - **What an agent changed.** Collie reads the edits from the transcript, and the earlier version of a file from the copy Claude Code keeps for [rewinding](https://code.claude.com/docs/en/checkpointing). There is no such copy for a subagent's edits, so there it takes the last commit from before the edit. The formats are internal to Claude Code. If they change, agents show "No changed files".
+- **Where notes are.** Claude Code documents the folder and `MEMORY.md`. The name it gives a project's folder isn't documented. If that changes, notes don't show up or arrive. Notes in another place, set with `autoMemoryDirectory`, aren't found.
 - **Where an agent runs.** Collie follows the agent's process up to the terminal or window that started it, with `ps`, or `/proc` in a container.
 - **Which chat you are looking at.** Collie doesn't notify you about the chat in the tab in front. It compares the tab's title with the chat's. A chat in the side bar has no tab, so you do get a notification for that one.
 - **Which window has a container open.** Collie reads the project's folder from the address VS Code gives the window. That format isn't documented. If it changes, the agents still show up, but a click can't find their window.
@@ -63,6 +92,8 @@ Some things rest on more than that command:
 Seen on a Mac on 2026-12-22, with Collie 0.1.0, desktop VS Code and the Claude Code extension 2.1.353: it installs from the file, and a chat in another window's Claude Code panel shows up with its title. The same day with Collie 0.1.1 and Docker Desktop: chats in a real dev container show up under their project in the list of a normal window, one of them as Working.
 
 Tested on Linux in VS Code 1.117 (code-server), with a stand-in for `claude`: the list, notifications, starting Claude in a project, one window for several projects, going to an agent in a background session, a terminal or another window, and what you see when `claude` is missing or answers nonsense. With the real `claude` 2.1.355 and Docker 29.10: a session in a container labelled like a dev container shows up in the list, under the right project. Its edits, a subagent's edits and a notebook edit show up as changed files with the right diff, and edits in the container too. For these, the real `claude` ran against a stand-in for the model.
+
+Tested the same way with Collie 0.3.0: a note shared from the list reaches new chats of the real `claude` 2.1.355 in the other project, on the computer and in a container, and Claude can open it without asking for permission. Updating, stopping, deleting a note, deleting a copy by hand, a rebuilt container, and moving projects between groups do what is described above. How much use Claude makes of a shared note can't be tested with a stand-in.
 
 One known gap: a chat that leaves a command running in the background ends its turn, and picks up again when the command is done. Collie then says twice that it has finished. `claude agents` doesn't tell the two apart (seen with 2.1.355).
 
@@ -75,6 +106,8 @@ Not tested yet:
 - [ ] Bringing another window to the front
 - [ ] A real Dev Containers window: Collie runs in it, and a click finds it
 - [ ] Changed files on a Mac, and in a chat from the Claude Code panel
+- [ ] The Notebook on a Mac, and with a real dev container
+- [ ] Claude makes good use of a shared note
 
 ## Work on it
 

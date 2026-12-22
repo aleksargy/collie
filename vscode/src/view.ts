@@ -4,7 +4,9 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { waitingShort, waitingText } from "./agents.ts";
 import type { Change } from "./changes.ts";
+import { groupOf, type Groups } from "./groups.ts";
 import { shownBucket, type Bucket, type Entry } from "./ledger.ts";
+import { groupItem, type GroupNode } from "./notebookView.ts";
 import { isInside, projectOf, titleOf } from "./projects.ts";
 
 export interface Row {
@@ -59,10 +61,17 @@ export interface FileNode {
   uri?: vscode.Uri;
 }
 
-type Node = { section: Bucket } | Row | FileNode;
+/** Without groups, or for the agents that need you, a section holds the agents of every project. */
+interface Section {
+  section: Bucket;
+  group?: GroupNode;
+}
+
+type Node = Section | GroupNode | Row | FileNode;
 
 export class AgentsView implements vscode.TreeDataProvider<Node> {
   private rows: Row[] = [];
+  private groups: Groups = {};
   private drawn = "";
   private readonly filesOf: (row: Row) => Promise<FileNode[]>;
   private readonly changed = new vscode.EventEmitter<void>();
@@ -72,10 +81,11 @@ export class AgentsView implements vscode.TreeDataProvider<Node> {
     this.filesOf = filesOf;
   }
 
-  show(rows: Row[]): void {
+  show(rows: Row[], groups: Groups): void {
     this.rows = sortRows(rows);
+    this.groups = groups;
     // Redrawing on every reading would make hovers and spinners jump.
-    const drawing = JSON.stringify(this.rows.map((r) => [r.key, r.bucket, r.title, this.describe(r), r.entry.failed]));
+    const drawing = JSON.stringify([groups, this.rows.map((r) => [r.key, r.bucket, r.title, this.describe(r), r.entry.failed])]);
     if (drawing === this.drawn) return;
     this.drawn = drawing;
     this.changed.fire();
@@ -87,12 +97,26 @@ export class AgentsView implements vscode.TreeDataProvider<Node> {
 
   async getChildren(node?: Node): Promise<Node[]> {
     if (!node) {
-      return SECTIONS.filter((s) => this.rows.some((r) => r.bucket === s.bucket)).map((s) => ({ section: s.bucket }));
+      if (!Object.keys(this.groups).length) return SECTIONS.map((s): Section => ({ section: s.bucket })).filter((s) => this.rowsIn(s).length);
+      const groups = [...Object.keys(this.groups), undefined].map((group): GroupNode => ({ kind: "group", group }));
+      // Whoever waits for you comes first, whatever group they are in.
+      return [{ section: "needs" }, ...groups].filter((n) => this.rowsIn(n as Section | GroupNode).length) as Node[];
     }
-    if ("section" in node) return this.rows.filter((r) => r.bucket === node.section);
+    if ("section" in node) return this.rowsIn(node);
+    if ("kind" in node) {
+      const rows = this.rowsIn(node);
+      const active = (["finished", "working"] as const).flatMap((b) => rows.filter((r) => r.bucket === b));
+      return rows.length > active.length ? [...active, { section: "quiet", group: node }] : active;
+    }
     if ("row" in node) return [];
     const files = await this.filesOf(node);
     return files.length ? files : [{ row: node }];
+  }
+
+  private rowsIn(node: Section | GroupNode): Row[] {
+    const inGroup = (r: Row, g: GroupNode) => groupOf(this.groups, r.root) === g.group;
+    if ("kind" in node) return this.rows.filter((r) => r.bucket !== "needs" && inGroup(r, node));
+    return this.rows.filter((r) => r.bucket === node.section && (!node.group || inGroup(r, node.group)));
   }
 
   getTreeItem(node: Node): vscode.TreeItem {
@@ -100,8 +124,13 @@ export class AgentsView implements vscode.TreeDataProvider<Node> {
       const section = SECTIONS.find((s) => s.bucket === node.section)!;
       const open = node.section === "quiet" ? "Collapsed" : "Expanded";
       const item = new vscode.TreeItem(section.label, vscode.TreeItemCollapsibleState[open]);
-      item.id = `section:${node.section}`;
-      item.description = String(this.rows.filter((r) => r.bucket === node.section).length);
+      item.id = `section:${node.section}${node.group ? `:${node.group.group ?? ""}` : ""}`;
+      item.description = String(this.rowsIn(node).length);
+      return item;
+    }
+    if ("kind" in node) {
+      const item = groupItem(node.group);
+      item.description = String(this.rowsIn(node).length);
       return item;
     }
     if ("row" in node) return this.fileItem(node);
@@ -116,7 +145,8 @@ export class AgentsView implements vscode.TreeDataProvider<Node> {
     const here = (vscode.workspace.workspaceFolders ?? []).some(
       (f) => f.uri.scheme !== "file" || isInside(node.entry.agent.cwd, f.uri.fsPath),
     );
-    item.contextValue = ["agent", node.bucket, here ? "here" : "elsewhere"].join(" ");
+    const grouped = groupOf(this.groups, node.root) === undefined ? "" : "grouped";
+    item.contextValue = ["agent", node.bucket, here ? "here" : "elsewhere", grouped].join(" ").trim();
     return item;
   }
 
