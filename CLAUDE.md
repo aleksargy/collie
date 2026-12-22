@@ -27,7 +27,9 @@ The VS Code extension in `vscode/` is separate from all of the above: TypeScript
 
 `collie up` starts real agents and `collie init` writes into `~/.config`. For experiments, point `COLLIE_CONFIG` and `COLLIE_STATE_DIR` at throwaway paths and start with `collie up --dry-run`. The roadmap has a scratch setup.
 
-`.claude/settings.json` denies pushes to `main`, force pushes, merges and publishing, because those can't be taken back. If one is refused, don't look for another spelling. Push a branch and leave the rest to Alex.
+Alex does every push. `.claude/settings.json` denies pushes, merges and publishing. If one is refused, don't look for another spelling: commit to a branch and give Alex the command.
+
+Commits and pull requests carry Alex's name only: no Claude as author or co-author, no session link, no "Generated with" line, and no `claude/` in branch names.
 
 ## Rules, and why
 
