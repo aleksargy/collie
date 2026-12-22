@@ -48,7 +48,7 @@ Two things rest on more than that command:
 
 ## What is proven
 
-Seen on a Mac on 2026-12-22, with Collie 0.1.0, desktop VS Code and the Claude Code extension 2.1.353: it installs from the file, and a chat in another window's Claude Code panel shows up with its title.
+Seen on a Mac on 2026-12-22, with Collie 0.1.0, desktop VS Code and the Claude Code extension 2.1.353: it installs from the file, and a chat in another window's Claude Code panel shows up with its title. The same day with Collie 0.1.1 and Docker Desktop: chats in a real dev container show up under their project in the list of a normal window, one of them as Working.
 
 Tested on Linux in VS Code 1.117 (code-server), with a stand-in for `claude`: the list, notifications, starting Claude in a project, one window for several projects, going to an agent in a background session, a terminal or another window, and what you see when `claude` is missing or answers nonsense. With the real `claude` 2.1.355 and Docker 29.10: a session in a container labelled like a dev container shows up in the list, under the right project.
 
@@ -59,7 +59,6 @@ Not tested yet:
 - [ ] macOS notifications
 - [ ] Bringing another window to the front
 - [ ] A real Dev Containers window: Collie runs in it, and a click finds it
-- [ ] Docker Desktop on a Mac
 
 ## Work on it
 
