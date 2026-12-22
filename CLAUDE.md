@@ -13,6 +13,8 @@ Work through [docs/roadmap.md](docs/roadmap.md) from the top: launcher, then das
 - Tick a box, or write "verified" in a doc, only for something you saw working against the real tool, with the date and versions. The docs are how we know what is proven. If the real tool can't run where you are, say so and leave the box alone.
 - Don't start on anything in `docs/later/`, the release steps or the known gaps, or add dependencies for them, unless asked. An unproven core is a bad base for more features.
 
+The VS Code extension in `vscode/` is separate from all of the above: TypeScript, no herdr, none of the Python code. It is the current direction. [vscode/README.md](vscode/README.md) lists what is proven and what isn't, and the same rule applies there: tick a box only for something you saw work.
+
 ## Read before you touch
 
 - `herdr.py`, `up.py`, `dash.py` or the fake herdr: [docs/herdr.md](docs/herdr.md) lists which herdr behaviour is only assumed.

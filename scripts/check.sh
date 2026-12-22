@@ -15,6 +15,11 @@ run uv run pytest
 run uv run ruff check .
 run uv run mypy
 
+# The VS Code extension, for anyone who has set it up with `npm ci`.
+if [ -d vscode/node_modules ]; then
+    run npm --prefix vscode run check
+fi
+
 if [ "$status" -eq 0 ]; then
     echo "All checks passed."
 else

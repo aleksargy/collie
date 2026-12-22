@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { after, test } from "node:test";
+import { findClaude, listAgents } from "../src/claude.ts";
+import { commonParent, isInside, projectOf, titleOf } from "../src/projects.ts";
+import { Shared, speaker, type Win } from "../src/shared.ts";
+import { chain, whereIs } from "../src/where.ts";
+import type { Agent } from "../src/agents.ts";
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "collie-test-"));
+after(() => fs.rmSync(tmp, { recursive: true }));
+const at = (...p: string[]) => path.join(tmp, ...p);
+const write = (file: string, text: string, mode?: number) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text, mode ? { mode } : {});
+  return file;
+};
+const agent = (over: Partial<Agent> = {}): Agent => ({ cwd: at("shop"), kind: "interactive", startedAt: 1, pid: 40, sessionId: "s1", ...over });
+const win = (over: Partial<Win> = {}): Win => ({ pid: process.pid, shells: [], focused: false, folders: [], at: Date.now(), ...over });
+
+test("an agent in a subfolder or a worktree belongs to the main checkout", () => {
+  fs.mkdirSync(at("shop/.git/worktrees/fix"), { recursive: true });
+  fs.mkdirSync(at("shop/src/deep"), { recursive: true });
+  write(at("shop-fix/.git"), `gitdir: ${at("shop/.git/worktrees/fix")}\n`);
+  assert.deepEqual(projectOf(at("shop/src/deep")), { root: at("shop"), name: "shop" });
+  assert.deepEqual(projectOf(at("shop-fix")), { root: at("shop"), name: "shop", worktree: "shop-fix" });
+  assert.deepEqual(projectOf(at("shop/.claude/worktrees/blue-fox/src")), { root: at("shop"), name: "shop", worktree: "blue-fox" });
+});
+
+test("a submodule is its own project, and so is a folder without git", () => {
+  write(at("shop/lib/.git"), "gitdir: ../.git/modules/lib\n");
+  assert.equal(projectOf(at("shop/lib")).root, at("shop/lib"));
+  assert.equal(projectOf("/nowhere/plain").name, "plain");
+});
+
+test("folder arithmetic", () => {
+  assert.equal(isInside("/a/bc", "/a/b"), false);
+  assert.equal(isInside("/a/b/..c", "/a/b"), false);
+  assert.equal(isInside("/a/b", "/a/b"), true);
+  assert.equal(commonParent(["/u/me/code/a", "/u/me/code/b"]), "/u/me/code");
+  assert.equal(commonParent(["/u/me/code/a", "/u/me/uni/b"]), "/u/me");
+  assert.equal(commonParent(["/u/me/code/a"]), "/u/me/code");
+});
+
+test("a chat without a title is called by what was asked", () => {
+  const cwd = at("My_App");
+  const entry = (content: unknown, more = {}) => JSON.stringify({ type: "user", message: { content }, ...more });
+  write(
+    at("cfg/projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), "s9.jsonl"),
+    ['{"type":"other"}', entry("Caveat", { isMeta: true }), entry([{ type: "text", text: "<ide_opened_file>x</ide_opened_file>" }, { type: "text", text: "Fix the login page\nplease" }]), "{broken"].join("\n"),
+  );
+  assert.equal(titleOf(agent({ cwd, sessionId: "s9", name: "my-app-3f" }), at("cfg")), "Fix the login page");
+  assert.equal(titleOf(agent({ cwd, sessionId: "s9", name: "Login fix" }), at("cfg")), "Login fix");
+  assert.equal(titleOf(agent({ cwd, sessionId: "none", name: "my-app-7a" }), at("cfg")), "my-app-7a");
+});
+
+test("finds claude where it is set, in the PATH, then inside the Claude Code extension", () => {
+  const exe = process.platform === "win32" ? "claude.exe" : "claude";
+  const inPath = write(at("bin", exe), "", 0o755);
+  const bundled = write(at("ext/resources/native-binary", exe), "", 0o755);
+  assert.equal(findClaude("", at("ext"), at("bin")), inPath);
+  assert.equal(findClaude("", at("ext"), at("empty")), bundled);
+  assert.equal(findClaude(bundled, undefined, at("bin")), bundled);
+  assert.equal(findClaude("/not/there", at("ext"), at("bin")), undefined);
+  assert.equal(findClaude("", undefined, at("empty")), undefined);
+});
+
+test("asks claude for the list, and passes on what went wrong", { skip: process.platform === "win32" }, async () => {
+  const good = write(at("good"), '#!/bin/sh\n[ "$*" = "agents --json --all" ] && echo \'[{"cwd":"/x","kind":"interactive","startedAt":1}]\'\n', 0o755);
+  const bad = write(at("bad"), "#!/bin/sh\necho 'unknown option' >&2\nexit 1\n", 0o755);
+  const odd = write(at("odd"), "#!/bin/sh\necho hello\n", 0o755);
+  assert.equal((await listAgents(good)).length, 1);
+  await assert.rejects(listAgents(bad), /unknown option/);
+  await assert.rejects(listAgents(odd), /Unexpected answer.*hello/s);
+});
+
+test("follows a process up to its window", () => {
+  assert.deepEqual(chain(40, "   1 0\n  20 1\n  30 20\n  40 30\n  99 1\n"), [40, 30, 20, 1]);
+  assert.deepEqual(chain(7, "7 7\n"), [7]);
+});
+
+test("a click goes where the agent runs", () => {
+  const me = win({ pid: 20, shells: [31] });
+  const other = win({ pid: 50, shells: [61] });
+  const where = (a: Agent, up: number[]) => whereIs(a, up, me, [me, other]).in;
+  assert.equal(where(agent({ kind: "background", id: "ab" }), []), "background");
+  assert.equal(where(agent(), [40, 31, 5, 1]), "terminal");
+  assert.equal(where(agent(), [40, 20, 1]), "chat");
+  assert.equal(where(agent(), [40, 50, 1]), "window");
+  assert.equal(where(agent(), [40, 61, 1]), "window");
+  assert.equal(where(agent(), [40, 1]), "outside");
+  assert.equal(where(agent(), []), "outside");
+});
+
+test("windows share one list, and one of them speaks", async () => {
+  const a = new Shared(at("shared"));
+  const b = new Shared(at("shared"));
+  a.writeState({ version: 1, polledAt: 5, entries: {} });
+  assert.equal(b.state()?.polledAt, 5);
+  assert.equal(a.claim("k", 1), true);
+  assert.equal(b.claim("k", 1), false);
+  assert.equal(b.claim("k", 2), true);
+
+  a.markSeen("k", 7);
+  assert.equal(b.seenAt("k"), 7);
+  b.tidy(Date.now(), new Set());
+  assert.equal(a.seenAt("k"), undefined);
+
+  let ran = 0;
+  await a.locked(async () => {
+    ran++;
+    await b.locked(async () => void ran++);
+  });
+  await b.locked(async () => void ran++);
+  assert.equal(ran, 2);
+
+  a.send(5, "k");
+  assert.equal(b.receive(5, Date.now()), "k");
+  assert.equal(b.receive(5, Date.now()), undefined);
+  a.send(5, "k");
+  assert.equal(b.receive(5, Date.now() + 60_000), undefined);
+});
+
+test("windows that are gone don't count", () => {
+  const s = new Shared(at("shared2"));
+  s.writeWindow(win());
+  s.writeWindow(win({ pid: 999_999_9 }));
+  assert.deepEqual(s.windows(Date.now()).map((w) => w.pid), [process.pid]);
+  assert.deepEqual(s.windows(Date.now() + 120_000), []);
+});
+
+test("the window in front speaks, else the first", () => {
+  assert.equal(speaker([win({ pid: 9, focused: true }), win({ pid: 3 })])?.pid, 9);
+  assert.equal(speaker([win({ pid: 9 }), win({ pid: 3 })])?.pid, 3);
+  assert.equal(speaker([]), undefined);
+});

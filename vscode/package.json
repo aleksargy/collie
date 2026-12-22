@@ -1,0 +1,247 @@
+{
+  "name": "collie",
+  "displayName": "Collie",
+  "description": "Every Claude Code agent in every project, in one list. The ones waiting for you come first.",
+  "version": "0.1.0",
+  "publisher": "aleksargy",
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aleksargy/collie.git",
+    "directory": "vscode"
+  },
+  "engines": {
+    "vscode": "^1.94.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "claude",
+    "agents",
+    "sessions"
+  ],
+  "icon": "media/icon.png",
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "contributes": {
+    "views": {
+      "explorer": [
+        {
+          "id": "collie.agents",
+          "name": "Agents",
+          "icon": "media/collie.svg",
+          "contextualTitle": "Collie",
+          "visibility": "visible"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "collie.agents",
+        "contents": "Looking for agents…",
+        "when": "!collie.status"
+      },
+      {
+        "view": "collie.agents",
+        "contents": "No agents are running.\n\nStart Claude in any project, in a chat or in a terminal, and it shows up here.\n\n[Start Claude in a Project](command:collie.startAgent)\n[Put My Projects in One Window](command:collie.oneWindow)",
+        "when": "collie.status == 'ok'"
+      },
+      {
+        "view": "collie.agents",
+        "contents": "Collie can't find Claude Code on this computer.\n\nInstall the Claude Code extension or the `claude` command. If you already have it, tell Collie where it is.\n\n[Set the Path to Claude](command:workbench.action.openSettings?%5B%22collie.claudePath%22%5D)",
+        "when": "collie.status == 'noClaude'"
+      },
+      {
+        "view": "collie.agents",
+        "contents": "Collie found Claude Code, but couldn't read the list of agents. Updating Claude Code often fixes this.\n\n[Show What Went Wrong](command:collie.showLog)\n[Try Again](command:collie.refresh)",
+        "when": "collie.status == 'error'"
+      }
+    ],
+    "commands": [
+      {
+        "command": "collie.startAgent",
+        "title": "Start Claude in a Project…",
+        "category": "Collie",
+        "icon": "$(add)"
+      },
+      {
+        "command": "collie.startAgentHere",
+        "title": "Start Claude Here",
+        "category": "Collie"
+      },
+      {
+        "command": "collie.open",
+        "title": "Go to Agent",
+        "category": "Collie"
+      },
+      {
+        "command": "collie.markSeen",
+        "title": "Mark as Seen",
+        "category": "Collie",
+        "icon": "$(check)"
+      },
+      {
+        "command": "collie.markAllSeen",
+        "title": "Mark All as Seen",
+        "category": "Collie",
+        "icon": "$(check-all)"
+      },
+      {
+        "command": "collie.addFolder",
+        "title": "Add This Project to the Window",
+        "category": "Collie"
+      },
+      {
+        "command": "collie.oneWindow",
+        "title": "Put My Projects in One Window…",
+        "category": "Collie"
+      },
+      {
+        "command": "collie.refresh",
+        "title": "Refresh",
+        "category": "Collie",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "collie.showLog",
+        "title": "Show Log",
+        "category": "Collie"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "collie.startAgentHere",
+          "when": "explorerResourceIsFolder && resourceScheme == file",
+          "group": "2_workspace@9"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "collie.startAgent",
+          "when": "view == collie.agents",
+          "group": "navigation@0"
+        },
+        {
+          "command": "collie.markAllSeen",
+          "when": "view == collie.agents && collie.hasFinished",
+          "group": "navigation@1"
+        },
+        {
+          "command": "collie.refresh",
+          "when": "view == collie.agents",
+          "group": "navigation@2"
+        },
+        {
+          "command": "collie.oneWindow",
+          "when": "view == collie.agents",
+          "group": "1_collie@1"
+        },
+        {
+          "command": "collie.showLog",
+          "when": "view == collie.agents",
+          "group": "2_collie@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "collie.markSeen",
+          "when": "view == collie.agents && viewItem =~ /\\bfinished\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "collie.open",
+          "when": "view == collie.agents && viewItem =~ /\\bagent\\b/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "collie.addFolder",
+          "when": "view == collie.agents && viewItem =~ /\\belsewhere\\b/",
+          "group": "1_open@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "collie.open",
+          "when": "false"
+        },
+        {
+          "command": "collie.markSeen",
+          "when": "false"
+        },
+        {
+          "command": "collie.addFolder",
+          "when": "false"
+        },
+        {
+          "command": "collie.startAgentHere",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Collie",
+      "properties": {
+        "collie.notifications": {
+          "type": "string",
+          "enum": [
+            "all",
+            "needsYou",
+            "off"
+          ],
+          "enumDescriptions": [
+            "When an agent needs you, finishes or fails.",
+            "Only when an agent needs you or fails.",
+            "Never. The list and the status bar still update."
+          ],
+          "default": "all",
+          "scope": "application",
+          "description": "When to show a notification."
+        },
+        "collie.systemNotifications": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Also show a macOS notification while you are in another app. macOS lists it under Script Editor."
+        },
+        "collie.refreshSeconds": {
+          "type": "number",
+          "default": 3,
+          "minimum": 1,
+          "maximum": 60,
+          "scope": "application",
+          "description": "How often to check on the agents, in seconds."
+        },
+        "collie.claudePath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Full path to the claude command. Leave empty to let Collie find it."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --outfile=dist/extension.js",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\"",
+    "check": "npm run typecheck && npm test && npm run build",
+    "package": "npm run build && vsce package --no-dependencies --out collie.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.94.0",
+    "@vscode/vsce": "^3.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
+  }
+}
