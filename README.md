@@ -155,7 +155,7 @@ herdr api snapshot ──▶ collie dash ──▶ herdr agent focus / prompt / 
 
 ```sh
 uv sync
-uv run pytest
+scripts/check.sh     # tests, ruff and mypy, the same as CI
 uv run collie dash
 ```
 

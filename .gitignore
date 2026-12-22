@@ -6,3 +6,6 @@ dist/
 build/
 *.egg-info/
 .DS_Store
+.mypy_cache/
+.ruff_cache/
+.claude/settings.local.json

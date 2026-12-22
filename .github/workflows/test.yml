@@ -1,4 +1,4 @@
-name: test
+name: check
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  test:
+  check:
     strategy:
       fail-fast: false
       matrix:
@@ -16,5 +16,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv sync --python ${{ matrix.python }}
-      - run: uv run pytest
+      - run: uv sync --locked --python ${{ matrix.python }}
+      # The same script Claude's Stop hook runs: pytest, ruff and mypy.
+      - run: sh scripts/check.sh
