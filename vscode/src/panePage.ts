@@ -1,9 +1,8 @@
 // Runs inside Collie's pane. It draws what Collie sends, and sends back what was clicked.
 
-import type { Chat, Click, Drawing, NoteLine, Notify, Pane, Project, Section } from "./pane.ts";
+import type { Chat, Click, Drawing, NoteLine, Notify, PageName, Pane, Project, Section } from "./pane.ts";
+import type { Layout } from "./layout.ts";
 import { THEMES, type Theme } from "./themes.ts";
-
-type PageName = "Projects" | "Notes" | "Settings";
 
 interface Kept {
   page: PageName;
@@ -23,6 +22,8 @@ const send = (click: Click) => vscode.postMessage(click);
 let kept: Kept = { page: "Projects", unfolded: [], ...vscode.getState() };
 let drawing: Drawing | undefined;
 let drawn = "";
+/** The page that VS Code's heading of the pane has the name of. */
+let named: PageName = "Projects";
 
 function keep(change: Partial<Kept>): void {
   kept = { ...kept, ...change };
@@ -54,6 +55,11 @@ const NOTIFY: [Notify, string][] = [
   ["off", "never"],
 ];
 
+const LAYOUTS: [Layout, string][] = [
+  ["middle", "Chat in the middle"],
+  ["side", "Chat on the right"],
+];
+
 function draw(): void {
   if (!drawing) return;
   // Drawing again would close a menu that is open.
@@ -66,22 +72,29 @@ function draw(): void {
   const scrolled = main?.dataset.page === kept.page ? main.scrollTop : 0;
   const { pane, problem, theme } = drawing;
   document.body.dataset.theme = theme;
-  if (pane) document.body.replaceChildren(pages(pane), el("main", { "data-page": kept.page }, ...PAGES[kept.page](pane)));
+  if (pane) {
+    const page = el("main", { "data-page": kept.page }, ...PAGES[kept.page](pane));
+    document.body.replaceChildren(...(kept.page === "Projects" ? [page, more(pane)] : [back(pane), page]));
+    if (kept.page !== named) send({ do: "page", name: (named = kept.page) });
+  }
   else document.body.replaceChildren(el("main", {}, el("p", { class: "empty" }, problem ?? "Looking for chats…")));
   document.querySelector("main")!.scrollTop = scrolled;
   if (focused) document.querySelector<HTMLElement>(`[data-id="${CSS.escape(focused)}"]`)?.focus();
 }
 
-function pages({ waiting }: Pane): HTMLElement {
-  const tab = (name: PageName) =>
-    el(
-      "button",
-      { role: "tab", "aria-selected": String(name === kept.page), "data-id": `page:${name}`, click: () => keep({ page: name }) },
-      name,
-      name === "Projects" && kept.page !== name && waiting.length > 0 && el("span", { class: "needs" }, ` ${MARKS.needs}`),
-    );
-  return el("nav", { role: "tablist" }, tab("Projects"), tab("Notes"), tab("Settings"));
-}
+const goTo = (page: PageName, ...text: Child[]) => button(`page:${page}`, "", () => keep({ page }), ...text);
+
+/** The other pages. They are at the bottom, because you rarely need them. */
+const more = ({ isBare }: Pane) =>
+  el(
+    "nav",
+    {},
+    goTo("Notes", "Notes"),
+    goTo("Settings", "Settings"),
+    isBare && button("sourceControl", "", () => send({ do: "sourceControl" }), "Source Control"),
+  );
+
+const back = ({ waiting }: Pane) => el("nav", {}, goTo("Projects", "‹ Projects", waiting.length > 0 && el("span", { class: "needs" }, ` ${MARKS.needs}`)));
 
 const PAGES: Record<PageName, (pane: Pane) => Child[]> = { Projects: projectsPage, Notes: notesPage, Settings: settingsPage };
 
@@ -96,10 +109,10 @@ function projectsPage(pane: Pane): Child[] {
   const { sections, waiting } = pane;
   const isGrouped = sections.some((s) => s.group !== undefined);
   return [
-    pane.isRestricted ? trustCard() : !pane.isSetUp && setUpCard(),
+    pane.isRestricted ? trustCard() : pane.layout === undefined ? setUpCard() : pane.layout !== pane.wantedLayout && moveCard(),
     ...waiting.map(waitingRow),
     ...sections.flatMap((s) => [isGrouped && heading(s), ...s.projects.map(projectRow)]),
-    !sections.length && pane.isSetUp && el("p", { class: "empty" }, "No projects yet. Choose the ones you work on."),
+    !sections.length && pane.layout !== undefined && el("p", { class: "empty" }, "No projects yet. Choose the ones you work on."),
     button("pick", "act", () => send({ do: "pickProjects" }), "+ Choose projects…"),
     pane.elsewhere > 0 && button("elsewhere", "act", () => send({ do: "pickProjects" }), `${plural(pane.elsewhere, "chat")} in projects not on this list…`),
     pane.hidden > 0 && button("hidden", "act", () => send({ do: "showHidden" }), `${plural(pane.hidden, "hidden chat")}…`),
@@ -110,8 +123,19 @@ function setUpCard(): HTMLElement {
   return el(
     "section",
     { class: "card" },
-    el("p", {}, "Work on all your projects in one window. Click a project here, and the window shows its files under this list, its chat on the right, and its terminal below the chat. Chats in the other projects go on."),
+    el("p", {}, "Work on all your projects in one window. Click a project here, and the window shows its chat, its files and its terminal. Chats in the other projects go on."),
     button("setUp", "main", () => send({ do: "setUp" }), "Set up the window"),
+  );
+}
+
+/** After an update from a Collie that knew only one layout. */
+function moveCard(): HTMLElement {
+  return el(
+    "section",
+    { class: "card" },
+    el("p", {}, "The chat can have the middle of the window now. A file opens beside it, and when you close the last one, the chat gets the room back. Moving the chat stops what is at work in this window."),
+    button("setUp", "main", () => send({ do: "setUp" }), "Put the chat in the middle"),
+    button("keep", "act", () => send({ do: "layout", value: "side" }), "Leave it on the right"),
   );
 }
 
@@ -268,9 +292,6 @@ function settingsPage(pane: Pane): Child[] {
       THEMES[t],
     ),
   );
-  const tick = el("input", { type: "checkbox", "data-id": "system" }) as HTMLInputElement;
-  tick.checked = pane.systemNotifications;
-  tick.addEventListener("change", () => send({ do: "systemNotifications", value: tick.checked }));
   return [
     el("h2", {}, "Look"),
     el("div", { class: "looks", role: "radiogroup", "aria-label": "Look" }, ...look),
@@ -278,7 +299,7 @@ function settingsPage(pane: Pane): Child[] {
     ...projects.map((p) =>
       el("div", { class: "row" }, el("span", { class: "what" }, p.name), menu(`notify:${p.root}`, `Notifications from ${p.name}`, NOTIFY, p.notify, (value) => send({ do: "notify", root: p.root, value: value as Notify }))),
     ),
-    pane.isMac && el("div", { class: "row" }, el("label", { class: "what" }, tick, " Also on the Mac, while I'm in another app"), pane.systemNotifications && button("test", "act end", () => send({ do: "testNotification" }), "Test")),
+    pane.isMac && el("div", { class: "row" }, choice("checkbox", "system", pane.systemNotifications, "Also on the Mac, while I'm in another app", (on) => send({ do: "systemNotifications", value: on })), pane.systemNotifications && button("test", "act end", () => send({ do: "testNotification" }), "Test")),
     el("h2", {}, "Groups"),
     el("p", { class: "hint" }, "Projects that belong together. Notes can be shared inside a group, but not into or out of it."),
     ...groups.map(({ group, projects: inside }) =>
@@ -286,11 +307,22 @@ function settingsPage(pane: Pane): Child[] {
     ),
     button("newGroup", "act", () => send({ do: "newGroup" }), "+ New group"),
     el("h2", {}, "Window"),
+    ...LAYOUTS.map(([value, name]) =>
+      el("div", { class: "row" }, choice("radio", `layout:${value}`, pane.wantedLayout === value, name, () => send({ do: "layout", value }))),
+    ),
+    el("div", { class: "row" }, choice("checkbox", "calm", pane.isCalm, "Hide VS Code's bars", (on) => send({ do: "calm", value: on }))),
     button("pick", "act", () => send({ do: "pickProjects" }), "Choose projects…"),
-    button("setUp", "act", () => send({ do: "setUp" }), pane.isSetUp ? "Put the panes in place again" : "Set up the window"),
+    button("setUp", "act", () => send({ do: "setUp" }), pane.layout === undefined ? "Set up the window" : "Put the panes in place again"),
     button("allSettings", "act", () => send({ do: "allSettings" }), "More settings"),
     button("startOver", "act", () => send({ do: "startOver" }), "Start over…"),
   ];
+}
+
+function choice(type: "radio" | "checkbox", id: string, isOn: boolean, text: string, run: (isOn: boolean) => void): HTMLElement {
+  const input = el("input", { type, "data-id": id }) as HTMLInputElement;
+  input.checked = isOn;
+  input.addEventListener("change", () => run(input.checked));
+  return el("label", { class: "what" }, input, ` ${text}`);
 }
 
 function menu(id: string, label: string, options: [string, string][], now: string, run: (value: string) => void): HTMLElement {

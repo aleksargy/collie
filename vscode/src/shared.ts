@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { canHide, type State } from "./ledger.ts";
+import type { Layout } from "./layout.ts";
 
 export interface Win {
   /** The window's extension host. Chats in the Claude Code panel are its child processes. */
@@ -129,14 +130,19 @@ export class Shared {
     return path.join(this.inbox, `${typeof to === "number" ? to : hash(to)}.json`);
   }
 
-  /** Whether the panes of VS Code were put in place. */
-  get isSetUp(): boolean {
-    return fs.existsSync(path.join(this.dir, "set-up"));
+  /** Where the panes of VS Code were put, if they were. Before Collie 0.7, there was only one way. */
+  get layout(): Layout | undefined {
+    const text = read(path.join(this.dir, "set-up"));
+    return text === undefined ? undefined : text === "middle" ? "middle" : "side";
   }
 
-  set isSetUp(yes: boolean) {
-    if (yes) fs.writeFileSync(path.join(this.dir, "set-up"), "");
+  set layout(layout: Layout | undefined) {
+    if (layout) fs.writeFileSync(path.join(this.dir, "set-up"), layout);
     else fs.rmSync(path.join(this.dir, "set-up"), { force: true });
+  }
+
+  get isSetUp(): boolean {
+    return this.layout !== undefined;
   }
 
   /** True once: for the first window that asks after Collie was installed. */

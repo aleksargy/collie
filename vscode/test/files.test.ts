@@ -182,8 +182,12 @@ test("windows share one list, and one of them speaks", async () => {
   a.rememberAddress("/p/shop", "vscode-remote://dev-container+1/workspace");
   assert.equal(b.addressOf("/p/shop"), "vscode-remote://dev-container+1/workspace");
   assert.equal(b.isSetUp, false);
-  a.isSetUp = true;
-  assert.equal(b.isSetUp, true);
+  a.layout = "middle";
+  assert.deepEqual([b.isSetUp, b.layout], [true, "middle"]);
+  fs.writeFileSync(at("shared", "set-up"), ""); // as Collie wrote it up to 0.6
+  assert.equal(b.layout, "side");
+  a.layout = undefined;
+  assert.equal(b.isSetUp, false);
 });
 
 test("one window gets the click on a Mac notification", () => {

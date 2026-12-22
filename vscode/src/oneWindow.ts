@@ -10,6 +10,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
+import { ALWAYS, CALM } from "./calm.ts";
 import { quote } from "./shell.ts";
 import { dirNameOf, notesDirOf } from "./notes.ts";
 import { defaultConfigDir } from "./projects.ts";
@@ -17,6 +18,11 @@ import { isFromExtension } from "./transcripts.ts";
 
 const HOME = ".collie";
 const PREFIX = "window-";
+/** VS Code shows this name above the list of files. */
+const FILE = "Files.code-workspace";
+export const TITLE = "window.title";
+/** What it was up to version 0.6. */
+const OLD_FILE = "Collie.code-workspace";
 /** Where the old chats of a container's project are copied to. They stay when the container is gone. */
 const COPIES = "copies";
 /** The name of the terminal that opens where the project is. Also in package.json. */
@@ -71,16 +77,10 @@ const START_HERE = `#!/bin/sh
 cd "$(dirname "$0")/folder" && cd "$(pwd -P)" && exec "$@"
 `;
 
-/** Every project has terminals of its own. Without these settings, VS Code lists those of all projects beside each one. */
-export const QUIET_TERMINALS = {
-  "terminal.integrated.tabs.enabled": false,
-  "terminal.integrated.tabs.description": "",
-};
-
 export class OneWindow {
   readonly dir: string;
   /** What VS Code opens. */
-  readonly file: string;
+  file: string;
   /** The empty first folder. */
   readonly home: string;
   /** What Claude Code starts its chats through. */
@@ -98,7 +98,8 @@ export class OneWindow {
 
   constructor(dir: string, configDir = defaultConfigDir()) {
     this.dir = dir;
-    this.file = path.join(dir, "Collie.code-workspace");
+    const old = path.join(dir, OLD_FILE);
+    this.file = fs.existsSync(old) ? old : path.join(dir, FILE);
     this.home = path.join(dir, HOME);
     this.program = path.join(dir, "claude");
     this.transcripts = path.join(configDir, "projects");
@@ -121,8 +122,19 @@ export class OneWindow {
     link(path.join(this.dir, "open", "chats"), history);
   }
 
+  /** Whether its file is still called what it was up to version 0.6. For VS Code, a file with another name is another window. */
+  get hasOldName(): boolean {
+    return path.basename(this.file) === OLD_FILE;
+  }
+
+  takeNewName(): void {
+    const file = path.join(this.dir, FILE);
+    fs.renameSync(this.file, file);
+    this.file = file;
+  }
+
   /** For opening the window: writes its file anew, with this project in it. */
-  write(root: string): void {
+  write(root: string, isCalm: boolean): void {
     this.prepare();
     const system = { darwin: "osx", win32: "windows" }[process.platform as string] ?? "linux";
     const settings = {
@@ -131,7 +143,10 @@ export class OneWindow {
       // Without this, VS Code asks which of the two folders a new terminal is for.
       "terminal.integrated.cwd": path.join(this.dir, "open", "folder"),
       [`terminal.integrated.defaultProfile.${system}`]: TERMINAL,
-      ...QUIET_TERMINALS,
+      // Otherwise the window has the name of this file. It changes with the project.
+      [TITLE]: path.basename(root),
+      ...ALWAYS,
+      ...(isCalm ? CALM : {}),
     };
     fs.writeFileSync(this.file, `${JSON.stringify({ folders: [{ path: HOME }, { path: root }], settings }, null, 2)}\n`);
   }

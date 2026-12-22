@@ -11,12 +11,10 @@ h2, p { margin: 0; font: inherit; }
 button, select { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 :focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 
-nav { display: flex; border-bottom: 1px solid var(--line); }
-nav button { flex: 1; padding: 7px 0 5px; text-align: center; color: var(--quiet); border-bottom: 2px solid transparent; }
+nav { display: flex; gap: 18px; padding: 6px 14px; color: var(--quiet); }
 nav button:hover { color: var(--text); }
-nav [aria-selected="true"] { color: var(--accent); border-color: var(--accent); }
 
-main { flex: 1; overflow: auto; padding: 10px; }
+main { flex: 1; overflow: auto; padding: 4px 10px 10px; }
 h2 { margin: 14px 4px 4px; color: var(--yellow); font-weight: 700; }
 main > h2:first-child { margin-top: 2px; }
 .hint { margin: 6px 4px 8px; color: var(--quiet); }

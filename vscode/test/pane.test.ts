@@ -35,7 +35,10 @@ const facts = (rows: Row[], notebook: Partial<NotebookContent> = {}, more: Parti
   elsewhere: 0,
   systemNotifications: true,
   isMac: true,
-  isSetUp: true,
+  layout: "middle",
+  wantedLayout: "middle",
+  isCalm: true,
+  isBare: true,
   isRestricted: false,
   ...more,
 });

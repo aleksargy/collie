@@ -3,6 +3,7 @@
 
 import { waitingShort } from "./agents.ts";
 import { groupOf, mayShare, type Groups } from "./groups.ts";
+import type { Layout } from "./layout.ts";
 import type { Bucket } from "./ledger.ts";
 import { idOfNote, isOutOfDate, notesIn, titleOfNote, type NotebookContent } from "./noteList.ts";
 import { projectOf } from "./projects.ts";
@@ -76,10 +77,18 @@ export interface Pane {
   elsewhere: number;
   systemNotifications: boolean;
   isMac: boolean;
-  isSetUp: boolean;
+  /** Where the chat is, or undefined until the panes are in place. */
+  layout: Layout | undefined;
+  /** Where the person wants the chat. */
+  wantedLayout: Layout;
+  isCalm: boolean;
+  /** This window has no icon bar, so nothing else leads to Source Control. */
+  isBare: boolean;
   /** The person hasn't said yet that they trust the files in this window. */
   isRestricted: boolean;
 }
+
+export type PageName = "Projects" | "Notes" | "Settings";
 
 /** What the page tells Collie: what was clicked. */
 export type Click =
@@ -93,6 +102,10 @@ export type Click =
   | { do: "shareNote"; root: string; id: string; to: string; on: boolean }
   | { do: "editGroup"; group: string }
   | { do: "theme"; value: Theme }
+  | { do: "page"; name: PageName }
+  | { do: "layout"; value: Layout }
+  | { do: "calm"; value: boolean }
+  | { do: "sourceControl" }
   | { do: "systemNotifications"; value: boolean };
 
 /** What Collie tells the page. Without a pane, `problem` says why. */
@@ -122,7 +135,7 @@ export function listedProjects(chosen: string[], groups: Groups): string[] {
 }
 
 export function paneOf(facts: Facts): Pane {
-  const { notebook, chosen, now, hidden, elsewhere, systemNotifications, isMac, isSetUp, isRestricted } = facts;
+  const { notebook, chosen, now, hidden, elsewhere, systemNotifications, isMac, layout, wantedLayout, isCalm, isBare, isRestricted } = facts;
   const rows = sortRows([...facts.rows]);
   const groups: Groups = notebook.groups;
   const roots = listedProjects(chosen, groups);
@@ -134,7 +147,7 @@ export function paneOf(facts: Facts): Pane {
   return {
     waiting: rows.filter((r) => r.bucket === "needs").map((r) => chatOf(r, now)),
     sections: sections.filter((s) => s.projects.length),
-    hidden, elsewhere, systemNotifications, isMac, isSetUp, isRestricted,
+    hidden, elsewhere, systemNotifications, isMac, layout, wantedLayout, isCalm, isBare, isRestricted,
   }; // prettier-ignore
 }
 

@@ -53,7 +53,11 @@ export class PaneView implements vscode.Disposable, vscode.WebviewViewProvider {
     const { webview } = view;
     this.view = view;
     webview.options = { enableScripts: true, localResourceRoots: [media, dist] };
-    webview.onDidReceiveMessage((message: Click) => (message.do === "ready" ? this.draw() : click(message)));
+    webview.onDidReceiveMessage((message: Click) => {
+      if (message.do === "ready") this.draw();
+      else if (message.do === "page") view.title = message.name;
+      else click(message);
+    });
     view.onDidChangeVisibility(() => {
       if (!view.visible) return;
       this.draw();

@@ -35,7 +35,7 @@ function setting(name: string) {
 
 test("a new chat starts in the project on show, and an old one where it belongs", unix, () => {
   const { shop, api, one, start, addChat } = setting("chats");
-  one.write(shop);
+  one.write(shop, false);
   one.show(shop);
   addChat(shop, "old");
   one.show(api);
@@ -47,6 +47,20 @@ test("a new chat starts in the project on show, and an old one where it belongs"
   assert.deepEqual(start(one.home, "--resume", "unknown"), [api, "[--resume]", "[unknown]"]);
 });
 
+test("a window from version 0.6 keeps its file until it takes the new name", () => {
+  const { shop, one, config } = setting("old name");
+  assert.equal(one.hasOldName, false);
+  one.write(shop, false);
+  fs.renameSync(one.file, path.join(one.dir, "Collie.code-workspace"));
+  const old = new OneWindow(one.dir, config);
+  assert.equal(old.hasOldName, true);
+  old.takeNewName();
+  assert.equal(old.hasOldName, false);
+  assert.equal(old.file, one.file);
+  assert.ok(fs.existsSync(one.file));
+  assert.equal(new OneWindow(one.dir, config).file, one.file);
+});
+
 test("a project that isn't trusted gets no chats", unix, () => {
   const { dir, shop, api, one } = setting("trust");
   const claude = program(path.join(dir, "bin", "claude"), 'case $* in *workspace-trust*) [ -e trusted ] && echo \'{"trusted":true}\' || echo \'{"trusted":false}\' ;; *) pwd ;; esac');
@@ -55,7 +69,7 @@ test("a project that isn't trusted gets no chats", unix, () => {
     return status === 0 ? stdout.trim() : stderr;
   };
   fs.writeFileSync(path.join(shop, "trusted"), "");
-  one.write(shop);
+  one.write(shop, false);
   one.show(shop);
   assert.equal(start("--verbose"), shop);
   one.show(api);
@@ -78,7 +92,7 @@ test("a project that isn't trusted gets no chats", unix, () => {
 
 test("in all other windows nothing changes", unix, () => {
   const { shop, api, one, start } = setting("others");
-  one.write(shop);
+  one.write(shop, false);
   one.show(shop);
   assert.deepEqual(start(api, "--resume", "x", `--add-dir=${shop}`), [api, "[--resume]", "[x]", `[--add-dir=${shop}]`]);
 });
@@ -88,7 +102,7 @@ test("Claude Code finds the old chats of the project on show", unix, () => {
   // From a time before Collie's program was in place.
   const history = path.join(config, "projects", dirNameOf(one.home));
   fs.mkdirSync(history, { recursive: true });
-  one.write(shop);
+  one.write(shop, false);
   one.show(shop);
   addChat(shop, "s");
   one.show(api);
@@ -113,7 +127,7 @@ test("after starting over, the window is a new one", unix, () => {
 
 test("knows the last chat of a project, but not those from a terminal", unix, () => {
   const { shop, api, one } = setting("last");
-  one.write(shop);
+  one.write(shop, false);
   one.show(shop);
   const chat = (id: string, from: string, time: number) => {
     const file = path.join(one.chatsOf(shop), `${id}.jsonl`);
@@ -131,7 +145,7 @@ test("knows the last chat of a project, but not those from a terminal", unix, ()
 
 test("the window opens with one project, and hides the folder it needs for itself", unix, () => {
   const { shop, one } = setting("file");
-  one.write(shop);
+  one.write(shop, false);
   const { folders, settings } = JSON.parse(fs.readFileSync(one.file, "utf8"));
   assert.deepEqual(folders, [{ path: ".collie" }, { path: shop }]);
   assert.deepEqual(settings["files.exclude"], { "**/.collie": true });
@@ -140,7 +154,7 @@ test("the window opens with one project, and hides the folder it needs for itsel
 test("a project in a container starts its chats in there", unix, () => {
   const { dir, shop, one, start } = setting("container");
   const docker = program(path.join(dir, "bin", "docker"), 'for a; do echo "[$a]"; done');
-  one.write(shop);
+  one.write(shop, false);
   one.show(shop, startScript([docker, "exec", "-i", "-e", "GREETING=it's me", "c1", "claude"]));
   assert.equal(one.isInContainer(shop), true);
   const env = { ...process.env, CLAUDE_CODE_ENTRYPOINT: "claude-vscode", CLAUDE_CONFIG_DIR: "/mac", CLAUDE_CODE_OAUTH_TOKEN: "secret" };

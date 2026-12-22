@@ -58,7 +58,8 @@ export class Stage implements vscode.Disposable {
   /** When each project's chats were last copied, and what is being copied now. */
   private readonly copiedAt = new Map<string, number>();
   private readonly copying = new Map<string, Copying>();
-  private isBusy = false;
+  /** While one project takes the place of another. */
+  isBusy = false;
   private isReady = false;
   /** VS Code asks for the window's first terminal early. This resolves once Collie knows where terminals belong. */
   private readonly knowsWay: Promise<void>;
