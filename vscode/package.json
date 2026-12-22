@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "Every Claude Code agent in every project, in one list. The ones waiting for you come first.",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -88,6 +88,23 @@
         "category": "Collie"
       },
       {
+        "command": "collie.showChanges",
+        "title": "Show All Changes",
+        "category": "Collie",
+        "icon": "$(diff-multiple)"
+      },
+      {
+        "command": "collie.openChange",
+        "title": "Show What Changed",
+        "category": "Collie"
+      },
+      {
+        "command": "collie.openFile",
+        "title": "Open File",
+        "category": "Collie",
+        "icon": "$(go-to-file)"
+      },
+      {
         "command": "collie.markSeen",
         "title": "Mark as Seen",
         "category": "Collie",
@@ -158,9 +175,19 @@
       ],
       "view/item/context": [
         {
+          "command": "collie.showChanges",
+          "when": "view == collie.agents && viewItem =~ /\\bagent\\b/",
+          "group": "inline@1"
+        },
+        {
+          "command": "collie.openFile",
+          "when": "view == collie.agents && viewItem == file",
+          "group": "inline@1"
+        },
+        {
           "command": "collie.markSeen",
           "when": "view == collie.agents && viewItem =~ /\\bfinished\\b/",
-          "group": "inline"
+          "group": "inline@2"
         },
         {
           "command": "collie.open",
@@ -188,6 +215,18 @@
         },
         {
           "command": "collie.startAgentHere",
+          "when": "false"
+        },
+        {
+          "command": "collie.showChanges",
+          "when": "false"
+        },
+        {
+          "command": "collie.openChange",
+          "when": "false"
+        },
+        {
+          "command": "collie.openFile",
           "when": "false"
         }
       ]

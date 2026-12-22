@@ -3,16 +3,19 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { waitingText } from "./agents.ts";
+import { Changes, type Change } from "./changes.ts";
 import { childEnv, findClaude, listAgents, newestClaudeCode } from "./claude.ts";
 import { ContainerAgents, findDocker, folderOfAuthority } from "./containers.ts";
 import { step, type EventKind } from "./ledger.ts";
 import { oneWindow } from "./oneWindow.ts";
 import { isInside, isLabelOf } from "./projects.ts";
 import { Shared, speaker, type Win } from "./shared.ts";
-import { AgentsView, toRow, type Row } from "./view.ts";
+import { AgentsView, toRow, type FileNode, type Row } from "./view.ts";
 import { ancestorsOf, whereIs } from "./where.ts";
 
 const CLAUDE_CODE = "anthropic.claude-code";
+/** Addresses of files as they were before an agent changed them. */
+const BEFORE = "collie-before";
 /** A notification later than this is no longer news. */
 const NEWS_MS = 30_000;
 /** One failed reading shouldn't empty the list. */
@@ -35,7 +38,10 @@ class Collie implements vscode.Disposable {
   private readonly containers = new ContainerAgents((problem) => this.log.warn(problem));
   private readonly place = placeOfThisWindow();
   private readonly extensions: string;
-  private readonly view = new AgentsView();
+  private readonly changes = new Changes();
+  private readonly view = new AgentsView((row) => this.filesOf(row));
+  /** The agents whose files are unfolded, with the files as last drawn. */
+  private readonly unfolded = new Map<string, string>();
   private readonly tree: vscode.TreeView<unknown>;
   private readonly bar = vscode.window.createStatusBarItem("collie.status", vscode.StatusBarAlignment.Left, 50);
   private readonly attached = new Map<string, vscode.Terminal>();
@@ -71,6 +77,12 @@ class Collie implements vscode.Disposable {
       on("collie.markAllSeen", () => this.see(this.rows.filter((r) => r.bucket === "finished"))),
       on("collie.addFolder", (row) => this.addFolder(row)),
       on("collie.oneWindow", () => oneWindow(this.knownProjects())),
+      on("collie.showChanges", (row) => this.showChanges(row)),
+      vscode.commands.registerCommand("collie.openChange", (node: FileNode) => this.openChange(node)),
+      vscode.commands.registerCommand("collie.openFile", (node: FileNode) => vscode.commands.executeCommand("vscode.open", node.uri)),
+      vscode.workspace.registerTextDocumentContentProvider(BEFORE, {
+        provideTextDocumentContent: (uri) => this.textBefore(uri),
+      }),
       on("collie.refresh", () => this.tick(true)),
       on("collie.showLog", () => this.log.show()),
       vscode.window.onDidChangeWindowState(() => {
@@ -81,6 +93,14 @@ class Collie implements vscode.Disposable {
       vscode.window.tabGroups.onDidChangeTabs(() => this.seeOpenChat()),
       vscode.window.onDidOpenTerminal(() => void this.writeWindow()),
       vscode.window.onDidCloseTerminal(() => void this.writeWindow()),
+    );
+    const rowOf = (node: unknown) => (node && typeof node === "object" && "bucket" in node ? (node as Row) : undefined);
+    this.disposables.push(
+      this.tree.onDidExpandElement(({ element }) => {
+        const row = rowOf(element);
+        if (row) this.unfolded.set(row.key, "");
+      }),
+      this.tree.onDidCollapseElement(({ element }) => void this.unfolded.delete(rowOf(element)?.key ?? "")),
     );
     const inbox = fs.watch(this.shared.inbox, () => this.checkInbox());
     this.disposables.push({ dispose: () => inbox.close() });
@@ -111,6 +131,7 @@ class Collie implements vscode.Disposable {
       const recent = Date.now() - (this.shared.state()?.polledAt ?? 0) < HICCUP_MS;
       this.render(status === "ok" || status === undefined || (status === "error" && recent));
       await this.notify();
+      await this.refreshFiles();
       this.seeOpenChat();
       this.checkInbox();
     } catch (e) {
@@ -242,6 +263,73 @@ class Collie implements vscode.Disposable {
   private see(rows: Row[]): void {
     for (const r of rows) this.shared.markSeen(r.key, Date.now());
     this.render(true);
+  }
+
+  // What an agent changed
+
+  private async filesOf(row: Row): Promise<FileNode[]> {
+    try {
+      const changes = await this.changes.of(row.key, row.entry.agent);
+      return changes.map((change) => ({ row, change, uri: this.uriOf(row, change) }));
+    } catch (e) {
+      this.log.warn(`No list of files for “${row.title}”: ${(e as Error).message}`);
+      return [];
+    }
+  }
+
+  /** Draws the list again when an unfolded agent has changed something. */
+  private async refreshFiles(): Promise<void> {
+    this.changes.forgetAllBut(new Set(this.rows.map((r) => r.key)));
+    if (!this.tree.visible) return;
+    const rows = this.rows.filter((r) => this.unfolded.has(r.key));
+    const drawings = await Promise.all(rows.map(async (r) => JSON.stringify((await this.filesOf(r)).map((f) => [f.change?.file, f.change?.kind]))));
+    const changed = rows.filter((r, i) => this.unfolded.get(r.key) !== drawings[i]);
+    rows.forEach((r, i) => this.unfolded.set(r.key, drawings[i]!));
+    if (changed.length) this.view.redraw();
+  }
+
+  /** The file as this window knows it, so that it opens like any other file of the project. */
+  private uriOf(row: Row, change: Change): vscode.Uri {
+    const folder = vscode.workspace.workspaceFolders?.find((f) => f.uri.scheme === "vscode-remote");
+    const { container } = row.entry.agent;
+    if (folder && container && container.folder === this.place) return folder.uri.with({ path: change.inner });
+    return vscode.Uri.file(change.file);
+  }
+
+  private uriBefore(row: Row, change: Change): vscode.Uri {
+    return vscode.Uri.from({ scheme: BEFORE, path: vscode.Uri.file(change.file).path, query: row.key });
+  }
+
+  private async textBefore(uri: vscode.Uri): Promise<string> {
+    const row = this.rows.find((r) => r.key === uri.query);
+    const files = row ? await this.filesOf(row) : [];
+    return files.find((f) => this.uriBefore(f.row, f.change!).path === uri.path)?.change?.before ?? "";
+  }
+
+  private async openChange({ row, change, uri }: FileNode): Promise<void> {
+    if (!change || !uri) return;
+    if (change.before === undefined) {
+      await vscode.commands.executeCommand("vscode.open", uri);
+      void vscode.window.setStatusBarMessage("Collie doesn't know what this file looked like before.", 5000);
+      return;
+    }
+    const before = this.uriBefore(row, change);
+    if (change.kind === "deleted") await vscode.commands.executeCommand("vscode.open", before);
+    else await vscode.commands.executeCommand("vscode.diff", before, uri, `${path.basename(change.file)} (${row.title})`);
+  }
+
+  private async showChanges(row: Row): Promise<void> {
+    const files = (await this.filesOf(row)).filter((f) => f.change?.before !== undefined);
+    if (!files.length) {
+      void vscode.window.showInformationMessage(`“${row.title}” hasn't changed any files that are still different.`);
+      return;
+    }
+    const list = files.map(({ change, uri }) => [
+      uri,
+      change!.kind === "new" ? undefined : this.uriBefore(row, change!),
+      change!.kind === "deleted" ? undefined : uri,
+    ]);
+    await vscode.commands.executeCommand("vscode.changes", `Changes by “${row.title}”`, list);
   }
 
   // Going to an agent

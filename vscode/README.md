@@ -7,7 +7,10 @@ Every Claude Code agent in every project, in one list under your files. The ones
 - **One list for all projects.** It shows chats in the Claude Code panel, `claude` in a terminal and background agents, whichever window they are in. That includes agents in [dev containers](https://code.visualstudio.com/docs/devcontainers/containers).
 - **A notification when an agent needs you, finishes or fails.** The status bar at the bottom left keeps count.
 - **Click an agent to go to it.** Collie opens its chat, terminal tab or window, and selects its project in the file explorer.
+- **See what each agent changed.** Unfold an agent for its files, and click one for the normal VS Code diff.
 - **One window for several projects.** Collie makes a VS Code workspace from the projects you pick, and starts Claude in any of them.
+
+![An agent unfolded to the three files it changed, and the diff of one of them](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-changes.png)
 
 ## Install
 
@@ -18,6 +21,7 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | To | Do this |
 | :- | :- |
 | Go to an agent | Click it in **Agents**, or click **Show Me** in the notification |
+| See what an agent changed | Click the arrow in front of it, then a file. For all its diffs in one tab, click the icon at the end of the agent's row |
 | Put several projects in one window | Open the Command Palette (`Cmd+Shift+P`) and run **Collie: Put My Projects in One Window** |
 | Start Claude in one of them | Right-click the project in the file explorer and choose **Start Claude Here**, or click **+** in **Agents** |
 | Clear a finished agent | Click it, or click its check mark |
@@ -27,6 +31,12 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 **Start Claude Here** opens Claude as a tab with its terminal look. The Claude Code panel can't do this yet: in a window with several projects, it starts every chat in the first one ([issue 104879](https://github.com/anthropics/claude-code/issues/104879)).
 
 Settings, under **Collie**: which notifications you get, macOS notifications while you are in another app, how often Collie checks, whether it looks into dev containers, and where `claude` is.
+
+### What an agent changed
+
+The left side of a diff is the file as it was before the chat first touched it, whether or not you have committed since. The right side is the file as it is now, and you can edit it there. So if another agent or you changed the same file later, that shows up too. A file that is back to how it was leaves the list.
+
+Collie lists the files that Claude and its subagents edit themselves. It doesn't see what their commands change, such as a formatter or `git checkout`. Use Source Control for the full picture.
 
 ### Dev containers
 
@@ -40,9 +50,10 @@ Agents on SSH hosts and in Codespaces aren't listed.
 
 Every 3 seconds, Collie runs `claude agents --json --all`, which is [Claude Code's supported way](https://code.claude.com/docs/en/agent-view.md#read-session-state-from-a-script) to read what its sessions are doing. It never talks to a model, and it sends nothing anywhere. Several VS Code windows share one reading, and only the window in front shows the notification.
 
-Two things rest on more than that command:
+Some things rest on more than that command:
 
 - **Titles.** A new chat is called something like `my-app-3f` until Claude Code gives it a title. Until then Collie shows your first message, which it reads from the transcript. That format is internal to Claude Code. If it changes, you see `my-app-3f` again.
+- **What an agent changed.** Collie reads the edits from the transcript, and the earlier version of a file from the copy Claude Code keeps for [rewinding](https://code.claude.com/docs/en/checkpointing). There is no such copy for a subagent's edits, so there it takes the last commit from before the edit. The formats are internal to Claude Code. If they change, agents show "No changed files".
 - **Where an agent runs.** Collie follows the agent's process up to the terminal or window that started it, with `ps`, or `/proc` in a container.
 - **Which chat you are looking at.** Collie doesn't notify you about the chat in the tab in front. It compares the tab's title with the chat's. A chat in the side bar has no tab, so you do get a notification for that one.
 - **Which window has a container open.** Collie reads the project's folder from the address VS Code gives the window. That format isn't documented. If it changes, the agents still show up, but a click can't find their window.
@@ -51,7 +62,7 @@ Two things rest on more than that command:
 
 Seen on a Mac on 2026-12-22, with Collie 0.1.0, desktop VS Code and the Claude Code extension 2.1.353: it installs from the file, and a chat in another window's Claude Code panel shows up with its title. The same day with Collie 0.1.1 and Docker Desktop: chats in a real dev container show up under their project in the list of a normal window, one of them as Working.
 
-Tested on Linux in VS Code 1.117 (code-server), with a stand-in for `claude`: the list, notifications, starting Claude in a project, one window for several projects, going to an agent in a background session, a terminal or another window, and what you see when `claude` is missing or answers nonsense. With the real `claude` 2.1.355 and Docker 29.10: a session in a container labelled like a dev container shows up in the list, under the right project.
+Tested on Linux in VS Code 1.117 (code-server), with a stand-in for `claude`: the list, notifications, starting Claude in a project, one window for several projects, going to an agent in a background session, a terminal or another window, and what you see when `claude` is missing or answers nonsense. With the real `claude` 2.1.355 and Docker 29.10: a session in a container labelled like a dev container shows up in the list, under the right project. Its edits, a subagent's edits and a notebook edit show up as changed files with the right diff, and edits in the container too. For these, the real `claude` ran against a stand-in for the model.
 
 One known gap: a chat that leaves a command running in the background ends its turn, and picks up again when the command is done. Collie then says twice that it has finished. `claude agents` doesn't tell the two apart (seen with 2.1.355).
 
@@ -63,6 +74,7 @@ Not tested yet:
 - [ ] macOS notifications
 - [ ] Bringing another window to the front
 - [ ] A real Dev Containers window: Collie runs in it, and a click finds it
+- [ ] Changed files on a Mac, and in a chat from the Claude Code panel
 
 ## Work on it
 

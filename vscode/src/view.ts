@@ -1,7 +1,9 @@
 // The Agents list.
 
+import * as path from "node:path";
 import * as vscode from "vscode";
 import { waitingShort, waitingText } from "./agents.ts";
+import type { Change } from "./changes.ts";
 import { shownBucket, type Bucket, type Entry } from "./ledger.ts";
 import { isInside, projectOf, titleOf } from "./projects.ts";
 
@@ -50,13 +52,25 @@ export function ago(ms: number): string {
   return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
 }
 
-type Node = { section: Bucket } | Row;
+/** One file under an agent. Without a change it says that there are none. */
+export interface FileNode {
+  row: Row;
+  change?: Change;
+  uri?: vscode.Uri;
+}
+
+type Node = { section: Bucket } | Row | FileNode;
 
 export class AgentsView implements vscode.TreeDataProvider<Node> {
   private rows: Row[] = [];
   private drawn = "";
+  private readonly filesOf: (row: Row) => Promise<FileNode[]>;
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;
+
+  constructor(filesOf: (row: Row) => Promise<FileNode[]>) {
+    this.filesOf = filesOf;
+  }
 
   show(rows: Row[]): void {
     this.rows = sortRows(rows);
@@ -67,11 +81,18 @@ export class AgentsView implements vscode.TreeDataProvider<Node> {
     this.changed.fire();
   }
 
-  getChildren(node?: Node): Node[] {
+  redraw(): void {
+    this.changed.fire();
+  }
+
+  async getChildren(node?: Node): Promise<Node[]> {
     if (!node) {
       return SECTIONS.filter((s) => this.rows.some((r) => r.bucket === s.bucket)).map((s) => ({ section: s.bucket }));
     }
-    return "section" in node ? this.rows.filter((r) => r.bucket === node.section) : [];
+    if ("section" in node) return this.rows.filter((r) => r.bucket === node.section);
+    if ("row" in node) return [];
+    const files = await this.filesOf(node);
+    return files.length ? files : [{ row: node }];
   }
 
   getTreeItem(node: Node): vscode.TreeItem {
@@ -83,7 +104,9 @@ export class AgentsView implements vscode.TreeDataProvider<Node> {
       item.description = String(this.rows.filter((r) => r.bucket === node.section).length);
       return item;
     }
-    const item = new vscode.TreeItem(node.title);
+    if ("row" in node) return this.fileItem(node);
+    const { Collapsed, None } = vscode.TreeItemCollapsibleState;
+    const item = new vscode.TreeItem(node.title, node.entry.agent.sessionId ? Collapsed : None);
     item.id = node.key;
     item.iconPath = node.entry.failed && node.bucket === "finished" ? FAILED : ICONS[node.bucket];
     item.description = this.describe(node);
@@ -94,6 +117,26 @@ export class AgentsView implements vscode.TreeDataProvider<Node> {
       (f) => f.uri.scheme !== "file" || isInside(node.entry.agent.cwd, f.uri.fsPath),
     );
     item.contextValue = ["agent", node.bucket, here ? "here" : "elsewhere"].join(" ");
+    return item;
+  }
+
+  private fileItem({ row, change, uri }: FileNode): vscode.TreeItem {
+    if (!change || !uri) {
+      const none = new vscode.TreeItem("No changed files");
+      none.id = `${row.key}:none`;
+      none.tooltip = "Collie sees the files Claude edits itself, not the ones its commands change.";
+      return none;
+    }
+    const item = new vscode.TreeItem(path.basename(change.file));
+    item.id = `${row.key}:${change.file}`;
+    item.iconPath = vscode.ThemeIcon.File;
+    item.resourceUri = uri;
+    const base = row.entry.agent.container?.folder ?? row.entry.agent.cwd;
+    const dir = path.dirname(isInside(change.file, base) ? path.relative(base, change.file) : change.file);
+    item.description = [change.kind === "edited" ? "" : change.kind, dir === "." ? "" : dir].filter(Boolean).join(" · ");
+    item.tooltip = change.file;
+    item.contextValue = change.kind === "deleted" ? "file deleted" : "file";
+    item.command = { command: "collie.openChange", title: "Show What Changed", arguments: [{ row, change, uri }] };
     return item;
   }
 
