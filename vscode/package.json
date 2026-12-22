@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "Every Claude Code agent in every project, in one list. The ones waiting for you come first.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,

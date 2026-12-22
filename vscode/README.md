@@ -44,6 +44,7 @@ Two things rest on more than that command:
 
 - **Titles.** A new chat is called something like `my-app-3f` until Claude Code gives it a title. Until then Collie shows your first message, which it reads from the transcript. That format is internal to Claude Code. If it changes, you see `my-app-3f` again.
 - **Where an agent runs.** Collie follows the agent's process up to the terminal or window that started it, with `ps`, or `/proc` in a container.
+- **Which chat you are looking at.** Collie doesn't notify you about the chat in the tab in front. It compares the tab's title with the chat's. A chat in the side bar has no tab, so you do get a notification for that one.
 - **Which window has a container open.** Collie reads the project's folder from the address VS Code gives the window. That format isn't documented. If it changes, the agents still show up, but a click can't find their window.
 
 ## What is proven
@@ -52,10 +53,13 @@ Seen on a Mac on 2026-12-22, with Collie 0.1.0, desktop VS Code and the Claude C
 
 Tested on Linux in VS Code 1.117 (code-server), with a stand-in for `claude`: the list, notifications, starting Claude in a project, one window for several projects, going to an agent in a background session, a terminal or another window, and what you see when `claude` is missing or answers nonsense. With the real `claude` 2.1.355 and Docker 29.10: a session in a container labelled like a dev container shows up in the list, under the right project.
 
+One known gap: a chat that leaves a command running in the background ends its turn, and picks up again when the command is done. Collie then says twice that it has finished. `claude agents` doesn't tell the two apart (seen with 2.1.355).
+
 Not tested yet:
 
 - [ ] A click on a chat in the Claude Code panel goes to the tab it is open in, and doesn't open it twice
 - [ ] Those chats move between Working, Needs you and Just finished
+- [ ] No notification for the chat in the tab in front
 - [ ] macOS notifications
 - [ ] Bringing another window to the front
 - [ ] A real Dev Containers window: Collie runs in it, and a click finds it

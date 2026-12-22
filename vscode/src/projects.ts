@@ -70,6 +70,12 @@ export function titleOf(a: Agent, configDir = defaultConfigDir()): string {
   return title || name;
 }
 
+/** Whether a tab with this label shows the chat with this title. Long labels end in "…". */
+export function isLabelOf(label: string, title: string): boolean {
+  const [l, t] = [label, title].map((s) => s.replace(/\s+/g, " ").trim()) as [string, string];
+  return l.endsWith("…") && l.length > 1 ? t.startsWith(l.slice(0, -1)) : l === t;
+}
+
 function isPlaceholder(name: string, cwd: string): boolean {
   const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return plain(name).replace(/-[a-z0-9]{2}$/, "") === plain(path.basename(cwd));

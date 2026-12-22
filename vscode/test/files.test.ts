@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, test } from "node:test";
 import { findClaude, listAgents, newestClaudeCode } from "../src/claude.ts";
-import { commonParent, isInside, projectOf, titleOf } from "../src/projects.ts";
+import { commonParent, isInside, isLabelOf, projectOf, titleOf } from "../src/projects.ts";
 import { Shared, speaker, type Win } from "../src/shared.ts";
 import { chain, whereIs } from "../src/where.ts";
 import type { Agent } from "../src/agents.ts";
@@ -54,6 +54,14 @@ test("a chat without a title is called by what was asked", () => {
   assert.equal(titleOf(agent({ cwd, sessionId: "s9", name: "my-app-3f" }), at("cfg")), "Fix the login page");
   assert.equal(titleOf(agent({ cwd, sessionId: "s9", name: "Login fix" }), at("cfg")), "Login fix");
   assert.equal(titleOf(agent({ cwd, sessionId: "none", name: "my-app-7a" }), at("cfg")), "my-app-7a");
+});
+
+test("a tab belongs to the chat whose title it carries", () => {
+  assert.equal(isLabelOf("Login fix ", "Login  fix"), true);
+  assert.equal(isLabelOf("Login fi…", "Login fix"), true);
+  assert.equal(isLabelOf("Login", "Login fix"), false);
+  assert.equal(isLabelOf("…", "Login fix"), false);
+  assert.equal(isLabelOf("Claude Code", "Login fix"), false);
 });
 
 test("finds claude where it is set, in the PATH, then inside the Claude Code extension", () => {

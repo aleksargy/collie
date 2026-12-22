@@ -7,7 +7,7 @@ import { childEnv, findClaude, listAgents, newestClaudeCode } from "./claude.ts"
 import { ContainerAgents, findDocker, folderOfAuthority } from "./containers.ts";
 import { step, type EventKind } from "./ledger.ts";
 import { oneWindow } from "./oneWindow.ts";
-import { isInside } from "./projects.ts";
+import { isInside, isLabelOf } from "./projects.ts";
 import { Shared, speaker, type Win } from "./shared.ts";
 import { AgentsView, toRow, type Row } from "./view.ts";
 import { ancestorsOf, whereIs } from "./where.ts";
@@ -47,7 +47,9 @@ class Collie implements vscode.Disposable {
   private lastProblem = "";
 
   constructor(context: vscode.ExtensionContext) {
-    this.shared = new Shared(context.globalStorageUri.fsPath);
+    // After an update, windows run the old Collie until they are reloaded. The number keeps the two from
+    // reading each other's files: raise it when what they share changes.
+    this.shared = new Shared(path.join(context.globalStorageUri.fsPath, "2"));
     this.extensions = path.dirname(context.extensionPath);
     this.log.info(`This window's files are ${this.place === undefined ? "on this computer" : `in the container of ${this.place}`}.`);
     this.tree = vscode.window.createTreeView("collie.agents", { treeDataProvider: this.view });
@@ -73,8 +75,10 @@ class Collie implements vscode.Disposable {
       on("collie.showLog", () => this.log.show()),
       vscode.window.onDidChangeWindowState(() => {
         void this.writeWindow();
+        this.seeOpenChat();
         this.checkInbox();
       }),
+      vscode.window.tabGroups.onDidChangeTabs(() => this.seeOpenChat()),
       vscode.window.onDidOpenTerminal(() => void this.writeWindow()),
       vscode.window.onDidCloseTerminal(() => void this.writeWindow()),
     );
@@ -107,6 +111,7 @@ class Collie implements vscode.Disposable {
       const recent = Date.now() - (this.shared.state()?.polledAt ?? 0) < HICCUP_MS;
       this.render(status === "ok" || status === undefined || (status === "error" && recent));
       await this.notify();
+      this.seeOpenChat();
       this.checkInbox();
     } catch (e) {
       this.log.error(e as Error);
@@ -190,11 +195,10 @@ class Collie implements vscode.Disposable {
       if (row.bucket !== "needs" && row.bucket !== "finished") continue;
       if (wanted === "needsYou" && event.kind === "finished") continue;
       if (!this.shared.claim(row.key, event.at)) continue;
-      if (vscode.window.state.focused && (await this.isInFront(row))) {
-        if (row.bucket === "finished") this.see([row]);
-        continue;
-      }
-      this.say(row, event.kind, windows.some((w) => w.focused));
+      const inFront = vscode.window.state.focused && (await this.isInFront(row));
+      this.log.info(`“${row.title}” (${row.key}): ${event.kind}${inFront ? ", but you are looking at it" : ""}`);
+      if (!inFront) this.say(row, event.kind, windows.some((w) => w.focused));
+      else if (row.bucket === "finished") this.see([row]);
     }
   }
 
@@ -211,19 +215,28 @@ class Collie implements vscode.Disposable {
     });
   }
 
-  /** Is the person looking at this agent right now? A chat tab doesn't say whose it is, so that part is a guess. */
+  /** Is the person looking at this agent right now? */
   private async isInFront(row: Row): Promise<boolean> {
-    const mine = this.attached.get(row.key);
-    if (mine && vscode.window.activeTerminal === mine) return true;
+    const terminal = vscode.window.activeTerminal;
+    if (terminal && this.attached.get(row.key) === terminal) return true;
+    if (this.isOpenChat(row)) return true;
     const where = whereIs(row.entry.agent, await ancestorsOf(row.entry.agent), await this.me(), []);
-    if (where.in === "terminal") return (await vscode.window.activeTerminal?.processId) === where.shell;
-    if (where.in !== "chat") return false;
-    const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
-    if (!(input instanceof vscode.TabInputWebview) || !/claude/i.test(input.viewType)) return false;
-    const claudeTabs = vscode.window.tabGroups.all
-      .flatMap((g) => g.tabs)
-      .filter((t) => t.input instanceof vscode.TabInputWebview && /claude/i.test(t.input.viewType));
-    return claudeTabs.length === 1;
+    return where.in === "terminal" && (await terminal?.processId) === where.shell;
+  }
+
+  /** Claude Code doesn't say which chat a tab holds, but the tab carries the chat's title. The side bar has none. */
+  private isOpenChat(row: Row): boolean {
+    const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+    if (!(tab?.input instanceof vscode.TabInputWebview) || !/claude/i.test(tab.input.viewType)) return false;
+    const { container, name } = row.entry.agent;
+    return container?.folder === this.place && [row.title, name ?? row.title].some((t) => isLabelOf(tab.label, t));
+  }
+
+  /** A finished chat is no longer news once its tab is in front. */
+  private seeOpenChat(): void {
+    if (!vscode.window.state.focused) return;
+    const open = this.rows.filter((r) => r.bucket === "finished" && this.isOpenChat(r));
+    if (open.length) this.see(open);
   }
 
   private see(rows: Row[]): void {
