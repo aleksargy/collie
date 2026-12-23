@@ -4,9 +4,10 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, test } from "node:test";
 import { findClaude, listAgents, newestClaudeCode } from "../src/claude.ts";
-import { isInside, isLabelOf, projectOf, titleOf, transcriptOf } from "../src/projects.ts";
+import { hostOf } from "../src/host.ts";
+import { isInside, isLabelOf, projectOf, repositoriesIn, titleOf, transcriptOf } from "../src/projects.ts";
 import { toRow } from "../src/rows.ts";
-import { lastWordIn, titleIn } from "../src/transcripts.ts";
+import { conversationIn, lastWordIn, titleIn } from "../src/transcripts.ts";
 import { Shared, speaker, type Win } from "../src/shared.ts";
 import { chain, whereIs } from "../src/where.ts";
 import { nameOf, type Agent } from "../src/agents.ts";
@@ -44,6 +45,13 @@ test("a folder is inside itself, but not inside one whose name starts the same",
   assert.equal(isInside("/a/b", "/a/b"), true);
 });
 
+test("Source Control gets a project's own repository and those right in it", () => {
+  for (const dir of ["all/.git", "all/one/.git", "all/two/deeper/.git", "all/node_modules/.git"]) fs.mkdirSync(at(dir), { recursive: true });
+  write(at("all/three/.git"), "gitdir: ../.git/modules/three\n");
+  assert.deepEqual(repositoriesIn(at("all")).sort(), [at("all"), at("all/one"), at("all/three")]);
+  assert.deepEqual(repositoriesIn(at("all/two")), [at("all/two/deeper")]);
+});
+
 test("a chat without a title is called by what was asked", () => {
   const cwd = at("My_App");
   const a = (sessionId: string, name?: string) => agent({ cwd, sessionId, ...(name === undefined ? {} : { name }) });
@@ -55,6 +63,51 @@ test("a chat without a title is called by what was asked", () => {
   assert.equal(titleOf(a("s9", "my-app-3f"), transcriptOf(a("s9"), at("cfg"))), "Fix the login page");
   assert.equal(titleOf(a("s9", "Login fix"), transcriptOf(a("s9"), at("cfg"))), "Login fix");
   assert.equal(titleOf(a("none", "my-app-7a"), transcriptOf(a("none"), at("cfg"))), "my-app-7a");
+  // These say nothing about the chat either.
+  assert.equal(titleOf(a("s9", "Local session (from a project)"), transcriptOf(a("s9"), at("cfg"))), "Fix the login page");
+  const titled = (text: string) => titleIn(write(at("asked.jsonl"), entry([{ type: "text", text }])));
+  assert.equal(titled(`@"/tmp/a b.png" <system-note>Hidden</system-note>\n<chat from="phone">\n <message id="1">Tidy up\nplease</message></chat>`), "Tidy up");
+  assert.equal(titled("<command-name>/clear</command-name>"), "");
+  assert.equal(titled("<ide_opened_file>x</ide_opened_file>"), "");
+});
+
+test("a conversation is what was said, and what Claude did right after", () => {
+  const line = (type: string, content: unknown, more = {}) => JSON.stringify({ type, timestamp: "2026-01-02T03:04:05Z", message: { content }, ...more });
+  const [text, tool] = [(t: string) => ({ type: "text", text: t }), (name: string) => ({ type: "tool_use", name })];
+  const file = write(
+    at("talk.jsonl"),
+    [
+      line("user", "Caveat", { isMeta: true }),
+      line("user", "Fix it"),
+      line("assistant", [tool("Read")]),
+      line("user", [{ type: "tool_result", content: "secret" }]),
+      line("assistant", [text("Found it."), tool("Edit"), tool("Edit"), tool("mcp__my_tracker__close_issue")]),
+      line("assistant", [text("A helper's words")], { isSidechain: true }),
+      '{"type":"assistant"',
+    ].join("\n"),
+  );
+  const when = Date.UTC(2026, 0, 2, 3, 4, 5);
+  const said = [
+    { who: "person", text: "Fix it", at: when, did: {} },
+    { who: "claude", text: "", at: when, did: { Read: 1 } },
+    { who: "claude", text: "Found it.", at: when, did: { Edit: 2, "close issue": 1 } },
+  ];
+  assert.deepEqual(conversationIn(file), said);
+  assert.deepEqual(conversationIn(file, 1), said.slice(-1));
+  assert.deepEqual(conversationIn(at("nowhere.jsonl")), []);
+});
+
+test("knows which program runs a chat outside VS Code, and where it is on claude.ai", () => {
+  const host = (about: object) => {
+    write(at("cfg/sessions/40.json"), JSON.stringify({ sessionId: "s1", ...about }));
+    return hostOf(agent(), at("cfg"));
+  };
+  assert.deepEqual(host({ entrypoint: "claude-desktop", bridgeSessionId: "session_01Ab" }), { kind: "claudeApp", url: "https://claude.ai/code/session_01Ab" });
+  assert.deepEqual(host({ entrypoint: "cli" }), { kind: "terminal" });
+  assert.deepEqual(host({ entrypoint: "sdk-py", bridgeSessionId: "../../evil" }), { kind: "other" });
+  // Another process had this number before.
+  assert.deepEqual(host({ entrypoint: "cli", sessionId: "s2" }), { kind: "other" });
+  assert.deepEqual(hostOf(agent({ pid: 41 }), at("cfg")), { kind: "other" });
 });
 
 test("an old chat has the last title it got, and one that the person gave it comes first", () => {

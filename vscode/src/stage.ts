@@ -6,11 +6,14 @@ import type { Container } from "./containers.ts";
 import { claudeIn, copyChats, findEntrance, nameLikeHere, shellIn, startContainer, wantsContainer, type Entrance } from "./entrance.ts";
 import { startScript, type OneWindow } from "./oneWindow.ts";
 import { projectOf } from "./projects.ts";
+import { showOnlyThoseOf } from "./repositories.ts";
 import { bringBack, putAway, type Tabs } from "./tabs.ts";
 import { readTrust, recordTrust, type Trust } from "./trust.ts";
 
 const TABS = "tabs:";
 const COPY_MS = 20_000;
+/** What starts the terminal of a project in a container. */
+const IN_CONTAINER = "/bin/sh";
 /** The first time, copy the chats of the last 30 days. Claude Code deletes older ones, unless someone changed that. */
 const FIRST_MINUTES = 30 * 24 * 60;
 
@@ -32,6 +35,8 @@ export interface Surroundings {
   claude: () => string | undefined;
   /** Whether the person wants the terminal next to the chat. */
   isSetUp: () => boolean;
+  /** The projects on the list. */
+  listed: () => string[];
   /** The project on show can be reached again, so its chat can be too. */
   onReachable: () => void;
 }
@@ -60,6 +65,8 @@ export class Stage implements vscode.Disposable {
   /** When each project's chats were last copied, and what is being copied now. */
   private readonly copiedAt = new Map<string, number>();
   private readonly copying = new Map<string, Copying>();
+  /** Puts Source Control in order after a change of the project. */
+  private sorting = Promise.resolve();
   /** While one project takes the place of another. */
   isBusy = false;
   private isReady = false;
@@ -79,7 +86,7 @@ export class Stage implements vscode.Disposable {
     this.disposables = [vscode.window.registerTerminalProfileProvider("collie.terminal", { provideTerminalProfile })];
     if (!this.isHere) return;
     this.disposables.push(
-      // Before Collie is ready, VS Code brings back some from the last time, and nobody knows whose they are.
+      // Those that are there before Collie is ready are looked at then.
       vscode.window.onDidOpenTerminal((t) => {
         if (this.root === undefined || !this.isReady || isHidden(t)) return;
         this.homes.set(t, this.root);
@@ -115,6 +122,8 @@ export class Stage implements vscode.Disposable {
         return false;
       }
       if (tabs) await this.around.memory.update(TABS + before, tabs);
+      // Nobody waits for it, but one after the other.
+      this.sorting = this.sorting.then(() => showOnlyThoseOf(root, before, this.around.memory)).catch((e: Error) => this.around.log.warn(`Source Control: ${e.message}`));
       await Promise.all([this.point(root), this.bringTabs(root)]);
       await this.showTerminal(root);
       return true;
@@ -126,6 +135,7 @@ export class Stage implements vscode.Disposable {
   /** From now on, new chats start in this project. True if they couldn't until now: its container was stopped, or the person hadn't said that they trust it. */
   async point(root: string): Promise<boolean> {
     const { one } = this.around;
+    if (!this.isReady) for (const t of vscode.window.terminals) this.recognize(t);
     this.isReady = true;
     const way = await this.enter(root);
     this.entrance = way === "unreachable" ? undefined : way;
@@ -212,6 +222,18 @@ export class Stage implements vscode.Disposable {
     terminal.show(true);
   }
 
+  /** When VS Code restarts its extensions, after an update for example, the terminals stay. They say where they were opened. */
+  private recognize(t: vscode.Terminal): void {
+    if (isHidden(t)) return;
+    const { name, cwd, shellPath } = t.creationOptions as vscode.TerminalOptions;
+    const folder = typeof cwd === "string" ? cwd : cwd?.fsPath;
+    const isIts = (root: string) => root === folder || (folder === undefined && shellPath === IN_CONTAINER && name === projectOf(root).name);
+    const root = this.around.listed().find(isIts);
+    if (root === undefined) return;
+    this.homes.set(t, root);
+    this.latest.set(root, t);
+  }
+
   private terminalHere(): vscode.TerminalOptions {
     const { root } = this;
     if (root === undefined) return {};
@@ -219,7 +241,7 @@ export class Stage implements vscode.Disposable {
     const look = { name: projectOf(root).name, isTransient: true };
     if (!this.entrance) return { ...look, cwd: root };
     // When the container stops, VS Code would show an error with all of this in it. Collie says it better.
-    return { ...look, shellPath: "/bin/sh", shellArgs: ["-c", '"$@"; exit 0', "sh", ...shellIn(this.entrance)] };
+    return { ...look, shellPath: IN_CONTAINER, shellArgs: ["-c", '"$@"; exit 0', "sh", ...shellIn(this.entrance)] };
   }
 
   /** What to run for Claude Code in a terminal, if the project is in a container. */

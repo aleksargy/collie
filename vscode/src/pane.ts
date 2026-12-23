@@ -70,8 +70,8 @@ export interface Pane {
   sections: Section[];
   /** After how many days without a word a chat goes to the archive by itself. 0 for never. */
   archiveAfter: number;
-  /** How many chats are at work, wait or have finished in projects that aren't listed. */
-  elsewhere: number;
+  /** The chats that are at work, wait or have finished in projects that aren't listed. */
+  elsewhere: Chat[];
   systemNotifications: boolean;
   isMac: boolean;
   panes: Panes;
@@ -88,7 +88,7 @@ export type Click =
   | { do: "open" | "seen" | "chatChanges"; root: string; name: string }
   | { do: "archive"; root: string; name: string; on: boolean }
   | { do: "archiveAfter"; days: number }
-  | { do: "go" | "newChat" | "openAlone" | "moveToGroup" | "takeOff" | "updateNotes"; root: string }
+  | { do: "add" | "go" | "newChat" | "openAlone" | "moveToGroup" | "takeOff" | "updateNotes"; root: string }
   | { do: "notify"; root: string; value: Notify }
   | { do: "openNote" | "stopCopy" | "deleteNote"; root: string; id: string }
   | { do: "shareNote"; root: string; id: string; to: string; on: boolean }
@@ -105,8 +105,10 @@ export interface Drawing {
   problem?: string;
 }
 
-export interface Facts extends Omit<Pane, "waiting" | "sections"> {
+export interface Facts extends Omit<Pane, "waiting" | "sections" | "elsewhere"> {
   rows: Row[];
+  /** Those to show of projects that aren't listed. */
+  elsewhere: Row[];
   /** Those in the archive that are still running. */
   archived: Row[];
   notebook: NotebookContent;
@@ -126,7 +128,7 @@ export function listedProjects(chosen: string[], groups: Groups): string[] {
 }
 
 export function paneOf(facts: Facts): Pane {
-  const { notebook, chosen, now, archiveAfter, elsewhere, systemNotifications, isMac, panes, isCalm, isRestricted } = facts;
+  const { notebook, chosen, now, archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted } = facts;
   const rows = sortRows([...facts.rows]);
   const groups: Groups = notebook.groups;
   const roots = listedProjects(chosen, groups);
@@ -138,7 +140,8 @@ export function paneOf(facts: Facts): Pane {
   return {
     waiting: rows.filter((r) => r.bucket === "needs").map((r) => chatOf(r, now)),
     sections: sections.filter((s) => s.projects.length),
-    archiveAfter, elsewhere, systemNotifications, isMac, panes, isCalm, isRestricted,
+    elsewhere: sortRows([...facts.elsewhere]).map((r) => chatOf(r, now)),
+    archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted,
   }; // prettier-ignore
 }
 

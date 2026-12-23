@@ -63,17 +63,75 @@ export function firstPromptIn(file: string): string {
     if (!line.includes('"user"')) continue;
     const { type, isMeta, isSidechain, message } = parse(line);
     if (type !== "user" || isMeta || isSidechain) continue;
-    const content = (message as { content?: string | { type: string; text: string }[] } | undefined)?.content ?? [];
-    const texts = typeof content === "string" ? [content] : content.filter((b) => b.type === "text").map((b) => b.text);
-    // Editors put context in tags before the person's own words.
-    const own = texts.map((t) => t.trim()).find((t) => t && !t.startsWith("<"));
+    const own = wordsIn(message);
     if (own) return shorten(own.split("\n")[0]!);
   }
   return "";
 }
 
+interface Block {
+  type: string;
+  text?: string;
+  name?: string;
+}
+
+function blocksIn(message: unknown): Block[] {
+  const content = (message as { content?: string | Block[] } | undefined)?.content ?? [];
+  return typeof content === "string" ? [{ type: "text", text: content }] : content;
+}
+
+/** What the person said in this message. Empty if it holds something else, like the result of a tool. */
+function wordsIn(message: unknown): string {
+  const texts = blocksIn(message).flatMap((b) => (b.type === "text" && b.text?.trim()) || []);
+  // Editors put context in tags before the person's own words. Commands like /clear are in tags too.
+  const own = texts.find((t) => !WRAPPED.test(t));
+  if (own) return own;
+  // A program that passes on what someone said elsewhere can put all of it in tags.
+  const passedOn = texts.find((t) => !/^<(ide|system|command|local-command)[-_]/.test(t)) ?? "";
+  return passedOn.replace(ATTACHED, "").replace(/<((?:ide|system)[-_][\w-]*)\b[^]*?<\/\1>/gi, "").replace(/<\/?[a-z][^<>]*>/gi, "").replace(/\s*\n\s*/g, "\n").trim();
+}
+
+/** Files that come before the words, like @"/tmp/picture.png". */
+const ATTACHED = /^(@("[^"]*"|\S+)\s+)+/;
+const WRAPPED = /^(@("[^"]*"|\S+)\s+)*<[a-z]/i;
+
+/** Something that was said, and what Claude did right after. */
+export interface Said {
+  who: "person" | "claude";
+  text: string;
+  at: number | undefined;
+  /** The tools that Claude used, and how often. */
+  did: Record<string, number>;
+}
+
+/** The last things said in a chat, up to `most`. */
+export function conversationIn(file: string, most = 40): Said[] {
+  const said: Said[] = [];
+  for (const line of readEnd(file, FAR_ENOUGH).split("\n")) {
+    if (!/"type":"(user|assistant)"/.test(line)) continue;
+    const { type, isMeta, isSidechain, message, timestamp } = parse(line);
+    if (isMeta || isSidechain) continue;
+    const at = Date.parse(String(timestamp)) || undefined;
+    if (type === "user") {
+      const text = wordsIn(message);
+      if (text) said.push({ who: "person", text, at, did: {} });
+    } else if (type === "assistant") {
+      for (const block of blocksIn(message)) {
+        const text = block.type === "text" ? block.text?.trim() : "";
+        if (text) said.push({ who: "claude", text, at, did: {} });
+        if (block.type !== "tool_use" || !block.name) continue;
+        if (said.at(-1)?.who !== "claude") said.push({ who: "claude", text: "", at, did: {} });
+        const { did } = said.at(-1)!;
+        const tool = block.name.replace(/^mcp__.*__/, "").replace(/_/g, " ");
+        did[tool] = (did[tool] ?? 0) + 1;
+      }
+    }
+  }
+  return said.slice(-most);
+}
+
 /** Empty for a line cut off by the size limit, or a format this version doesn't know. */
-function parse(line: string): Record<string, unknown> {
+export function parse(line: string): Record<string, unknown> {
   try {
     return (JSON.parse(line) ?? {}) as Record<string, unknown>;
   } catch {

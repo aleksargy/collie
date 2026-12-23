@@ -32,6 +32,8 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | Give a project a window of its own | Right-click it and choose **Open in a window of its own** |
 | Go to a chat | Click it. To see the chats of another project, click the arrow in front of the project. In a notification, click **Show Me** |
 | Carry on with an older chat | Click it and write something. If the project has many chats, the older ones are under **… more**, and those of more than 14 days ago under **Archive** |
+| Read a chat that runs outside VS Code | Click it. A tab shows what was said, and where to write in it |
+| See a chat of a project that isn't on the list | Look under **Not on your list**. Click the chat, or **+ Add** to have its project on the list |
 | Start a chat | Click **+ New chat**. For another project, right-click it and choose **New chat** |
 | See what changed in a project | Look at **Source Control**, below the files |
 | See what one chat changed | Right-click it and choose **Show what it changed** |
@@ -112,6 +114,12 @@ A chat goes to its project's archive when nothing has happened in it for 14 days
 
 What counts is when you or Claude last said something in the chat. So a click only opens it: it keeps its place on the list, or stays in the archive, until you write something. A chat also comes out of the archive by itself as soon as it works or needs you, so you can't miss anything. That is why you can't archive a chat that is working or waiting.
 
+### Chats outside VS Code
+
+Claude Code also runs in terminals of their own, and in the Claude app. The Claude app's include the chats that a project on claude.ai starts on your computer, and those have no terminal at all. Collie can't bring such a chat into its window, because then two programs would write in the same chat. So a click opens a tab with the last things said in it, which keeps up with the chat. If the chat can be reached on claude.ai, the tab has a link to it.
+
+A chat like that often runs in a folder that isn't on your list. While it works, needs you or has just finished, it shows up at the end, under **Not on your list**, with the name of its folder.
+
 ### What one chat changed
 
 **Show what it changed** compares the files as they were before the chat first touched them, whether or not you have committed since, with the files as they are now. So if another chat or you changed the same file later, that shows up too. It has the files that Claude and its subagents edit themselves, but not what their commands change, such as a formatter or `git checkout`. Source Control has the full picture of a project. For a chat in a dev container, the container has to be running.
@@ -158,6 +166,8 @@ Some things rest on more than that command:
 - **What an agent changed.** Collie reads the edits from the transcript, and the earlier version of a file from the copy Claude Code keeps for [rewinding](https://code.claude.com/docs/en/checkpointing). There is no such copy for a subagent's edits, so there it takes the last commit from before the edit. The formats are internal to Claude Code. If they change, Collie says that the chat left no changed files.
 - **Where notes are.** Claude Code documents the folder and `MEMORY.md`. The name it gives a project's folder isn't documented. If that changes, notes don't show up or arrive. Notes in another place, set with `autoMemoryDirectory`, aren't found.
 - **Where an agent runs.** Collie follows the agent's process up to the terminal or window that started it, with `ps`, or `/proc` in a container.
+- **Which program runs a chat outside VS Code.** Claude Code keeps a file about each of its processes, under `~/.claude/sessions`, which says that, and the chat's number on claude.ai. It isn't documented. If it changes, Collie says "another program" and has no link.
+- **Source Control.** VS Code keeps the repositories of folders inside a project when the project leaves the window. Collie closes them then, and opens them again when you come back, through VS Code's own Git extension.
 - **Which chat you are looking at.** For a chat in a tab, Collie compares the tab's title with the chat's. For Claude Code's pane, it remembers the last chat it opened there or saw starting.
 - **Opening a chat in Claude Code's pane.** Collie calls the command that Claude Code's own list of chats uses. It isn't documented. If it changes, chats may open in a tab, or not at all.
 - **Starting chats in the right project.** Claude Code starts every chat in the first folder of a window ([issue 104879](https://github.com/anthropics/claude-code/issues/104879)). In Collie's window that is an empty, hidden folder that never changes. Collie's script, which Claude Code starts its chats through, goes to the project first, or into its container. The setting for that is documented, but what Claude Code passes to the script isn't. While the setting is on, chats can't read what you ran in VS Code's terminals (looked up in 2.1.355).
@@ -192,6 +202,10 @@ Tested the same way with Collie 0.9.0: the tabs; Source Control below the files,
 
 Tested the same way with Collie 0.9.1: the list of chats under every project, in the order of their last message; opening a chat of the project on show, of another one and from the archive, which changes neither its place nor its time; writing in one, which does; taking one out of the archive; the same in a container; what a chat changed that isn't open, on this computer and in a container; updating from 0.9.0, where a chat archived there stays in the archive; and a narrow pane.
 
+Tested the same way with Collie 0.9.2: Source Control for a folder that holds seven other projects, for one of these, and back; one terminal for each project after VS Code has restarted its extensions, also for a project in a container; chats outside VS Code, of `claude` in a terminal and of one that says it is the Claude app's, in a listed project and in one that isn't, while they work, when they are done and when they have ended; HTML in such a chat, which can't run or load anything; the link to claude.ai, with an invented number; the list of projects to choose from, without Collie's own folder; an update from 0.9.1 in an open window with its button "Restart Extensions", after which every project has the terminal it had; and setting up from an empty VS Code.
+
+Looked up on a Mac on 2026-12-23, with Claude Code 2.1.357: a chat that a project on claude.ai started there runs in the Claude app, without a terminal, and Claude Code's file about it says `claude-desktop` and has its number on claude.ai.
+
 Known gaps: a chat that is done within 3 seconds goes straight to the quiet ones, without a notification. And a chat that leaves a command running in the background ends its turn, and picks up again when the command is done. Collie then says twice that it has finished. `claude agents` doesn't tell the two apart (seen with 2.1.355).
 
 Not tested yet:
@@ -204,6 +218,8 @@ Not tested yet:
 - [ ] A real Dev Containers window next to Collie's: going there, and closing it
 - [ ] The archive with a real dev container
 - [ ] Notes on a Mac, and with a real dev container
+- [ ] Chats outside VS Code on a Mac: reading one, and its link to claude.ai
+- [ ] Source Control and the terminals of 0.9.2 on a Mac
 - [ ] Claude makes good use of a shared note
 - [ ] The light themes since Collie 0.5.0
 

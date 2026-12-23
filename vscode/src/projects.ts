@@ -56,12 +56,20 @@ function gitDirOf(root: string): string {
   return path.resolve(root, /^gitdir: (.+)$/m.exec(fs.readFileSync(git, "utf8"))?.[1] ?? ".git");
 }
 
+/** The project's own repository, and those of the folders right in it. That is as far as VS Code looks when it opens a folder. */
+export function repositoriesIn(root: string): string[] {
+  const inside = fs.readdirSync(root, { withFileTypes: true }).filter((f) => f.isDirectory() && f.name !== "node_modules");
+  return [root, ...inside.map((f) => path.join(root, f.name))].filter((dir) => fs.existsSync(path.join(dir, ".git")));
+}
+
 export function isInside(child: string, parent: string): boolean {
   const rel = path.relative(parent, child);
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
 
 const titles = new Map<string, string>();
+/** What every chat is called that a project on claude.ai starts on this computer. */
+const FROM_A_PROJECT = "Local session (from a project)";
 
 /**
  * The agent's name. Claude Code calls a new chat something like `my-app-3f` until it has a title, and
@@ -69,7 +77,7 @@ const titles = new Map<string, string>();
  */
 export function titleOf(a: Agent, transcript = transcriptOf(a)): string {
   const name = a.name ?? path.basename(ownFolder(a));
-  if (a.name && !isPlaceholder(a.name, ownFolder(a))) return a.name;
+  if (a.name && a.name !== FROM_A_PROJECT && !isPlaceholder(a.name, ownFolder(a))) return a.name;
   if (!a.sessionId) return name;
   let title = titles.get(a.sessionId);
   if (title === undefined) {

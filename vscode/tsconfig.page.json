@@ -7,11 +7,13 @@
       "dom.iterable"
     ],
     "types": [
-      "node"
+      "node",
+      "vscode"
     ]
   },
   "include": [
-    "src/panePage.ts"
+    "src/panePage.ts",
+    "src/readingPage.ts"
   ],
   "exclude": []
 }

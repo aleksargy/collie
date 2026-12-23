@@ -11,6 +11,8 @@ export const ALWAYS: Settings = {
   "terminal.integrated.enablePersistentSessions": false,
   // It would open one by itself, sometimes before it knows where Collie's terminals go. Collie opens the right one.
   "terminal.integrated.hideOnStartup": "whenEmpty",
+  // Source Control is in Collie's side bar. The number on Collie's icon is for chats that need you, not for changed files.
+  "scm.countBadge": "off",
 };
 
 /** Takes away what VS Code shows around the work, for people who want it calm. */

@@ -77,6 +77,9 @@ test("finds the folder behind Claude Code's name for it", () => {
   assert.deepEqual(foldersNamed(dirNameOf(project("gone"))), []);
   fs.mkdirSync(path.join(project("shop"), "src"), { recursive: true });
   assert.equal(rootOf(dirNameOf(path.join(project("shop"), "src"))), project("shop"));
+  // That of Collie's window is a link to the notes of the project on show.
+  fs.mkdirSync(path.join(project("window-1a2b"), ".collie"), { recursive: true });
+  assert.equal(rootOf(dirNameOf(path.join(project("window-1a2b"), ".collie"))), undefined);
 });
 
 test("in a container, only its own project counts", () => {

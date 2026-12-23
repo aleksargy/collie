@@ -183,7 +183,8 @@ export function rootOf(dir: string, container?: Container): string | undefined {
   }
   const known = roots.get(dir);
   if (known && fs.existsSync(known)) return known;
-  const found = foldersNamed(dir);
+  // The empty folder of Collie's window has a link to the notes of the project on show.
+  const found = foldersNamed(dir).filter((f) => !/[\\/]window-\w+[\\/]\.collie$/.test(f));
   const folder = found.find((f) => fs.existsSync(path.join(f, ".git"))) ?? found[0];
   const root = folder && projectOf(folder).root;
   if (root) roots.set(dir, root);

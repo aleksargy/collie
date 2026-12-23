@@ -23,6 +23,7 @@
     "test"
   ],
   "exclude": [
-    "src/panePage.ts"
+    "src/panePage.ts",
+    "src/readingPage.ts"
   ]
 }

@@ -1,0 +1,32 @@
+/* The tab for reading a chat. The colours are in themes.css. */
+
+* { box-sizing: border-box; }
+body {
+  max-width: 860px; margin: 0 auto; padding: 0 24px 20px;
+  background: var(--base); color: var(--text);
+  font: 13.5px/1.55 var(--vscode-font-family, system-ui), sans-serif;
+}
+/* The page behind the column has VS Code's colour otherwise. */
+html:has([data-theme]) { background: var(--base); }
+header { position: sticky; top: 0; margin: 0 -24px 8px; padding: 12px 24px 10px; background: var(--base); border-bottom: 1px solid var(--line); }
+h1 { margin: 0; font-size: 15px; }
+header p { margin: 2px 0 0; color: var(--quiet); }
+a { color: var(--accent); }
+article { padding: 8px 0; }
+article > h2 { margin: 0 0 2px; font-size: 12px; font-weight: 600; color: var(--quiet); }
+.person { padding: 8px 12px; border-radius: 6px; background: var(--surface); }
+.plain { white-space: pre-wrap; }
+.words { overflow-wrap: break-word; }
+.words > :first-child { margin-top: 0; }
+.words > :last-child { margin-bottom: 0; }
+img { display: none; } /* they can't load here */
+.words :is(h1, h2, h3, h4) { margin: 12px 0 4px; font-size: 14px; }
+code, pre { font: 12.5px/1.5 var(--vscode-editor-font-family, ui-monospace), Menlo, monospace; }
+code { padding: 1px 4px; border-radius: 3px; background: var(--surface); }
+pre { padding: 8px 10px; border-radius: 6px; background: var(--surface); overflow-x: auto; }
+pre code { padding: 0; }
+table { display: block; overflow-x: auto; border-collapse: collapse; }
+th, td { padding: 3px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--quiet); }
+.quiet { margin: 4px 0 0; color: var(--quiet); }
+footer { padding-top: 10px; }

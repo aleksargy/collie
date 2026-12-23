@@ -33,7 +33,7 @@ const facts = (rows: Row[], notebook: Partial<NotebookContent> = {}, more: Parti
   notifyOf: (root) => (root === "/p/blog" ? "off" : "all"),
   now: 100 * MIN,
   archiveAfter: 14,
-  elsewhere: 0,
+  elsewhere: [],
   systemNotifications: true,
   isMac: true,
   panes: "inPlace",
@@ -64,6 +64,13 @@ test("lists only what someone chose, or put into a group", () => {
   const notes: Note[] = [{ root: "/p/noted", dir: "x", file: "a.md", text: "x", title: "a", description: "" }];
   const f = facts(rows, { notes, groups: { Work: ["/p/grouped"] } }, { chosen: ["/p/shop", "/p/grouped"] });
   assert.deepEqual(projectsOf(f).map((p) => p.name), ["grouped", "shop"]);
+});
+
+test("chats of projects that aren't listed say where they are", () => {
+  const elsewhere = [row("/p/api", "old", "working", 9), row("/p/blog", "new", "finished", 2)];
+  const pane = paneOf(facts([], {}, { chosen: ["/p/shop"], elsewhere }));
+  assert.deepEqual(pane.elsewhere.map((c) => [c.project, c.title, c.text]), [["blog", "new", "finished · 2m"], ["api", "old", "working · 9m"]]);
+  assert.deepEqual(pane.sections.flatMap((s) => s.projects.flatMap((p) => p.chats)), []);
 });
 
 test("a chat that failed says so", () => {

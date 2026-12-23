@@ -150,7 +150,21 @@ function projectsPage(pane: Pane): Child[] {
     ...sections.flatMap((s) => [isGrouped && heading(s), ...s.projects.map(projectRow)]),
     !sections.length && pane.panes !== "untouched" && el("p", { class: "empty" }, "No projects yet. Choose the ones you work on."),
     button("pick", "act", () => send({ do: "pickProjects" }), "+ Choose projects…"),
-    pane.elsewhere > 0 && button("elsewhere", "act", () => send({ do: "pickProjects" }), `${plural(pane.elsewhere, "chat")} in projects not on this list…`),
+    ...elsewhere(pane.elsewhere),
+  ];
+}
+
+/** Chats that have something to say, in projects that aren't on the list. */
+function elsewhere(chats: Chat[]): Child[] {
+  const roots = [...new Set(chats.map((c) => c.root))];
+  if (!roots.length) return [];
+  return [
+    el("h2", {}, "Not on your list"),
+    ...roots.map((root) => {
+      const own = chats.filter((c) => c.root === root);
+      const add = button(`add:${root}`, "act end", () => send({ do: "add", root }), "+ Add");
+      return el("section", { class: "project" }, el("div", { class: "row", title: root }, el("span", { class: "what" }, el("b", {}, own[0]!.project)), add), ...own.map((c) => chatRow(c)));
+    }),
   ];
 }
 
@@ -263,14 +277,15 @@ function summary({ chats, place }: Project): Child {
   return el("span", { class: `end ${state}` }, `${MARKS[state]} ${text}`);
 }
 
-function chatRow({ root, name, title, state, text }: Chat, isArchived: boolean): HTMLElement {
+/** Without `isArchived`, the chat has no archive to go to. */
+function chatRow({ root, name, title, state, text }: Chat, isArchived?: boolean): HTMLElement {
   const row = button(`chat:${name}`, `row chat ${state}`, () => send({ do: "open", root, name }), mark(MARKS[state]), el("span", { class: "what" }, title), el("span", { class: "end" }, text));
   row.title = title;
   return onRightClick(
     row,
     ["Show what it changed", () => send({ do: "chatChanges", root, name })],
     !isArchived && (state === "finished" || state === "failed") && ["Mark as seen", () => send({ do: "seen", root, name })],
-    state !== "working" && state !== "needs" && [isArchived ? "Take out of the archive" : "Archive", () => send({ do: "archive", root, name, on: !isArchived })],
+    isArchived !== undefined && state !== "working" && state !== "needs" && [isArchived ? "Take out of the archive" : "Archive", () => send({ do: "archive", root, name, on: !isArchived })],
   );
 }
 

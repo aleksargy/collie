@@ -8,6 +8,7 @@ import { childEnv, findClaude, listAgents, newestClaudeCode } from "./claude.ts"
 import { ContainerAgents, findDocker, folderOfAuthority } from "./containers.ts";
 import { readFolders } from "./groups.ts";
 import { changesFor } from "./calm.ts";
+import { hostOf } from "./host.ts";
 import { CLAUDE_CODE, RoomForFiles, WRAPPER, bringChanges, openChat, openChatBar, putBack, putInPlace } from "./layout.ts";
 import { canArchive, isArchived, lastOf, step, type EventKind } from "./ledger.ts";
 import { appOf, MacNotifier, showPlain } from "./macNotifier.ts";
@@ -17,7 +18,8 @@ import { OneWindow, TITLE } from "./oneWindow.ts";
 import { listedProjects, paneOf, readDays, readNotify, type Click, type Drawing, type Notify, type OldChat } from "./pane.ts";
 import { PaneView } from "./paneView.ts";
 import { pickProjects } from "./pickProjects.ts";
-import { branchOf, isInside, isLabelOf, projectOf } from "./projects.ts";
+import { branchOf, isInside, isLabelOf, projectOf, transcriptOf } from "./projects.ts";
+import { Reading } from "./reading.ts";
 import { isBlank, toRow, type Row } from "./rows.ts";
 import { OPENING_KEEP_MS, Shared, speaker, type Win } from "./shared.ts";
 import { Stage } from "./stage.ts";
@@ -88,6 +90,7 @@ class Collie implements vscode.Disposable {
   private readonly changes = new Changes();
   private readonly notebook: NotebookPane;
   private readonly pane: PaneView;
+  private readonly reading: Reading;
   private readonly memory: vscode.Memento;
   private readonly settings: string[];
   private one: OneWindow;
@@ -148,6 +151,7 @@ class Collie implements vscode.Disposable {
       docker: () => this.docker(),
       claude: () => this.bundledClaude(),
       isSetUp: () => this.shared.isSetUp,
+      listed: () => this.listed(),
       onReachable: () => void this.showLastChat(),
     });
     this.isReady = !this.stage.isHere;
@@ -174,6 +178,16 @@ class Collie implements vscode.Disposable {
       click: (click) => this.clicked(click),
       onShow: () => this.notebook.tick(),
     });
+    this.reading = new Reading({
+      extension: context.extensionUri,
+      theme: () => this.theme,
+      stateOf: (key) => {
+        const row = this.known.find((r) => r.key === key);
+        if (!row) return undefined;
+        const { bucket, entry } = row;
+        return `Claude ${{ needs: waitingText(entry.agent), working: "is working", finished: "is done", quiet: "is done" }[bucket]}.`;
+      },
+    });
     this.bar.name = "Collie";
     this.bar.command = "collie.show";
 
@@ -183,6 +197,7 @@ class Collie implements vscode.Disposable {
       this.log,
       this.notebook,
       this.pane,
+      this.reading,
       this.stage,
       this.bar,
       on("collie.show", () => this.showPane()),
@@ -253,6 +268,7 @@ class Collie implements vscode.Disposable {
       if (this.stage.isHere) await this.rememberChat();
       this.notebook.tick();
       this.pane.draw();
+      await this.reading.draw();
       const docker = this.stage.isHere && this.docker();
       if (docker) await this.stage.look(await this.containers.open(docker, Date.now()));
       if (this.stage.isHere && this.isReady) void this.stage.prepare(this.listed());
@@ -358,9 +374,14 @@ class Collie implements vscode.Disposable {
     return [...this.rows, ...this.archived];
   }
 
+  /** Also those of projects that aren't listed. */
+  private get known(): Row[] {
+    return [...this.shownRows, ...this.elsewhere];
+  }
+
   /** `name` is as in `nameOf`. */
   private rowOf(name: string): Row | undefined {
-    return this.shownRows.find((r) => nameOf(r.entry.agent) === name);
+    return this.known.find((r) => nameOf(r.entry.agent) === name);
   }
 
   // Notifications
@@ -554,8 +575,12 @@ class Collie implements vscode.Disposable {
     return readFolders(this.config.get("projects"), os.homedir());
   }
 
+  private get theme(): Theme {
+    return this.newTheme ?? readTheme(this.config.get("theme"));
+  }
+
   private drawing(): Drawing {
-    const theme = this.newTheme ?? readTheme(this.config.get("theme"));
+    const { theme } = this;
     if (this.status === "noClaude") {
       return { theme, problem: "Collie can't find Claude Code on this computer. Install the Claude Code extension or the claude command. If you have it, put its path in the setting “Collie: Claude Path”." };
     }
@@ -577,7 +602,8 @@ class Collie implements vscode.Disposable {
         notifyOf: (root) => this.notifyOf(root),
         now: Date.now(),
         archiveAfter: this.archiveAfter,
-        elsewhere: this.elsewhere.filter((r) => r.bucket !== "quiet").length,
+        // One that has finished stays while it is open for reading.
+        elsewhere: this.elsewhere.filter((r) => r.bucket !== "quiet" || r.key === this.reading.key),
         systemNotifications: this.config.get("systemNotifications", true),
         isMac: process.platform === "darwin",
         panes: this.shared.panes,
@@ -613,7 +639,7 @@ class Collie implements vscode.Disposable {
   /** Someone clicked in the pane. Projects and chats that Collie doesn't know are ignored. */
   private async clicked(click: Click): Promise<void> {
     try {
-      if ("root" in click && !this.listed().includes(click.root)) return;
+      if ("root" in click && !this.listed().includes(click.root) && !this.elsewhere.some((r) => r.root === click.root)) return;
       switch (click.do) {
         case "open": {
           const row = this.rowOf(click.name);
@@ -628,7 +654,7 @@ class Collie implements vscode.Disposable {
         }
         case "chatChanges": {
           const author = await this.authorOf(click.root, click.name);
-          if (author && this.stage.isHere && click.root !== this.here) await this.go(click.root);
+          if (author && this.stage.isHere && click.root !== this.here && this.listed().includes(click.root)) await this.go(click.root);
           if (author) await this.showChanges(author);
           break;
         }
@@ -637,6 +663,9 @@ class Collie implements vscode.Disposable {
           break;
         case "archiveAfter":
           await this.config.update("archiveAfterDays", readDays(click.days), vscode.ConfigurationTarget.Global);
+          break;
+        case "add":
+          await this.add(click.root);
           break;
         case "go":
           await this.go(click.root);
@@ -750,6 +779,13 @@ class Collie implements vscode.Disposable {
     await this.config.update("projects", roots, vscode.ConfigurationTarget.Global);
   }
 
+  private async add(root: string): Promise<void> {
+    if (this.listed().includes(root)) return;
+    await this.setChosen([...this.chosen, root]);
+    this.render(true);
+    this.pane.draw();
+  }
+
   private async takeOff(root: string): Promise<void> {
     await this.setChosen(this.chosen.filter((r) => r !== root));
     await this.notebook.leaveGroup(root);
@@ -758,7 +794,7 @@ class Collie implements vscode.Disposable {
   }
 
   private knownProjects(): string[] {
-    return [...this.openProjects(), ...[...this.rows, ...this.archived, ...this.elsewhere].map((r) => r.root)];
+    return [...this.openProjects(), ...this.known.map((r) => r.root)];
   }
 
   // Putting the panes in place
@@ -965,6 +1001,7 @@ class Collie implements vscode.Disposable {
       if (mine !== this.turns) return;
       const start = Date.now();
       try {
+        this.reading.dispose();
         await this.rememberChat();
         const isThere = await this.stage.show(root);
         if (mine === this.turns) this.going = undefined;
@@ -1119,6 +1156,7 @@ class Collie implements vscode.Disposable {
     this.log.info(`Going to “${row.title}” (${row.key}), found in: ${where.in}`);
     // A background chat can be opened anywhere, so open it with the rest of its project.
     if (row.root !== this.here && (where.in === "background" || (this.stage.isHere && (where.in === "chat" || where.in === "terminal")))) {
+      await this.add(row.root); // this window only shows projects on the list
       await this.go(row.root, row.key);
       return;
     }
@@ -1148,13 +1186,22 @@ class Collie implements vscode.Disposable {
           void vscode.window.showInformationMessage(`“${row.title}” runs in the background, outside this container. Open a normal VS Code window to see it.`);
           return;
         }
-        const go = "Open the Project";
-        const text = `“${row.title}” runs in a terminal outside VS Code, in ${agent.cwd}.`;
-        const isHere = row.root === this.here;
-        if ((await vscode.window.showInformationMessage(text, ...(isHere ? [] : [go]))) === go) await this.go(row.root);
+        if (this.stage.isHere && row.root !== this.here && this.listed().includes(row.root)) await this.go(row.root);
+        await this.read(row);
         break;
       }
     }
+  }
+
+  /** Shows a chat that this window can't open: what was said in it, and where it is. */
+  private async read({ key, title, entry: { agent } }: Row): Promise<void> {
+    const { kind, url } = hostOf(agent);
+    const where = {
+      claudeApp: "This chat runs in the Claude app, not in VS Code. You can read along here.",
+      terminal: `This chat runs in a terminal outside VS Code, in ${agent.cwd.replace(os.homedir(), "~")}. You can read along here.`,
+      other: "Another program runs this chat, outside VS Code. You can read along here.",
+    }[kind];
+    await this.reading.show({ key, title, file: this.transcriptOf(agent) ?? transcriptOf(agent), where, ...(url ? { url } : {}) });
   }
 
   private attach(row: Row, id: string): void {

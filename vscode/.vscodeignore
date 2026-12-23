@@ -1,9 +1,11 @@
 **
 !dist/extension.js
 !dist/pane.js
+!dist/reading.js
 !media/icon.png
 !media/collie.svg
 !media/pane.css
+!media/reading.css
 !media/themes.css
 !media/collie.icns
 !README.md
