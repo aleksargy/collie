@@ -75,6 +75,8 @@ elif [ "$project" ]; then
   # While another project comes on show, it isn't clear yet which one a new chat is for.
   wait_for "$here"
 fi
+# From here on, someone can go to another project, and this one still starts where they asked for it.
+[ "$project" ] && project=$(cd "$project" && pwd -P)
 # The project's container can still be starting.
 [ "$project" ] && wait_for "$project"
 [ -x "$project/start" ] || exec "$@"
@@ -185,6 +187,7 @@ export class OneWindow {
       writeProgram(this.startOf(root), start);
     }
     const chats = start === START_HERE ? path.join(this.transcripts, notesDirOf(root)) : path.join(project, COPIES);
+    if (start !== START_HERE && !fs.existsSync(chats) && fs.existsSync(this.keptOf(project))) fs.renameSync(this.keptOf(project), chats);
     fs.mkdirSync(chats, { recursive: true });
     link(chats, this.chatsOf(root));
   }
@@ -206,6 +209,11 @@ export class OneWindow {
 
   waitFileOf(root: string): string {
     return path.join(this.projectDir(root), WAIT);
+  }
+
+  /** For the terminals of the project that wait until its container is back. */
+  stoppedOf(root: string): string {
+    return path.join(this.projectDir(root), "stopped");
   }
 
   /** When this old chat last started, unless another one has since. */
@@ -252,9 +260,22 @@ export class OneWindow {
     return path.basename(readLink(this.chatsOf(root)) ?? "") === COPIES;
   }
 
+  /** The copies of chats stay: when a container was deleted, there are no others. The next window takes them over. */
   remove(): void {
+    const projects = path.join(this.dir, "projects");
+    for (const project of fs.existsSync(projects) ? fs.readdirSync(projects).map((p) => path.join(projects, p)) : []) {
+      const [from, to] = [path.join(project, COPIES), this.keptOf(project)];
+      if (!fs.existsSync(from)) continue;
+      fs.mkdirSync(to, { recursive: true });
+      for (const chat of fs.readdirSync(from)) fs.renameSync(path.join(from, chat), path.join(to, chat));
+    }
     if (fs.existsSync(this.home)) fs.rmSync(path.join(this.transcripts, dirNameOf(fs.realpathSync(this.home))), { force: true });
     fs.rmSync(this.dir, { recursive: true, force: true });
+  }
+
+  /** Where the copies of a project's chats are while there is no window. */
+  private keptOf(project: string): string {
+    return path.join(path.dirname(this.dir), COPIES, path.basename(project));
   }
 
   private projectDir(root: string): string {
@@ -306,7 +327,7 @@ export function startScript(command: string[]): string {
 shift # the claude of this computer
 set -- ${rest.join(" ")} "$@"
 # What Claude Code's extension tells its chats, but not where this computer keeps things or who is signed in here.
-for name in $(env | sed -n 's/^\\(CLAUDE_[A-Za-z0-9_]*\\)=.*/\\1/p' | grep -v -e CONFIG_DIR -e TOKEN); do
+for name in $(env | sed -n 's/^\\(CLAUDE_[A-Za-z0-9_]*\\)=.*/\\1/p' | grep -v -e CONFIG_DIR -e TMPDIR -e TOKEN -e KEY); do
   set -- -e "$name" "$@"
 done
 exec ${docker} ${exec} "$@"

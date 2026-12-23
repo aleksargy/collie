@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { childEnv } from "./claude.ts";
-import { docker, FOLDER_LABEL, metadataOf, readContainer, type Container } from "./containers.ts";
+import { docker, FOLDER_LABEL, inside, readContainer, remoteEnv, type Container } from "./containers.ts";
 import { startScript } from "./oneWindow.ts";
 import { dirNameOf, projectOf } from "./projects.ts";
 
@@ -27,13 +27,17 @@ export function wantsContainer(root: string): boolean {
   return [".devcontainer", ".devcontainer.json"].some((f) => fs.existsSync(path.join(root, f)));
 }
 
-/** The project's dev container. One that is stopped only counts if the project still says that it wants one. */
-export async function findEntrance(program: string, root: string): Promise<(Entrance & { isRunning: boolean }) | undefined> {
+/**
+ * The project's dev container. One that is stopped only counts if the project worked in it until now (`wasInside`), or if it
+ * or the folder that the container is for still says that it wants one.
+ */
+export async function findEntrance(program: string, root: string, wasInside: boolean): Promise<(Entrance & { isRunning: boolean }) | undefined> {
   const ids = (await docker(program, ["ps", "-a", "-q", "--filter", `label=${FOLDER_LABEL}`])).split(/\s+/).filter(Boolean);
   if (!ids.length) return undefined;
   const all = (JSON.parse(await docker(program, ["inspect", ...ids])) as Details[]).filter((d) => projectOf(d.Config.Labels[FOLDER_LABEL]!).root === root);
-  const newest = all.sort((a, b) => (b.State?.StartedAt ?? "").localeCompare(a.State?.StartedAt ?? ""))[0];
-  const found = all.find((d) => d.State?.Running) ?? (wantsContainer(root) ? newest : undefined);
+  const byStart = all.sort((a, b) => (b.State?.StartedAt ?? "").localeCompare(a.State?.StartedAt ?? ""));
+  const isWanted = (d: Details) => wasInside || [root, d.Config.Labels[FOLDER_LABEL]!].some(wantsContainer);
+  const found = byStart.find((d) => d.State?.Running) ?? byStart.find(isWanted);
   if (!found) return undefined;
   // The same short id that `docker ps` prints.
   const container = readContainer(found.Id.slice(0, 12), found);
@@ -42,18 +46,6 @@ export async function findEntrance(program: string, root: string): Promise<(Entr
 
 export async function startContainer({ docker: program, container }: Entrance): Promise<void> {
   await docker(program, ["start", container.id], 120_000);
-}
-
-/** `remoteEnv` of devcontainer.json. It can use the variables of the container and of this computer, and the project's folder. */
-export function remoteEnv({ Config }: Pick<Details, "Config">, mount: string): Record<string, string> {
-  const own = Object.fromEntries((Config.Env ?? []).map((e) => [e.slice(0, e.indexOf("=")), e.slice(e.indexOf("=") + 1)]));
-  const fill = (value: string) =>
-    value
-      .replaceAll("${localWorkspaceFolder}", Config.Labels[FOLDER_LABEL] ?? "")
-      .replaceAll("${containerWorkspaceFolder}", mount)
-      .replace(/\$\{(containerEnv|localEnv):([^}:]+)(?::([^}]*))?\}/g, (_, from: string, name: string, other = "") => (from === "localEnv" ? process.env : own)[name] ?? other);
-  const env = metadataOf(Config.Labels).flatMap((p) => Object.entries(p.remoteEnv ?? {}));
-  return Object.fromEntries(env.filter((e): e is [string, string] => typeof e[1] === "string").map(([name, value]) => [name, fill(value)]));
 }
 
 /** All that comes before what is to run in there. `flags`: "-i" to pass something in, "-it" for a terminal. */
@@ -148,16 +140,22 @@ interface ChatFile {
  */
 export async function* copyChats(e: Entrance, to: string, minutes: number): AsyncGenerator<string> {
   const slug = dirNameOf(e.container.mount);
-  const { id, user } = e.container;
-  const lines = (await docker(e.docker, ["exec", "-u", user, id, "sh", "-c", CHATS, "sh", slug, String(minutes)], 20_000)).split("\n").filter(Boolean);
+  const lines = (await docker(e.docker, ["exec", ...inside(e.container), "sh", "-c", CHATS, "sh", slug, String(minutes)], 20_000)).split("\n").filter(Boolean);
   const files = lines.map((line): ChatFile => {
     const [size, time, ...name] = line.split(" ");
     return { size: Number(size), time: Number(time), name: path.basename(name.join(" ")) };
   });
+  const problems: string[] = [];
   for (const file of files.sort((a, b) => b.time - a.time)) {
-    await copyChat(e, slug, file, path.join(to, file.name));
+    try {
+      await copyChat(e, slug, file, path.join(to, file.name));
+    } catch (error) {
+      problems.push((error as Error).message); // the others can still come
+      continue;
+    }
     yield path.basename(file.name, ".jsonl");
   }
+  if (problems.length) throw new Error(problems.join("\n"));
 }
 
 async function copyChat(e: Entrance, slug: string, { name, size, time }: ChatFile, to: string): Promise<void> {
@@ -179,7 +177,7 @@ export function copyPart({ docker: program, container: c }: Entrance, slug: stri
   const args = [slug, name, from, size - from, proof, proof ? hashBefore(to, from, proof) : ""].map(String);
   const out = fs.openSync(to, "a", 0o600);
   return new Promise<boolean>((resolve, reject) => {
-    const child = spawn(program, ["exec", "-u", c.user, c.id, "sh", "-c", PART, "sh", ...args], { env: childEnv(), stdio: ["ignore", out, "pipe"] });
+    const child = spawn(program, ["exec", ...inside(c), "sh", "-c", PART, "sh", ...args], { env: childEnv(), stdio: ["ignore", out, "pipe"] });
     let problem = "";
     let last = from;
     const watch = setInterval(() => {
@@ -188,7 +186,10 @@ export function copyPart({ docker: program, container: c }: Entrance, slug: stri
       last = now;
     }, stuck);
     child.stderr!.on("data", (d: Buffer) => (problem += d));
-    child.on("error", reject); // "close" comes after it
+    child.on("error", (e) => {
+      clearInterval(watch); // "close" doesn't always come after it
+      reject(e);
+    });
     child.on("close", (code) => {
       clearInterval(watch);
       if (code === OTHER) resolve(false);

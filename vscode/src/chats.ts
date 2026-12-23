@@ -3,7 +3,6 @@
 import * as path from "node:path";
 import { isInterrupted, keyOf, nameOf, type Agent } from "./agents.ts";
 import { listAgents } from "./claude.ts";
-import { endingInside } from "./containers.ts";
 import { withDetails } from "./host.ts";
 import { canArchive, isArchived, lastOf, step, toLookUp, type Move } from "./ledger.ts";
 import type { OldChat } from "./pane.ts";
@@ -90,10 +89,14 @@ export class Chats {
 
   /** By key, for those where Collie can tell. */
   private async endingsOf(agents: Agent[], docker: string | undefined): Promise<Map<string, Ending>> {
+    const { containers, settings } = this.collie;
     const endings = new Map<string, Ending>();
     for (const agent of agents) {
       const { container, sessionId = "" } = agent;
-      const ending = container ? docker && (await endingInside(docker, container, sessionId)) : endingIn(transcriptOf(agent));
+      let ending: Ending | undefined;
+      if (!container) ending = endingIn(transcriptOf(agent));
+      else if (docker) ending = await containers.endingOf(docker, container, sessionId);
+      else if (settings.looksInContainers) ending = { outcome: "unknown", at: Date.now() }; // docker is being updated, for example
       if (ending) endings.set(keyOf(agent), ending);
     }
     return endings;

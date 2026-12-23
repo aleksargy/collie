@@ -277,14 +277,28 @@ test("follows a process up to its window", () => {
 test("a click goes where the agent runs", () => {
   const me = win({ pid: 20, shells: [31] });
   const other = win({ pid: 50, shells: [61] });
-  const where = (a: Agent, up: number[]) => whereIs(a, up, me, [me, other]).in;
+  const where = (a: Agent, up: number[] | undefined) => whereIs(a, up, me, [me, other]).in;
   assert.equal(where(agent({ kind: "background", id: "ab" }), []), "background");
   assert.equal(where(agent(), [40, 31, 5, 1]), "terminal");
   assert.equal(where(agent(), [40, 20, 1]), "chat");
   assert.equal(where(agent(), [40, 50, 1]), "window");
   assert.equal(where(agent(), [40, 61, 1]), "window");
   assert.equal(where(agent(), [40, 1]), "outside");
-  assert.equal(where(agent(), []), "outside");
+  assert.equal(where(agent(), undefined), "outside");
+});
+
+test("a chat in a container is in Collie's window if only that can be, and docker needn't answer for it", () => {
+  const container = { id: "c1", user: "dev", folder: at("shop"), mount: "/workspace" };
+  const collies = win({ pid: 20, isCollies: true });
+  const inside = win({ pid: 50, place: at("shop") });
+  const where = (a: Agent, up: number[] | undefined, all = [collies]) => whereIs({ ...a, container }, up, collies, all).in;
+  assert.equal(where(agent(), [40]), "chat");
+  assert.equal(where(agent({ entrypoint: "claude-vscode" }), undefined), "chat");
+  assert.equal(where(agent(), undefined, [collies, inside]), "container");
+  assert.equal(where(agent(), [40, 9, 1], [collies, inside]), "window");
+  // `docker exec -it … claude` has nothing above it either.
+  assert.equal(where(agent({ entrypoint: "cli" }), [40]), "container");
+  assert.equal(where(agent({ entrypoint: "cli" }), undefined), "container");
 });
 
 test("process ids and background sessions count only within one container", () => {
@@ -336,6 +350,13 @@ test("windows share one list, and one of them speaks", async () => {
     fs.writeFileSync(at("shared", "poll.lock"), String(pid));
     await b.locked(async () => void ran++);
     assert.equal(ran, count, "a window that is gone doesn't hold up the others");
+  }
+  // Collie 0.9.2 didn't write down whose lock it is, and may have been stopped by an update.
+  for (const [age, count] of [[5, 3], [12, 4]] as const) {
+    fs.writeFileSync(at("shared", "poll.lock"), "");
+    fs.utimesSync(at("shared", "poll.lock"), Date.now() / 1000 - age, Date.now() / 1000 - age);
+    await b.locked(async () => void ran++);
+    assert.equal(ran, count);
   }
 
   a.send(5, "k");

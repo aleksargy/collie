@@ -5,11 +5,11 @@ import * as vscode from "vscode";
 import { waitingText } from "./agents.ts";
 import type { EventKind } from "./ledger.ts";
 import { appOf, clickedOn, MacNotifier, showPlain } from "./macNotifier.ts";
+import { inform, warn } from "./messages.ts";
 import type { Parts } from "./parts.ts";
-import { isLabelOf } from "./projects.ts";
 import type { Row } from "./rows.ts";
 import { speaker } from "./shared.ts";
-import { ancestorsOf, whereIs } from "./where.ts";
+import { find } from "./where.ts";
 
 /** A notification later than this is no longer news. */
 const NEWS_MS = 30_000;
@@ -51,7 +51,7 @@ export class Notifications {
   private async say(row: Row, kind: EventKind, vscodeInFront: boolean): Promise<void> {
     const { chats, navigation, settings, shared } = this.collie;
     const what = { needs: waitingText(row.entry.agent), finished: "has finished", failed: "stopped with an error" }[kind];
-    void vscode.window.showInformationMessage(`${row.project}: “${row.title}” ${what}.`, "Show Me").then((choice) => {
+    void inform(`${row.project}: “${row.title}” ${what}.`, "Show Me").then((choice) => {
       if (choice) void navigation.open(chats.rows.find((r) => r.key === row.key) ?? row);
     });
     if (vscodeInFront || !settings.systemNotifications) return;
@@ -88,33 +88,25 @@ export class Notifications {
     if (await this.sayOnMac("Collie", "This is how it looks when a chat is done.")) return;
     const go = "Show Log";
     const text = "Collie couldn't send this notification itself, so it came from Script Editor, and a click on it doesn't lead back here. Collie's log says why.";
-    if ((await vscode.window.showWarningMessage(text, go)) === go) this.collie.log.show();
+    if ((await warn(text, go)) === go) this.collie.log.show();
   }
 
   /** Is the person looking at this agent right now? */
   private async isInFront(row: Row): Promise<boolean> {
-    const { navigation, windows } = this.collie;
+    const { chatPane, navigation, windows } = this.collie;
     const terminal = vscode.window.activeTerminal;
     // That is still the one when another tab is in front of it.
     if (terminal && navigation.tabOf(row.key) === terminal) return isTabInSight(terminal);
-    if (this.isOpenTab(row)) return true;
-    const where = whereIs(row.entry.agent, await ancestorsOf(row.entry.agent), await windows.me(), []);
+    if (chatPane.isOpenTab(row)) return true;
+    const where = await find(row.entry.agent, await windows.me(), []);
     return where.in === "terminal" && (await terminal?.processId) === where.shell;
-  }
-
-  /** Claude Code doesn't say which chat a tab holds, but the tab carries the chat's title, as the one for reading does. The side bar has none. */
-  private isOpenTab(row: Row): boolean {
-    const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
-    if (!(tab?.input instanceof vscode.TabInputWebview) || !/claude|collie\.reading/i.test(tab.input.viewType)) return false;
-    const { container, name } = row.entry.agent;
-    return container?.folder === this.collie.windows.place && [row.title, name ?? row.title].some((t) => isLabelOf(tab.label, t));
   }
 
   /** A finished chat is no longer news once its tab is in front. */
   seeOpenTab(): void {
     if (!vscode.window.state.focused) return;
-    const { chats } = this.collie;
-    const open = chats.rows.filter((r) => r.bucket === "finished" && this.isOpenTab(r));
+    const { chatPane, chats } = this.collie;
+    const open = chats.rows.filter((r) => r.bucket === "finished" && chatPane.isOpenTab(r));
     if (open.length) chats.see(open);
   }
 }

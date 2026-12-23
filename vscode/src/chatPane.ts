@@ -4,12 +4,14 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { childEnv } from "./claude.ts";
-import { openChat, openChatBar } from "./layout.ts";
-import { onShowNow, type OnShow } from "./onShow.ts";
+import { focusChat, openChat, openChatBar } from "./layout.ts";
+import { complain, inform } from "./messages.ts";
+import { chatsToTry, onShowNow, type OnShow } from "./onShow.ts";
 import type { Parts } from "./parts.ts";
-import { isBlank } from "./rows.ts";
-import { lastWordIn } from "./transcripts.ts";
-import { ancestorsOf, whereIs } from "./where.ts";
+import { isLabelOf } from "./projects.ts";
+import { isBlank, type Row } from "./rows.ts";
+import { lastWordIn, titleIn } from "./transcripts.ts";
+import { find } from "./where.ts";
 
 /** Claude Code reads an old chat, and once more this long after it has started its program. */
 const READ_MS = 300;
@@ -24,6 +26,8 @@ export class ChatPane {
   session: string | undefined;
   /** The program of the chat that is there has ended, for example with its container. It starts again when the chat is opened. */
   hasStopped = false;
+  /** False for a new chat that Claude hasn't answered in yet. Whatever is written in it is nowhere else. */
+  hasBegun = true;
   private readonly collie: Parts;
   /** The chats that were opened in this window since it is there. */
   private readonly opened = new Set<string>();
@@ -41,6 +45,7 @@ export class ChatPane {
     const { chats, stage, windows } = this.collie;
     const root = stage.isHere ? this.root : windows.here;
     this.onShow = onShowNow(this.onShow, chats.all.filter((r) => r.root === root));
+    this.hasBegun ||= chats.all.some((r) => r.key === this.onShow.key && !isBlank(r));
   }
 
   /** For when the person comes back to the project on show. */
@@ -81,19 +86,40 @@ export class ChatPane {
     if (!root || !(await openChatBar())) return;
     const last = await this.lastIn(root);
     const running = Object.entries(shared.state()?.entries ?? {}).filter(([, { agent }]) => agent.pid !== undefined);
-    const find = (session: string) => running.find(([, e]) => e.agent.sessionId === session) ?? [];
+    const entryOf = (session: string) => running.find(([, e]) => e.agent.sessionId === session) ?? [];
+    const isHere = async (session: string) => {
+      const [, entry] = entryOf(session);
+      return entry !== undefined && (this.opened.has(session) || (await find(entry.agent, await windows.me(), windows.all())).in === "chat");
+    };
+    const known = last === undefined ? undefined : { session: last, isHere: await isHere(last) };
     // Claude Code still has the chats that run in this window. Of others, it reads what is in the file.
-    if (last === undefined || !this.opened.has(last) || !find(last).length) await stage.ways.waitForChat(root, last, PATIENCE_MS);
-    for (const session of one.chatsIn(root, last)) {
+    if (!known?.isHere) await stage.ways.waitForChat(root, last, PATIENCE_MS);
+    for (const session of chatsToTry(known, one.chatsIn(root, last), (s) => this.isInTab(root, s))) {
       const move = shared.moveOf(session);
       if (move?.into && move.at >= (lastWordIn(chats.fileOf(root, session)) ?? 0)) continue;
-      const [key, entry] = find(session);
+      const [key, entry] = entryOf(session);
       // A chat that runs somewhere else can't be here too.
-      if (entry && !this.opened.has(session) && whereIs(entry.agent, await ancestorsOf(entry.agent), await windows.me(), []).in !== "chat") continue;
+      if (entry && !(await isHere(session))) continue;
       await this.open(root, session, key);
       return;
     }
     await this.begin(root);
+  }
+
+  // Chats in tabs. Claude Code doesn't say which one a tab holds, but the tab carries the chat's title.
+
+  isInTab(root: string, session: string): boolean {
+    const { chats } = this.collie;
+    const row = chats.all.find((r) => r.entry.agent.sessionId === session);
+    const titles = row ? titlesOf(row) : [titleIn(chats.fileOf(root, session))];
+    return vscode.window.tabGroups.all.some((g) => g.tabs.some((t) => isTabOf(t, titles)));
+  }
+
+  /** Whether the person is looking at the chat's tab. That can be the one for reading, too. */
+  isOpenTab(row: Row): boolean {
+    const { stage, windows } = this.collie;
+    const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+    return tab !== undefined && (stage.isHere || row.entry.agent.container?.folder === windows.place) && isTabOf(tab, titlesOf(row), /claude|collie\.reading/i);
   }
 
   /** One that isn't running any more. */
@@ -118,6 +144,7 @@ export class ChatPane {
     this.root = root;
     this.session = session;
     this.hasStopped = false;
+    this.hasBegun = session !== undefined;
     this.onShow = { at: Date.now(), ...(key === undefined ? {} : { key }) };
   }
 
@@ -128,27 +155,30 @@ export class ChatPane {
   /**
    * Puts this into the box of the chat that is there. Claude Code's extension has no way to add to what someone has begun
    * to write in it, so this pastes. A chat that was opened only now isn't ready for that, but nobody has written in it yet.
+   * False if `isWanted` said no before it was there.
    */
-  async write(text: string, isJustOpened: boolean): Promise<void> {
-    if (isJustOpened && this.session !== undefined) {
-      await openChat(this.session, `${text}\n`);
-      return;
-    }
+  async write(text: string, isJustOpened: boolean, isWanted: () => boolean): Promise<boolean> {
+    if (isJustOpened && this.session !== undefined) return openChat(this.session, `${text}\n`);
     const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
     const { clipboard } = vscode.env;
     const before = await clipboard.readText();
     // On lines of its own, whatever is there before and comes after.
     await clipboard.writeText(`\n${text}\n`);
-    await this.focus();
-    await pause(200);
-    await vscode.commands.executeCommand("editor.action.clipboardPasteAction");
-    await pause(300);
-    await clipboard.writeText(before);
+    try {
+      await this.focus();
+      await pause(200);
+      if (!isWanted()) return false;
+      await vscode.commands.executeCommand("editor.action.clipboardPasteAction");
+      await pause(300);
+      return true;
+    } finally {
+      await clipboard.writeText(before);
+    }
   }
 
-  /** Brings the keyboard there. The project's files take it with them when they open. */
+  /** Brings the keyboard there. */
   async focus(): Promise<void> {
-    await vscode.commands.executeCommand("claude-vscode.focus").then(undefined, () => {}); // without Claude Code's extension
+    await focusChat();
   }
 
   /** Resolves once Claude Code has read the old chat that was opened last. */
@@ -177,7 +207,7 @@ export class ChatPane {
     if (await openChatBar()) return this.begin(this.collie.windows.here);
     const folder = vscode.workspace.workspaceFolders?.at(this.collie.stage.isHere ? 1 : 0)?.uri;
     if (folder) this.runInTab(`Claude: ${path.basename(folder.path)}`, folder, [])?.show();
-    else void vscode.window.showInformationMessage("Open a folder first.");
+    else void inform("Open a folder first.");
   }
 
   private async begin(root: string | undefined): Promise<void> {
@@ -205,7 +235,7 @@ export class ChatPane {
     if (docker) return vscode.window.createTerminal({ ...look, shellPath: docker, shellArgs: [...inside, ...args] });
     const claude = claudeCode.find();
     if (!claude) {
-      void vscode.window.showErrorMessage("Collie can't find Claude Code on this computer.");
+      void complain("Collie can't find Claude Code on this computer.");
       return undefined;
     }
     return vscode.window.createTerminal({
@@ -216,4 +246,10 @@ export class ChatPane {
       ...(fs.existsSync(folder.fsPath) ? { cwd: folder } : {}),
     });
   }
+}
+
+const titlesOf = ({ title, entry }: Row) => [title, entry.agent.name ?? title];
+
+function isTabOf({ input, label }: vscode.Tab, titles: string[], type = /claude/i): boolean {
+  return input instanceof vscode.TabInputWebview && type.test(input.viewType) && titles.some((t) => isLabelOf(label, t));
 }

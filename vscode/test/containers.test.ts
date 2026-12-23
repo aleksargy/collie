@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, test } from "node:test";
 import { keyOf } from "../src/agents.ts";
-import { ContainerAgents, findDocker, folderOfAuthority, readContainer, toHost } from "../src/containers.ts";
+import { ContainerAgents, findDocker, folderOfAuthority, inside, readContainer, toHost } from "../src/containers.ts";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "collie-docker-"));
 after(() => fs.rmSync(tmp, { recursive: true }));
@@ -47,6 +47,13 @@ test("a window's address leads back to the project", () => {
   assert.equal(folderOfAuthority(`dev-container+${hex("/u/me/shop")}`), "/u/me/shop");
   assert.equal(folderOfAuthority(`dev-container+${hex('{"hostPath":"/u/me/shop","configFile":{}}')}@desktop-linux`), "/u/me/shop");
   assert.equal(folderOfAuthority("ssh-remote+server"), undefined);
+});
+
+test("scripts look for Claude Code's files where VS Code tells it to keep them", () => {
+  const c = readContainer("c1", details([{ remoteEnv: { CLAUDE_CONFIG_DIR: "${containerWorkspaceFolder}/.claude", TOKEN: "secret" } }]));
+  assert.deepEqual(inside(c), ["-u", "node", "-e", "CLAUDE_CONFIG_DIR=/workspace/.claude", "c1"]);
+  assert.ok(!JSON.stringify(c).includes("secret")); // Collie writes down what it knows of a container
+  assert.deepEqual(inside(readContainer("c1", details([]))), ["-u", "node", "c1"]);
 });
 
 /** A docker that answers from files next to it, and writes down what it was asked. */
@@ -147,4 +154,23 @@ test("without a running docker there are no containers, and one complaint", unix
   assert.equal(d.asked().length, 8);
   assert.equal(findDocker(path.dirname(d.program)), d.program);
   assert.equal(findDocker(tmp), undefined);
+});
+
+test("a chat only ended if its container did, and not if docker has no answer for a moment", unix, async () => {
+  const program = path.join(tmp, "says");
+  const says = (command: string) => fs.writeFileSync(program, `#!/bin/sh\n${command}\n`, { mode: 0o755 });
+  const agents = new ContainerAgents(() => {});
+  const c = readContainer("c1", details([]));
+  const outcome = async () => (await agents.endingOf(program, c, "s1"))?.outcome;
+  says(`echo '{"type":"assistant","timestamp":"2026-12-22T10:46:00.000Z","message":{"stop_reason":"end_turn"}}'`);
+  assert.equal(await outcome(), "done");
+  for (const [problem, expected] of [["Error response from daemon: No such container: c1", "open"], ["Error response from daemon: container c1 is not running", "open"], ["context deadline exceeded", "unknown"]] as const) {
+    says(`echo '${problem}' >&2; exit 1`);
+    assert.equal(await outcome(), expected);
+  }
+  // While docker is silent, nobody asks for each chat.
+  says("echo 'i/o timeout' >&2; exit 1");
+  await agents.open(program, 0);
+  says("echo asked >&2; touch asked; exit 1");
+  assert.equal(await outcome(), "unknown");
 });

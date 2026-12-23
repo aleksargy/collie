@@ -79,7 +79,8 @@ function onePerChat(agents: Agent[], prev: State | undefined): Agent[] {
 /** Chats of Claude Code's extension that were at work. Whoever ends one in a terminal knows that. */
 function goneFrom(agents: Agent[], prev: State | undefined): [string, Entry][] {
   const there = new Set(agents.map(keyOf));
-  return Object.entries(prev?.entries ?? {}).filter(([key, was]) => !there.has(key) && isActive(was) && was.agent.entrypoint === EXTENSION);
+  // Collie 0.9.2 didn't write down which program runs them.
+  return Object.entries(prev?.entries ?? {}).filter(([key, was]) => !there.has(key) && isActive(was) && (was.agent.entrypoint ?? EXTENSION) === EXTENSION);
 }
 
 const isActive = (e: Entry) => e.bucket === "needs" || e.bucket === "working";
@@ -91,7 +92,7 @@ const hasMoved = (was: Agent, is: Agent) => was.statusAt !== undefined && is.sta
 function afterItsEnd(was: Entry, now: number, ending: Ending | undefined): Entry | undefined {
   const goneSince = was.goneSince ?? now;
   if (isInterrupted(was.agent)) return now - goneSince < FORGET_MS ? was : undefined;
-  if (now - goneSince < BACK_MS) return { ...was, agent: { ...was.agent, pid: undefined }, goneSince };
+  if (now - goneSince < BACK_MS || ending?.outcome === "unknown") return { ...was, agent: { ...was.agent, pid: undefined }, goneSince };
   // When Claude Code quits while a question is open, it writes down that the person said no, or that it failed. So that says nothing.
   if (!ending || (was.bucket === "working" && ending.outcome !== "open")) return undefined;
   return { agent: interrupted(was.agent), bucket: "needs", since: ending.at, goneSince };
@@ -103,8 +104,9 @@ function advance(
   agent: Agent,
   now: number,
   fresh: boolean,
-  ending: Ending | undefined,
+  found: Ending | undefined,
 ): Entry {
+  const ending = found?.outcome === "unknown" ? undefined : found;
   const activity = activityOf(agent);
   const enter = (bucket: Bucket, kind?: EventKind): Entry => ({
     agent,

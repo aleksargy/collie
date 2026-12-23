@@ -42,8 +42,8 @@ test("finds the files a chat edited, and the first copy of each", () => {
     "/p",
   );
   assert.deepEqual([...edits], [
-    ["/p/a.txt", { at: "2026-12-22T10:46:02.000Z", isNew: false }],
-    ["/p/n.ipynb", { at: "2026-12-22T10:46:03.000Z", isNew: false }],
+    ["/p/a.txt", { at: "2026-12-22T10:46:02.000Z", last: "2026-12-22T10:46:05.000Z", isNew: false }],
+    ["/p/n.ipynb", { at: "2026-12-22T10:46:03.000Z", last: "2026-12-22T10:46:03.000Z", isNew: false }],
   ]);
   assert.deepEqual([...copies], [["/p/a.txt", "aa@v1"], ["/p/n.ipynb", null]]);
 });
@@ -79,6 +79,7 @@ test("a copy is found again when the folder is reached another way", () => {
 test("splits file contents by their size", () => {
   assert.deepEqual(splitContents(Buffer.from("4\nné\nnone\n0\nunknown\n5\nnone\n")), ["né\n", null, "", undefined, "none\n"]);
   assert.deepEqual(splitContents(Buffer.from("")), []);
+  assert.deepEqual(splitContents(Buffer.from("5\nhelloMORE")), ["hello"]); // it grew meanwhile, or was cut off
   const wide = Buffer.from("\ufeffné\n", "utf16le");
   const sized = (b: Buffer) => Buffer.concat([Buffer.from(`${b.length}\n`), b]);
   assert.deepEqual(splitContents(Buffer.concat([sized(wide), sized(Buffer.from(wide).swap16()), Buffer.from("none\n")])), ["né\n", "né\n", null]);

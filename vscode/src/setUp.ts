@@ -4,7 +4,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { changesFor, TERMINAL_KEYS, terminalKeys } from "./calm.ts";
-import { bringBack, openChatBar, putBack, putInPlace, tidyComments } from "./layout.ts";
+import { bringBack, clearBar, openChatBar, putBack, putInPlace, tidyComments } from "./layout.ts";
+import { ask, complain, warn } from "./messages.ts";
 import { OneWindow, TITLE } from "./oneWindow.ts";
 import type { Parts } from "./parts.ts";
 import { projectOf } from "./projects.ts";
@@ -45,6 +46,7 @@ export class SetUp {
     shared.panes = "inPlace";
     shared.hasNewComments();
     await this.calmDown();
+    await clearBar();
     this.collie.redraw();
     await terminals.show(root);
     await this.arrange();
@@ -113,7 +115,7 @@ export class SetUp {
   async prepareWindow(): Promise<void> {
     const { claudeCode, log, navigation, room, shared, stage, windows } = this.collie;
     const isCollies = stage.isHere && windows.here !== undefined;
-    const connect = () => claudeCode.connect().catch((e: Error) => void vscode.window.showErrorMessage(e.message));
+    const connect = () => claudeCode.connect().catch((e: Error) => void complain(e.message));
     if (isCollies && !vscode.workspace.isTrusted) {
       await this.showPane();
       await isTrusted();
@@ -128,8 +130,8 @@ export class SetUp {
       await connect();
     }
     await this.calmDown(); // a window from an older Collie doesn't have these settings yet
-    if (shared.isSetUp) await bringBack(); // VS Code forgets where they were once it has run without Collie
     if (shared.panes === "withoutChanges") {
+      await bringBack();
       shared.panes = "inPlace";
       await this.showPane();
     }
@@ -152,7 +154,7 @@ export class SetUp {
     }
     const unsaved = vscode.workspace.textDocuments.filter((d) => d.isDirty).map((d) => path.basename(d.fileName));
     if (stage.isHere && unsaved.length) {
-      void vscode.window.showWarningMessage(`${unsaved.join(", ")} ${unsaved.length === 1 ? "isn't" : "aren't"} saved yet, and starting over closes this window's files. Save first, and then start over.`);
+      void warn(`${unsaved.join(", ")} ${unsaved.length === 1 ? "isn't" : "aren't"} saved yet, and starting over closes this window's files. Save first, and then start over.`);
       return;
     }
     const go = "Reset Everything";
@@ -164,17 +166,18 @@ export class SetUp {
       "Your projects and your chats stay. You can't undo this.",
     ];
     const detail = parts.filter(Boolean).join("\n\n");
-    if ((await vscode.window.showWarningMessage("Start over with Collie, as if it were new?", { modal: true, detail }, go)) !== go) return;
+    if (!(await ask("Start over with Collie, as if it were new?", detail, go))) return;
 
     this.collie.stop();
     try {
       this.collie.one = OneWindow.in(storage);
-      await notebook.clear();
       const update = (name: string) => vscode.workspace.getConfiguration().update(name, undefined, vscode.ConfigurationTarget.Global);
       for (const name of this.settings) await update(name);
       await claudeCode.disconnect();
       // Collie 0.5 set this.
       if (vscode.workspace.getConfiguration().inspect("window.newWindowDimensions")?.globalValue === "inherit") await update("window.newWindowDimensions");
+      // From here on nothing asks VS Code for something that it could refuse, as it does with a mistake in the settings.
+      await notebook.clear();
       if (shared.isSetUp) await putBack();
       for (const key of memory.keys()) await memory.update(key, undefined);
       shared.clear();

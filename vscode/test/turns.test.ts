@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Turns } from "../src/turns.ts";
+import { together, Turns } from "../src/turns.ts";
 
 const pause = (ms = 1) => new Promise((done) => setTimeout(done, ms));
 
@@ -104,4 +104,28 @@ test("what Collie does by itself isn't done when a click does it anyway", async 
   await assert.rejects(turns.between(() => Promise.reject(new Error("broken"))), /broken/);
   await want("d");
   assert.equal(turns.isBusy, false);
+});
+
+test("whatever goes wrong around it, the next click works", async () => {
+  const problems: string[] = [];
+  let isBroken = true;
+  const turns = new Turns({
+    show: async () => true,
+    failed: (_, e) => problems.push((e as Error).message),
+    onChange: () => {
+      if (isBroken) throw new Error("can't draw");
+    },
+  });
+  assert.equal(await turns.want("a", async () => {}), true);
+  isBroken = false;
+  assert.equal(await turns.want("b", async () => {}), true);
+  assert.equal(turns.isBusy, false);
+  assert.deepEqual([...new Set(problems)], ["can't draw"]);
+});
+
+test("when one of several things fails, the others are still done first", async () => {
+  let isDone = false;
+  const long = pause(10).then(() => (isDone = true));
+  await assert.rejects(together(long, undefined, Promise.reject(new Error("no answer"))), /no answer/);
+  assert.equal(isDone, true);
 });

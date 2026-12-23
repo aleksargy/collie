@@ -6,6 +6,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import type { Container } from "./containers.ts";
 import { groupOf, mayShare, renamed, withGroup, without, withProject, withThoseLeaving, type Groups } from "./groups.ts";
+import { ask, complain, inform, warn } from "./messages.ts";
 import { Notebook, type Share } from "./notebook.ts";
 import { entryOf, isNearlyFull, notesDirOf, readNotes, removeNote, rootOf, type Reading } from "./notes.ts";
 import { idOfNote, isOutOfDate, notesIn, titleOfNote, type NotebookContent, type NoteNode } from "./noteList.ts";
@@ -70,7 +71,7 @@ export class NotebookPane implements vscode.Disposable {
       this.around.onChange(); // reading takes a moment
     } catch (e) {
       this.around.log.error(e as Error);
-      void vscode.window.showErrorMessage(`That didn't work: ${(e as Error).message}`);
+      void complain(`That didn't work: ${(e as Error).message}`);
     }
     await this.refresh();
     return result;
@@ -279,7 +280,7 @@ export class NotebookPane implements vscode.Disposable {
   private sayKept({ title }: Share, root: string): void {
     const { name } = projectOf(root);
     this.around.log.info(`The copy of “${title}” in ${root} had been changed there, so it stays as a note of its own`);
-    void vscode.window.showInformationMessage(`“${title}” was changed in ${name} after you shared it. ${name} keeps that version, as “${title} (changed here)”.`);
+    void inform(`“${title}” was changed in ${name} after you shared it. ${name} keeps that version, as “${title} (changed here)”.`);
   }
 
   private warnIfFull(title: string, to: string[]): void {
@@ -287,7 +288,7 @@ export class NotebookPane implements vscode.Disposable {
     const full = lists.find((l) => isNearlyFull(l.list));
     if (!full) return;
     const { name } = projectOf(full.root);
-    void vscode.window.showWarningMessage(
+    void warn(
       `“${title}” is shared with ${name}. But ${name} has so many notes that Claude may not see the last ones. Ask Claude there to tidy up its memory.`,
     );
   }
@@ -297,7 +298,7 @@ export class NotebookPane implements vscode.Disposable {
     const copies = share ? ` The copies in ${share.to.map((r) => projectOf(r).name).join(", ")} go too.` : "";
     const detail = `Its file is ${note.file}. Claude won't know this in ${projectOf(root).name} any more.${copies} You can't undo this.`;
     const go = "Delete";
-    if ((await vscode.window.showWarningMessage(`Delete the note “${note.title}”?`, { modal: true, detail }, go)) !== go) return;
+    if (!(await ask(`Delete the note “${note.title}”?`, detail, go))) return;
     if (share) await this.notebook.unshare(share.id, share.to, this.containers);
     const list = this.read.get(note.container?.id ?? "")?.reading.lists.get(note.dir) ?? "";
     await removeNote(note.container, note.dir, note.file, entryOf(list, note.file).line);
@@ -381,7 +382,7 @@ export class NotebookPane implements vscode.Disposable {
         `“${share.title}”, from ${share.from} to ${roots.map((r) => projectOf(r).name).join(", ")}`;
       const detail = `Notes can't be shared between a group and projects outside it. This would no longer be shared:\n\n${crossing.map(line).join("\n")}`;
       const text = crossing.length === 1 ? "This stops sharing a note" : `This stops sharing ${crossing.length} notes`;
-      if ((await vscode.window.showWarningMessage(text, { modal: true, detail }, go)) !== go) return false;
+      if (!(await ask(text, detail, go))) return false;
       for (const { share, roots } of crossing) await this.notebook.unshare(share.id, roots, this.containers);
     }
     const projects = withThoseLeaving(settings.projects, this.groups, next);

@@ -5,7 +5,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, test } from "node:test";
 import { promisify } from "node:util";
-import { claudeIn, copyChats, remoteEnv, type Entrance } from "../src/entrance.ts";
+import { remoteEnv } from "../src/containers.ts";
+import { claudeIn, copyChats, type Entrance } from "../src/entrance.ts";
 import { isCollies, OneWindow, startScript } from "../src/oneWindow.ts";
 import { dirNameOf } from "../src/projects.ts";
 import { quote } from "../src/shell.ts";
@@ -117,6 +118,25 @@ test("new chats wait until it is clear where they start, and all chats of a proj
   assert.deepEqual(start(one.home), [api]);
 });
 
+test("a new chat starts in the project where someone asked for it, also if they go to another one meanwhile", unix, async () => {
+  const { dir, shop, api, one } = setting("goes on");
+  one.write(shop, false);
+  for (const p of [api, shop]) one.show(p);
+  const claude = program(path.join(dir, "bin", "claude"), 'case $* in *workspace-trust*) sleep 0.5; echo \'{"trusted":true}\' ;; *) pwd ;; esac');
+  const startAndGo = async (after: () => void) => {
+    one.show(shop);
+    const chat = promisify(execFile)(one.program, [claude], { cwd: one.home });
+    await new Promise((done) => setTimeout(done, 250));
+    one.show(api);
+    after();
+    return (await chat).stdout.trim();
+  };
+  assert.equal(await startAndGo(() => {}), shop); // while Claude Code says whether the person trusts the project
+  one.setTrusted(shop, true);
+  one.hold(shop); // while its container starts
+  assert.equal(await startAndGo(() => one.release(shop)), shop);
+});
+
 test("Collie can tell when a chat has started", unix, () => {
   const { shop, one, start, addChat } = setting("started");
   one.write(shop, false);
@@ -175,6 +195,21 @@ test("after starting over, the window is a new one", unix, () => {
   assert.notEqual(OneWindow.in(storage).file, first.file);
 });
 
+test("starting over keeps the copies of chats, whose container may be gone", unix, () => {
+  const { dir, shop, one, config } = setting("over");
+  one.write(shop, false);
+  one.show(shop, "#!/bin/sh\necho container\n");
+  fs.writeFileSync(path.join(one.chatsOf(shop), "a.jsonl"), "said");
+  one.remove();
+  assert.equal(fs.existsSync(one.dir), false);
+  const next = new OneWindow(path.join(dir, "next"), config);
+  next.write(shop, false);
+  next.show(shop);
+  assert.deepEqual(fs.readdirSync(next.chatsOf(shop)), []);
+  next.show(shop, "#!/bin/sh\necho container\n");
+  assert.equal(fs.readFileSync(path.join(next.chatsOf(shop), "a.jsonl"), "utf8"), "said");
+});
+
 test("knows the last chat of a project, but not those from a terminal", unix, () => {
   const { shop, api, one } = setting("last");
   one.write(shop, false);
@@ -207,8 +242,8 @@ test("a project in a container starts its chats in there", unix, () => {
   one.write(shop, false);
   one.show(shop, startScript([docker, "exec", "-i", "-e", "GREETING=it's me", "c1", "claude"]));
   assert.equal(one.isInContainer(shop), true);
-  const env = { ...process.env, CLAUDE_CODE_ENTRYPOINT: "claude-vscode", CLAUDE_CONFIG_DIR: "/mac", CLAUDE_CODE_OAUTH_TOKEN: "secret" };
-  for (const name of Object.keys(env)) if (name.startsWith("CLAUDE_") && !["CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN"].includes(name)) delete env[name as keyof typeof env];
+  const env = { ...process.env, CLAUDE_CODE_ENTRYPOINT: "claude-vscode", CLAUDE_CONFIG_DIR: "/mac", CLAUDE_CODE_OAUTH_TOKEN: "secret", CLAUDE_API_KEY: "secret", CLAUDE_CODE_TMPDIR: "/mac/tmp" };
+  for (const name of Object.keys(env)) if (name.startsWith("CLAUDE_") && !["CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_API_KEY", "CLAUDE_CODE_TMPDIR"].includes(name)) delete env[name as keyof typeof env];
   const out = execFileSync(one.program, ["/mac/claude", "--resume", "x"], { cwd: one.home, env, encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n"), ["[exec]", "[-e]", "[CLAUDE_CODE_ENTRYPOINT]", "[-i]", "[-e]", "[GREETING=it's me]", "[c1]", "[claude]", "[--resume]", "[x]"]);
   fs.writeFileSync(path.join(one.chatsOf(shop), "copy.jsonl"), "");
@@ -273,6 +308,15 @@ test("copies chats out of a container, and of one that grew only the new part", 
   await copy();
   assert.equal(read("a.jsonl"), "less");
   assert.deepEqual(fs.readdirSync(copies).sort(), ["a.jsonl", "b.jsonl", "c d.jsonl"]);
+
+  // One that can't be read doesn't hold up the others.
+  fs.symlinkSync("nowhere", path.join(inside, "b.jsonl.new"));
+  fs.rmSync(path.join(inside, "b.jsonl"));
+  fs.mkdirSync(path.join(copies, "e.jsonl"));
+  write("e.jsonl", "in the way", 1);
+  write("a.jsonl", "less and more", 3);
+  await assert.rejects(copy());
+  assert.equal(read("a.jsonl"), "less and more");
 });
 
 test("fills in the variables that devcontainer.json refers to", () => {

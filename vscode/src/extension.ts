@@ -10,6 +10,7 @@ import { obey } from "./clicks.ts";
 import { Comments } from "./comments.ts";
 import { ContainerAgents, findDocker } from "./containers.ts";
 import { RoomForFiles } from "./layout.ts";
+import { complain } from "./messages.ts";
 import { Navigation } from "./navigation.ts";
 import { NotebookPane } from "./notebookPane.ts";
 import { Notifications } from "./notifications.ts";
@@ -267,7 +268,7 @@ class Collie implements vscode.Disposable, Parts {
 
   failed(e: unknown): void {
     this.log.error(e as Error);
-    void vscode.window.showErrorMessage(`That didn't work: ${(e as Error).message}`);
+    void complain(`That didn't work: ${(e as Error).message}`);
   }
 
   private async clicked(click: Click): Promise<void> {
@@ -342,6 +343,7 @@ class Collie implements vscode.Disposable, Parts {
         old: stage.isHere ? chats.old(projectList.roots) : [],
         folderOf: (root) => projectList.folderOf(root),
         notifyOf: (root) => settings.notifyOf(root),
+        isDown: (root) => stage.isHere && stage.ways.isDown(root),
         now: Date.now(),
         archiveAfter: settings.archiveAfter,
         // One that has finished stays while it is open for reading.

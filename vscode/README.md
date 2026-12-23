@@ -61,7 +61,7 @@ VS Code and Claude Code each want to know whether you trust a project before the
 
 Collie changes two settings of Claude Code. `claudeCode.preferredLocation` becomes `sidebar`, so that chats open in Claude Code's pane and not among your files. `claudeCode.claudeProcessWrapper` becomes a small script of Collie's, which starts each chat in the right project. In windows that aren't Collie's, the script changes nothing.
 
-To put the panes back, run **Collie: Put VS Code's Panes Back** from the Command Palette (`Cmd+Shift+P`).
+If you move the files or Source Control somewhere else, they stay there. **Put the panes in place again** on the Settings tab brings everything back to where Collie wants it, also after VS Code was open without Collie. To have the panes where VS Code had them, run **Collie: Put VS Code's Panes Back** from the Command Palette (`Cmd+Shift+P`).
 
 ### Bars and buttons
 
@@ -83,13 +83,13 @@ To have the bars and buttons back, turn off **Hide VS Code's bars** on the Setti
 
 ### One window for all projects
 
-VS Code can swap the folder of a window without stopping what runs in it, so that is what a click on a project does. Tabs with files, diffs and notebooks are put away and come back with their project, side by side and pinned as they were. A file you haven't saved stays open until you save it. If VS Code saves for you, nothing stays. A Markdown preview closes with its project.
+VS Code can swap the folder of a window without stopping what runs in it, so that is what a click on a project does. Tabs with files, diffs and notebooks are put away and come back with their project, side by side and pinned as they were (a pinned diff loses its pin). Search results close. A file you haven't saved stays open until you save it. If VS Code saves for you, nothing stays. A Markdown preview closes with its project.
 
 - **The first time, chats in this window stop.** The window you are in becomes Collie's. If a chat is at work in it, Collie asks first. From then on, changing the project stops nothing.
 - **Closing the window stops its chats.** That is the same as in any other window. They are back when you open it again.
 - **Claude Code's own list of old chats mixes projects.** It has those of the project on show, and also of every project you were in since you opened the window. If you choose one of those, it carries on in its own project, but the files stay as they are. Collie can't clear that list. Use the one in Collie's pane instead, where each project has only its own.
 - **An empty new chat lists other projects' chats, too.** Under "Recent sessions", Claude Code shows those of every project you were in since you opened the window.
-- **What you wrote in a new chat and didn't send** is gone when you go to another project. In a chat that has begun, it stays until you close the window.
+- **What you wrote in a new chat and didn't send** is gone when you go to another chat or project, also when Collie does so for a comment. In a chat that has begun, it stays until you close the window.
 - **The terminal** is the one of the project on show. If you close it, the project gets a new one. The terminals of the other projects run on, out of sight, so Collie's window has no list of terminals at the side. Other extensions sometimes run a terminal out of sight as well, like Python's. Collie leaves those alone.
 - **A project's VS Code settings,** in `.vscode/settings.json`, count only for its files. VS Code ignores the ones for the whole window, such as the color theme, as it does in every window with more than one folder.
 - **On Windows,** every project still opens in a window of its own.
@@ -98,13 +98,13 @@ Collie lists the projects you chose and the ones in a group. Every folder on the
 
 ### The chat that needs you
 
-`Ctrl+Shift+N` on a Mac, or `Ctrl+Alt+N` elsewhere, goes to the chat that has waited longest, in whichever project it is. The keyboard is in the chat then, so you can answer right away: `1`, and a moment later `Enter`, says yes to a permission. Press the key again for the next one. When nobody waits for you, it goes through the chats that have failed or finished since you last looked. It works wherever the keyboard is, also in a terminal of Collie's window.
+`Ctrl+Shift+N` on a Mac, or `Ctrl+Alt+N` elsewhere, goes to the chat that has waited longest, in whichever project it is. The keyboard is in the chat then, so you can answer right away: `1`, and a moment later `Enter`, says yes to a permission. Press the key again for the next one. When nobody waits for you, it goes through the chats that have failed or finished since you last looked. It works wherever the keyboard is, also in a terminal of Collie's window. If the chat runs outside VS Code, the key opens it for reading, and you answer where it runs.
 
 A chat that was at work when VS Code or its container stopped is listed as **interrupted**, for two days or until you open it. Click it and tell Claude to go on.
 
 ### Start over
 
-**Start over…** makes Collie as it was when you installed it. It forgets your projects, groups, settings and which chats you archived, deletes the copies of shared notes (but not those that were changed), puts VS Code's panes back, and takes its script out of Claude Code's settings. Your projects, your chats and the notes themselves stay.
+**Start over…** makes Collie as it was when you installed it. It forgets your projects, groups, settings and which chats you archived, deletes the copies of shared notes (but not those that were changed), puts VS Code's panes back, and takes its script out of Claude Code's settings. Your projects, your chats and the notes themselves stay. So do Collie's copies of chats in dev containers, because when a container was deleted, there are no others.
 
 Do this before you uninstall Collie. Otherwise Claude Code goes on starting its chats through a script that nobody looks after.
 
@@ -130,7 +130,7 @@ What counts is when you or Claude last said something in the chat. So a click on
 
 ### Chats outside VS Code
 
-Claude Code also runs in terminals of their own, and in the Claude app. The Claude app's include the chats that a project on claude.ai starts on your computer, and those have no terminal at all. Collie can't bring such a chat into its window, because then two programs would write in the same chat. So a click opens a tab with the last things said in it, which keeps up with the chat. If the chat can be reached on claude.ai, the tab has a link to it.
+Claude Code also runs in terminals of their own, and in the Claude app. The Claude app's include the chats that a project on claude.ai starts on your computer, and those have no terminal at all. Collie can't bring such a chat into its window, because then two programs would write in the same chat. So a click opens a tab with the last things said in it, which keeps up with the chat. You can't write there, and what you type goes nowhere. If the chat can be reached on claude.ai, the tab has a link to it.
 
 A chat like that often runs in a folder that isn't on your list. While it works, needs you or has just finished, it shows up at the end, under **Not on your list**, with the name of its folder. It counts in the numbers above the list, but Collie doesn't notify you about it, because the program it runs in does that.
 
@@ -144,10 +144,11 @@ This works in **Show what it changed** and in the changes that you open from Sou
 
 Collie opens the chat that made the change and puts your comment into its box, with the file, the line and what is in it. It isn't sent yet. Add more comments if you like, and then press `Enter`. What you had begun to write in the box stays.
 
-- **From Source Control,** Collie looks among the project's 20 newest chats for the last one that changed the file. If none of them did, your comment goes to the chat that is open.
-- **A chat that runs somewhere else,** in a terminal for example, has no box that Collie can write to. It copies your comment, and you can paste it there.
+- **From Source Control,** Collie looks among the project's 20 newest chats for the last one that changed the file. If none of them did, your comment goes to the chat that is open. If the project's dev container isn't running, Collie can't tell, and copies your comment for you to paste.
+- **A chat that runs somewhere else,** in a terminal for example, has no box that Collie can write to. It copies your comment, and you can paste it there. A second one is added to the first, for as long as that is what you copied last. The same happens if you click another chat before the comment is in its box.
 - **Lines that were removed** can only be clicked while VS Code shows the old and the new version side by side. In a narrow window it shows one below the other. To change that, turn off `diffEditor.useInlineViewWhenSpaceIsLimited`.
 - **A new file** opens from Source Control like any other file, without the **+**. Use **Show what it changed** for it.
+- **A chat that asks for a permission** has a second field, "Tell Claude what to do instead". If you wrote in there last, your comment goes in there too, and `Enter` then says no to what Claude asked for.
 - **Pasted text.** If the chat was open already, Collie pastes the comment, and Claude Code tells Claude so. When there is only your comments in the message, Claude takes them as what you want. If you also write something yourself, say that they are yours, such as "see my comments".
 
 ### Notes
@@ -175,13 +176,15 @@ This is a fence for Collie only. Claude Code lets agents on one computer [messag
 
 A dev container has its own Claude Code, its own terminals and its own sign-ins. Collie reads the chats of every running dev container through `docker`, and lists them under their project.
 
-Click the project, and Collie's window shows it like any other: its files from your computer, and its chat and terminal from inside the container. You need no other window for it. If the container is stopped, Collie starts it, but it doesn't run a `postStartCommand`. Meanwhile you can go to other projects, or write in the chat already: it begins as soon as the container is there.
+Click the project, and Collie's window shows it like any other: its files from your computer, and its chat and terminal from inside the container. You need no other window for it. If the container is stopped, Collie starts it, but it doesn't run a `postStartCommand`. Meanwhile you can go to other projects, or write in the chat already: it begins as soon as the container is there. If that takes more than a minute, Claude Code gives up, and you have to click its **Try again** once the container runs. The terminal waits too, and goes on by itself. While the container isn't running, the list says so beside the project.
+
+A container belongs to the project whose folder it was made for, also if that is a folder further down in the project. One for a folder that holds several of your projects belongs to none of them.
 
 - **VS Code has to build the container.** Collie doesn't do that. The first time, and to rebuild it, use **Dev Containers: Reopen in Container** in a window of its own.
 - **Closing the container's own window stops the container,** and the chats that Collie has in it. Collie says so and offers to start it again. To keep it running, put `"shutdownAction": "none"` into `devcontainer.json`.
 - **If the container was deleted,** Collie says so when you go to the project, and offers its own window, where VS Code can build a new one, or to have its chats run on your computer from now on. For a new container, it asks again whether you trust the project.
 - **Some things need the container's own window:** VS Code extensions that run in the container, such as a language server, forwarded ports, and signing in to git with the account of your computer. Right-click the project and choose **Open in a window of its own**. You can have both windows open.
-- **Old chats.** Claude Code's extension can only list chats that are on your computer. So Collie copies those of the last 30 days out of the container: once when its window opens, and every 20 seconds while the project is on show, but then only what is new. The copies take as much room as the chats, which can be some hundred MB. **Start over…** deletes them. If you delete the container, you can still read the copies, but not carry on with them.
+- **Old chats.** Claude Code's extension can only list chats that are on your computer. So Collie copies those of the last 30 days out of the container: once when its window opens, and then only what is new: every 20 seconds while the project is on show, when you leave it, and when one of its chats has finished or waits for you. The copies take as much room as the chats, which can be some hundred MB. If you delete the container, you can still read the copies, but not carry on with them.
 
 Chats on SSH hosts and in Codespaces aren't listed.
 
@@ -236,11 +239,14 @@ Tested the same way with Collie 0.9.2: Source Control for a folder that holds se
 
 Looked up on a Mac on 2026-12-23, with Claude Code 2.1.357: a chat that a project on claude.ai started there runs in the Claude app, without a terminal, and Claude Code's file about it says `claude-desktop` and has its number on claude.ai.
 
-Tested the same way with Collie 0.10.0, after seven rounds of trying to break 0.9.2: quick clicks from project to project and on chats, a new chat or a message right after a click, and coming back to it; chats that are cut off when VS Code quits, crashes or restarts its extensions; saying no to each question about trust; containers that start slowly, stop, are deleted or rebuilt, and a `docker` that is slow or down; folders that are gone, inside each other, listed by a link or have the same name; hundreds of notes and old chats; failed and stopped chats, questions one after the other, and `/clear`; files side by side, pinned, unsaved or in a window of their own, a zoomed window and a narrow one; comments from "Show what it changed" and from Source Control, on one line and on several, on both sides, to a chat that is open, at work, not opened yet or in a container, and on a file that no chat changed; the key, from the chat, a file and the terminal; and updating from 0.8.0 and 0.9.2 in an open window.
+Tested the same way with Collie 0.10.0. First 0.9.2 was tried out in seven areas with the aim of breaking it, and then 0.10.0 in six, one of them a script that worked like a person for 419 steps and compared everything on show after each. What that found is fixed or in the list below. Tried were: quick clicks from project to project and on chats; a new chat or a message right after a click, and coming back to it; where the keyboard is, and what you type, while a project comes on show; chats in tabs, in the terminal, in the background and outside VS Code; chats that are cut off when VS Code quits, crashes or restarts its extensions; saying no to each question about trust; containers that start slowly, stop, are deleted or rebuilt, or are two for one project; a `docker` that is slow, doesn't answer or isn't there for a while, also with a command half typed in the container's terminal; folders that are gone, inside each other, listed by a link or have the same name; hundreds of notes and old chats; failed and stopped chats, questions one after the other, and `/clear`; files side by side, pinned, unsaved or in a window of their own, a zoomed window and a narrow one; terminals split, ended with `exit` or closed; comments from "Show what it changed" and from Source Control, on one line, on several and on one of 350,000 characters, on both sides, in a renamed file, two half a second apart, to a chat that is open, at work, not opened yet, in the terminal or in a container, and on a file that no chat changed; the key, from the chat, a file and the terminal; setting up on a busy computer; starting over; and updating in an open window, from 0.8.0, and from 0.9.2 with chats at work.
 
 Known gaps:
 
-- The first answer in a new chat goes straight to the quiet ones, without a notification, if it is done within 3 seconds.
+- What begins and ends within 3 seconds goes by without a notification: the first answer in a new chat, an answer right after you opened an old one, or a message that fails at once.
+- If no file is open and a chat asks about a change, Claude Code opens a diff. While Collie makes room for it, one to three letters that you type at that moment can go to the terminal.
+- Claude Code starts a program for every chat that you open, and keeps it until you close VS Code. After the 419 steps there were 34, with about 30 MB each.
+- After a container was deleted, Collie's message about it can still be there when the new one already runs.
 - A chat that leaves a command running in the background ends its turn, and picks up again when the command is done. Collie then says twice that it has finished. `claude agents` doesn't tell the two apart (seen with 2.1.355).
 - A project's old chats from before it had a dev container aren't listed.
 - The first file you open takes the keyboard with it. A chat in a tab stays open in the other projects.

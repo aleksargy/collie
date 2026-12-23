@@ -6,8 +6,9 @@ import { nameOf, type Agent } from "./agents.ts";
 import { BEFORE, ChangeLists, isCollies, type ListTab, type Place } from "./changeLists.ts";
 import { Changes, type Change } from "./changes.ts";
 import type { Container } from "./containers.ts";
+import { inform } from "./messages.ts";
 import type { Parts } from "./parts.ts";
-import { projectOf } from "./projects.ts";
+import { projectOf, realPath } from "./projects.ts";
 import { titleIn } from "./transcripts.ts";
 
 /** Among how many of a project's chats Collie looks for the one that changed a file, and how many it asks at once. */
@@ -47,24 +48,34 @@ export class ChangedFiles implements vscode.Disposable {
     const author = this.author(root, name, chats.named(name) ? undefined : await this.containerOf(root));
     if (!author && chats.has(root, name)) {
       const title = titleIn(chats.fileOf(root, name));
-      void vscode.window.showInformationMessage(`Collie can only tell what “${title}” changed while the dev container of ${projectOf(root).name} is running.`);
+      void inform(`Collie can only tell what “${title}” changed while the dev container of ${projectOf(root).name} is running.`);
     }
     return author;
   }
 
-  /** The last chat of the project that changed the file, if it is one of the newest. */
-  async lastAuthorOf(root: string, file: string): Promise<Author | undefined> {
-    const { chats } = this.collie;
+  /**
+   * The chat of the project that changed the file last, if it is one of the newest. "unknown" if Collie can't tell, because
+   * the project's container isn't running.
+   */
+  async lastAuthorOf(root: string, file: string): Promise<Author | "unknown" | undefined> {
+    const { chats, one } = this.collie;
     const running = chats.shown.filter((r) => r.root === root).map((r) => ({ name: nameOf(r.entry.agent), at: r.at }));
     const old = chats.old([root]).map((c) => ({ name: c.session, at: c.at }));
     const newest = [...running, ...old].sort((a, b) => b.at - a.at).slice(0, MOST_CHATS);
     const container = await this.containerOf(root);
+    if (one.isInContainer(root) && !container) return "unknown";
+    const place = realPlace(file);
+    let best: { author: Author; at: number } | undefined;
     for (let i = 0; i < newest.length; i += AT_ONCE) {
+      if (best && newest[i]!.at < best.at) break; // nothing has happened in the others since
       const authors = newest.slice(i, i + AT_ONCE).flatMap(({ name }) => this.author(root, name, container) ?? []);
-      const did = await Promise.all(authors.map((a) => this.changes.of(a.key, a.agent).then((all) => all.some((c) => c.file === file), () => false)));
-      if (did.includes(true)) return authors[did.indexOf(true)];
+      const found = await Promise.all(authors.map((a) => this.changes.of(a.key, a.agent).then((all) => all.find((c) => realPlace(c.file) === place), () => undefined)));
+      found.forEach((change, n) => {
+        const at = change ? Date.parse(change.last) : 0;
+        if (at > (best?.at ?? 0)) best = { author: authors[n]!, at };
+      });
     }
-    return undefined;
+    return best?.author;
   }
 
   /** `container` is where an old chat of the project left what Claude Code knows about it. Undefined when that isn't running. */
@@ -104,11 +115,11 @@ export class ChangedFiles implements vscode.Disposable {
     const files = changes.filter((c) => c.before !== undefined).map((change) => ({ change, now: this.uriOf(author, change), before: this.uriBefore(author, change) }));
     const unknown = changes.filter((c) => c.before === undefined).map((c) => path.basename(c.file));
     if (unknown.length) {
-      void vscode.window.showInformationMessage(
+      void inform(
         `Collie can't show what changed in ${unknown.join(", ")}, because there is no earlier version to compare with.`,
       );
     } else if (!files.length) {
-      void vscode.window.showInformationMessage(`“${author.title}” left no changed files.`);
+      void inform(`“${author.title}” left no changed files.`);
     }
     if (!files.length) return;
     const old = listTabs().filter((t) => this.lists.authorIn(about(t)) === author.key);
@@ -120,6 +131,9 @@ export class ChangedFiles implements vscode.Disposable {
     await close(old);
   }
 }
+
+/** Also of a file that is gone. There can be a link on the way to it. */
+const realPlace = (file: string) => path.join(realPath(path.dirname(file)), path.basename(file));
 
 /** The open tabs with changes in many files. */
 const listTabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => diffsIn(t));

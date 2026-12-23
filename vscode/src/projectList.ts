@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { warn } from "./messages.ts";
 import { listedProjects } from "./pane.ts";
 import type { Parts } from "./parts.ts";
 import { pickProjects } from "./pickProjects.ts";
@@ -74,7 +75,7 @@ export class ProjectList {
     this.collie.draw();
     const go = "Take Off the List";
     const text = `${projectOf(root).name} isn't in ${path.dirname(root).replace(os.homedir(), "~")} right now. Was its folder moved or renamed, or is its disk not connected?`;
-    void vscode.window.showWarningMessage(text, go).then((choice) => choice && this.takeOff(root));
+    void warn(text, go).then((choice) => (choice ? this.takeOff(root) : undefined));
     return false;
   }
 

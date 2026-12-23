@@ -236,3 +236,25 @@ test("what stopped together with VS Code is on the list, but no news", () => {
   const days = (n: number) => step(state, [], T + n * 24 * 3_600_000).entries.s1;
   assert.deepEqual([days(1)?.bucket, days(3)], ["needs", undefined]);
 });
+
+test("as long as nobody can tell how a chat ended, it stays as it was", () => {
+  const container = { id: "c1", user: "dev", folder: "/code/app", mount: "/workspace" };
+  const busy = chat({ status: "busy", entrypoint: "claude-vscode", container });
+  let state = step(undefined, [busy], T);
+  const ending = (outcome: Outcome, at = T): [string, Ending][] => [[keyOf(busy), { outcome, at }]];
+  for (let s = 3; s < 60; s += 3) state = step(state, [], T + s * 1000, new Map(ending("unknown")));
+  assert.equal(state.entries[keyOf(busy)]!.bucket, "working");
+  assert.deepEqual(toLookUp(state, []).map(keyOf), [keyOf(busy)]);
+  const back = step(state, [busy], T + 60_000);
+  assert.deepEqual([back.entries[keyOf(busy)]!.bucket, back.entries[keyOf(busy)]!.event], ["working", undefined]);
+  const finished = step(state, [{ ...busy, status: "idle" }], T + 60_000, new Map(ending("done", T + 50_000)));
+  assert.equal(finished.entries[keyOf(busy)]!.event?.kind, "finished");
+  assert.equal(step(state, [], T + 60_000, new Map(ending("open"))).entries[keyOf(busy)]!.bucket, "needs");
+});
+
+test("what an older Collie wrote down doesn't say which program runs a chat, and it counts as VS Code's", () => {
+  const busy = chat({ status: "busy" });
+  let state = step(undefined, [busy], T);
+  for (let s = 3; s < 30; s += 3) state = step(state, [], T + s * 1000, new Map([[keyOf(busy), { outcome: "open", at: T }]]));
+  assert.equal(state.entries[keyOf(busy)]!.bucket, "needs");
+});

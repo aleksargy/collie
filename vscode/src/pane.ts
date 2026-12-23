@@ -123,6 +123,8 @@ export interface Facts extends Omit<Pane, "waiting" | "sections" | "elsewhere"> 
   old: OldChat[];
   folderOf: (root: string) => Folder;
   notifyOf: (root: string) => Notify;
+  /** Whether the project works in a dev container that isn't running. */
+  isDown: (root: string) => boolean;
   now: number;
 }
 
@@ -161,7 +163,7 @@ function projectFor(facts: Facts, rows: Row[], roots: string[], root: string): P
   return {
     root,
     name,
-    place: isGone ? "not found" : notebook.running.includes(root) ? "dev container" : branch,
+    place: isGone ? "not found" : notebook.running.includes(root) ? "dev container" : facts.isDown(root) ? "container not running" : branch,
     here: root === here,
     chats: [...inBucket("needs"), ...inBucket("finished"), ...inBucket("working")],
     quiet: resting(chats.filter((r) => r.bucket === "quiet"), old.filter((o) => !o.isArchived)),

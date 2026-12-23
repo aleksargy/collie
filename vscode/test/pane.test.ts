@@ -28,6 +28,7 @@ const facts = (rows: Row[], notebook: Partial<NotebookContent> = {}, more: Parti
   old: [],
   folderOf: () => ({ isGone: false, branch: "main" }),
   notifyOf: (root) => (root === "/p/blog" ? "off" : "all"),
+  isDown: () => false,
   now: 100 * MIN,
   archiveAfter: 14,
   elsewhere: [],
@@ -146,13 +147,9 @@ test("a project lists its quiet chats by when something was last said, running o
 });
 
 test("a number of seconds that makes no sense counts as the usual one, and never as no pause at all", () => {
-  assert.deepEqual([10, 1, 0, -5, "fast", null, undefined].map(readSeconds), [10, 1, 1, 1, 3, 3, 3]);
+  assert.deepEqual([10, 1, 0.1, 0, -5, 1e10, "5s", NaN, null, undefined].map(readSeconds), [10, 1, 1, 1, 1, 60, 3, 3, 3, 3]);
 });
 
 test("a number of days that makes no sense counts as the usual one", () => {
   assert.deepEqual([readDays(30), readDays(0), readDays(-1), readDays("7")], [30, 0, 14, 14]);
-});
-
-test("how often Collie looks is a number of seconds that makes sense", () => {
-  assert.deepEqual([5, 0.1, 1e10, "5s", NaN, undefined].map(readSeconds), [5, 1, 60, 3, 3, 3]);
 });

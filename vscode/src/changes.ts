@@ -19,13 +19,16 @@ export interface Change {
   kind: "new" | "edited" | "deleted";
   /** Missing when nobody knows, empty for a new file. */
   before?: string;
-  /** When the agent first edited it. */
+  /** When the agent first edited it, and when it last did. */
   at: string;
+  last: string;
 }
 
-/** An agent's first edit of a file. */
+/** An agent's edits of a file. */
 export interface Edit {
+  /** The first one. */
   at: string;
+  last: string;
   /** Whether it made the file. Undefined when the transcript doesn't say. */
   isNew: boolean | undefined;
 }
@@ -112,7 +115,9 @@ export function readTranscript(lines: string[], cwd: string, nameOf = (file: str
   const edits = new Map<string, Edit>();
   const worked = uses.filter((u) => done.has(u.id) && !failed.has(u.id));
   for (const { id, file, at, needsFile } of worked.sort((a, b) => (a.at < b.at ? -1 : 1))) {
-    if (!edits.has(file)) edits.set(file, { at, isNew: needsFile ? false : made.get(id) });
+    const first = edits.get(file);
+    if (first) first.last = at;
+    else edits.set(file, { at, last: at, isNew: needsFile ? false : made.get(id) });
   }
   return { edits, copies };
 }
@@ -122,6 +127,7 @@ export function splitContents(out: Buffer): (string | null | undefined)[] {
   const found: (string | null | undefined)[] = [];
   for (let at = 0; at < out.length; ) {
     const end = out.indexOf("\n", at);
+    if (end < 0) break; // it was cut off
     const head = out.toString("utf8", at, end);
     at = end + 1;
     if (head === "none" || head === "unknown") {
@@ -184,7 +190,7 @@ export class Changes {
     this.known.set(key, now);
 
     const all = await Promise.all(files.map((f) => compare(hostFile(f, container)!, f, now.before.get(f)!.text)));
-    return all.flatMap((c, i) => (c ? [{ ...c, at: edits.get(files[i]!)!.at }] : [])).sort(byFile);
+    return all.flatMap((c, i) => (c ? [{ ...c, at: edits.get(files[i]!)!.at, last: edits.get(files[i]!)!.last }] : [])).sort(byFile);
   }
 }
 
@@ -206,7 +212,7 @@ function hostFile(file: string, c: Container | undefined): string | undefined {
   return file.startsWith(`${c.mount}/`) ? toHost(file, c) : undefined;
 }
 
-async function compare(file: string, inner: string, before: string | null | undefined): Promise<Omit<Change, "at"> | undefined> {
+async function compare(file: string, inner: string, before: string | null | undefined): Promise<Omit<Change, "at" | "last"> | undefined> {
   const after = await fs.readFile(file).then(textOf, () => undefined);
   if (after === undefined) return before == null ? undefined : { file, inner, kind: "deleted", before };
   if (before === undefined) return { file, inner, kind: "edited" };

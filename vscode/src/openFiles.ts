@@ -54,9 +54,12 @@ export class OpenFiles {
     const { memory } = this.collie;
     // Someone who lets VS Code save by itself can be faster than that.
     if (vscode.workspace.getConfiguration("files").get("autoSave") !== "off") await vscode.workspace.saveAll(false);
-    const layout = await vscode.commands.executeCommand<Layout>("vscode.getEditorLayout");
-    const tabs = openTabs().flatMap((t) => read(t) ?? []);
-    await memory.update(TABS + root, withoutGaps(layout, ownTabs(tabs, this.guests)));
+    // Otherwise something went wrong before they were all back, and what Collie noted the last time still holds.
+    if (this.isShown(root)) {
+      const layout = await vscode.commands.executeCommand<Layout>("vscode.getEditorLayout");
+      const tabs = openTabs().flatMap((t) => read(t) ?? []);
+      await memory.update(TABS + root, withoutGaps(layout, ownTabs(tabs, this.guests)));
+    }
     await memory.update(GUESTS, openTabs().flatMap((t) => (t.isDirty ? (read(t)?.uri ?? []) : [])));
     await memory.update(SHOWN, undefined);
     await closeAll();
@@ -64,20 +67,31 @@ export class OpenFiles {
     if (vscode.window.tabGroups.all.length > 1 && openTabs().every(read)) await vscode.commands.executeCommand("workbench.action.joinAllGroups");
   }
 
-  /** Shows the files that were open in the project the last time. True if one of them took the keyboard. */
-  async bringBack(root: string): Promise<boolean> {
-    const { memory, room } = this.collie;
+  /** Makes the room that the project's files will need. For a moment, the keyboard is somewhere else. */
+  async makeRoom(root: string): Promise<void> {
+    if (this.collie.memory.get<Tabs>(TABS + root)?.tabs.length) await this.collie.room.open();
+  }
+
+  /** Shows the files that were open in the project the last time. The keyboard stays where it is. */
+  async bringBack(root: string): Promise<void> {
+    await this.reopen(root);
+    // Only now: whoever asks in between shouldn't take the half of them for all.
+    await this.collie.memory.update(SHOWN, root);
+  }
+
+  private async reopen(root: string): Promise<void> {
+    const { memory } = this.collie;
     const { layout, tabs } = memory.get<Tabs>(TABS + root) ?? { layout: undefined, tabs: [] };
-    await memory.update(SHOWN, root);
     await memory.update(GUESTS, this.guests.filter((uri) => !tabs.some((t) => t.uri === uri)));
-    if (!tabs.length) return false;
+    if (!tabs.length) return;
     const stayed = openTabs().filter((t) => tabs.some((own) => own.uri === read(t)?.uri));
     // Before the columns: VS Code only makes one of them wider, and the others would be too narrow.
-    await room.open();
+    await this.makeRoom(root);
     if (tabs.some((t) => t.column > 1)) await vscode.commands.executeCommand("vscode.setEditorLayout", layout);
     for (const t of tabs) {
       await open(t);
-      if (t.isPinned) await vscode.commands.executeCommand("workbench.action.pinEditor"); // the active one
+      // Without the address, this would pin the tab that is active. That of a comparison doesn't have one.
+      if (t.isPinned && t.original === undefined) await vscode.commands.executeCommand("workbench.action.pinEditor", vscode.Uri.parse(t.uri));
     }
     // Each one that opened came to the front.
     for (const t of tabs.filter((t) => t.isActive).reverse()) await open(t);
@@ -85,7 +99,6 @@ export class OpenFiles {
     const isTwice = (t: vscode.Tab) => openTabs().filter((other) => read(other)?.uri === read(t)?.uri).length > 1;
     const isMoved = (t: vscode.Tab) => !tabs.some((own) => own.uri === read(t)?.uri && own.column === t.group.viewColumn);
     await vscode.window.tabGroups.close(stayed.filter((t) => isTwice(t) && isMoved(t)), true);
-    return tabs.some((t) => t.isPinned);
   }
 }
 
@@ -111,12 +124,14 @@ const isMarkdown = ({ input }: vscode.Tab) => input instanceof vscode.TabInputWe
 async function closeAll(except: string[] = []): Promise<void> {
   const its = openTabs().filter((t) => (read(t) || diffsIn(t) || isMarkdown(t)) && !except.includes(read(t)?.uri ?? ""));
   await vscode.window.tabGroups.close(its.filter((t) => !t.isDirty), true);
+  // The results of a search in all files. VS Code doesn't say which tab they are in, only that there is one it can't tell anything about.
+  const search = vscode.workspace.textDocuments.find((d) => d.uri.scheme === "search-editor");
+  if (search && openTabs().some((t) => t.input === undefined)) await vscode.commands.executeCommand("workbench.action.closeActiveEditor", search.uri);
 }
 
 async function open(t: Tab): Promise<void> {
   const uri = vscode.Uri.parse(t.uri);
-  // Only the tab that has the keyboard can be pinned.
-  const how = { viewColumn: t.column, preview: t.isPreview ?? false, preserveFocus: !t.isPinned };
+  const how = { viewColumn: t.column, preview: t.isPreview ?? false, preserveFocus: true };
   try {
     if (t.original !== undefined) await vscode.commands.executeCommand("vscode.diff", vscode.Uri.parse(t.original), uri, t.label, how);
     else if (t.viewType !== undefined) await vscode.commands.executeCommand("vscode.openWith", uri, t.viewType, how);

@@ -30,6 +30,17 @@ export function onShowNow(was: OnShow, rows: Row[]): OnShow {
   return now;
 }
 
+/**
+ * The chats that could be on show when the person comes back to a project, the best one first. `last` was it the last time.
+ * If it still runs in this window, Claude Code has it, also when it has no file here yet: a container's chats are only
+ * copied every now and then. One in a tab stays there, and in the side bar would still be the chat of another project.
+ */
+export function* chatsToTry(last: { session: string; isHere: boolean } | undefined, files: Iterable<string>, isInTab: (session: string) => boolean): Generator<string> {
+  const first = last?.isHere ? last.session : undefined;
+  if (first !== undefined && !isInTab(first)) yield first;
+  for (const session of files) if (session !== first && !isInTab(session)) yield session;
+}
+
 /** Not one in the background or in a terminal. Where Collie can't tell which program runs a chat, it may be in there. */
 function canBeInPane({ entry: { agent } }: Row): boolean {
   return agent.kind === "interactive" && (agent.entrypoint ?? EXTENSION) === EXTENSION;

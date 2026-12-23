@@ -29,10 +29,11 @@ export interface Place {
 interface List {
   author: Author;
   files: ListedFile[];
+  /** That of its tab. */
+  name: string;
 }
 
 const NAME = "Changes by “";
-const nameOf = (title: string) => `${NAME}${title}”`;
 
 /** VS Code has lists of changes of its own, for Source Control. */
 export const isCollies = ({ label }: ListTab) => label.startsWith(NAME);
@@ -43,8 +44,14 @@ export class ChangeLists {
 
   /** Returns the name for its tab. */
   add(author: Author, files: ListedFile[]): string {
-    this.lists.set(author.key, { author, files });
-    return nameOf(author.title);
+    this.lists.delete(author.key);
+    // Of a list with only new files, the name is all that tells whose it is. Two chats can have the same title.
+    const names = [...this.lists.values()].map((l) => l.name);
+    const plain = `${NAME}${author.title}”`;
+    let name = plain;
+    for (let n = 2; names.includes(name); n++) name = `${plain} (${n})`;
+    this.lists.set(author.key, { author, files, name });
+    return name;
   }
 
   /** What was in the file before. Empty for an address that Collie doesn't know. */
@@ -73,7 +80,8 @@ export class ChangeLists {
 
   private listIn({ label, left }: ListTab): List | undefined {
     const lists = [...this.lists.values()];
-    // Without an edited file, only the name says whose it is.
-    return lists.find((l) => l.files.some((f) => left.includes(f.before))) ?? lists.find((l) => !left.length && label.startsWith(nameOf(l.author.title)));
+    // Without an edited file, only the name says whose it is. VS Code can add something to it.
+    const named = lists.filter((l) => !left.length && label.startsWith(l.name)).sort((a, b) => b.name.length - a.name.length);
+    return lists.find((l) => l.files.some((f) => left.includes(f.before))) ?? named[0];
   }
 }

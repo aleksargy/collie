@@ -56,11 +56,21 @@ export class Reading implements vscode.Disposable {
   }
 
   async show(chat: Chat): Promise<void> {
-    if (chat.key !== this.chat?.key) this.dispose();
+    const old = chat.key === this.chat?.key ? undefined : this.tab;
+    if (old) this.forget();
     this.chat = chat;
     this.tab ??= this.open(chat.title);
-    this.tab.reveal(undefined, true);
+    // With the keyboard: what someone types is meant for this chat, so it shouldn't go to the one on the right.
+    this.tab.reveal();
+    // Last, because without any tab the window takes the room of the files away, and the keyboard with it.
+    old?.dispose();
     await this.draw();
+  }
+
+  private forget(): void {
+    this.tab = this.chat = undefined;
+    this.said = [];
+    this.size = -1;
   }
 
   /** Called every few seconds. */
@@ -84,14 +94,11 @@ export class Reading implements vscode.Disposable {
 
   private open(title: string): vscode.WebviewPanel {
     const [media, dist] = ["media", "dist"].map((dir) => vscode.Uri.joinPath(this.around.extension, dir)) as [vscode.Uri, vscode.Uri];
-    const tab = vscode.window.createWebviewPanel("collie.reading", title, { viewColumn: vscode.ViewColumn.One, preserveFocus: true }, { enableScripts: true, enableFindWidget: true, retainContextWhenHidden: true, localResourceRoots: [media, dist] });
+    const tab = vscode.window.createWebviewPanel("collie.reading", title, vscode.ViewColumn.One, { enableScripts: true, enableFindWidget: true, retainContextWhenHidden: true, localResourceRoots: [media, dist] });
     const { webview } = tab;
     webview.onDidReceiveMessage(() => this.draw());
     tab.onDidDispose(() => {
-      if (this.tab !== tab) return;
-      this.tab = this.chat = undefined;
-      this.said = [];
-      this.size = -1;
+      if (this.tab === tab) this.forget();
     });
     const file = (dir: vscode.Uri, name: string) => String(webview.asWebviewUri(vscode.Uri.joinPath(dir, name)));
     // What was said can hold any HTML. It can't run anything, load anything or send anything.

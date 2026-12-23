@@ -11,8 +11,8 @@ const FAR_ENOUGH = 4 * 1024 * 1024;
 const PROGRAM = /"entrypoint":"[^"]*"/;
 const FROM_EXTENSION = '"entrypoint":"claude-vscode"';
 
-/** How the last turn of a chat ended. `stopped`: the person did it. `open`: it is still going on, or was cut off. */
-export type Outcome = "done" | "failed" | "stopped" | "open";
+/** How the last turn of a chat ended. `stopped`: the person did it. `open`: it is still going on, or was cut off. `unknown`: nobody can tell right now. */
+export type Outcome = "done" | "failed" | "stopped" | "open" | "unknown";
 
 export interface Ending {
   /** When the person or Claude last said something. The time of the file is no help: opening a chat is enough to change it. */

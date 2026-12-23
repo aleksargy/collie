@@ -72,12 +72,20 @@ export async function putInPlace(): Promise<void> {
   await putFirst();
   await bringChanges();
   await bringHome();
+  await clearBar();
+  await runAll(...BRING_ROOM, ...times(20, "increaseViewHeight"), ...times(2, "decreaseViewHeight"));
+}
+
+/**
+ * Leaves only the terminal and the output in the bar. On a busy computer, VS Code can undo a move: its windows tell each
+ * other where the views are, and an older word can come last. So this is worth doing again a little later.
+ */
+export async function clearBar(): Promise<void> {
   const comments = bringComments();
   for (const other of OTHERS) await move(other.view, OUTPUT, 1).catch(() => {}); // not every window has them all
   comments.dispose();
   // The first time, VS Code only notes that it shouldn't open a terminal by itself, and hides the bar (see calm.ts).
   for (let i = 0; i < 2; i++) await run(`${TERMINAL.view}.focus`);
-  await runAll(...BRING_ROOM, ...times(20, "increaseViewHeight"), ...times(2, "decreaseViewHeight"));
 }
 
 /** In a window opened later, the files would come above Collie. VS Code only remembers an order that someone changed. */
@@ -145,6 +153,11 @@ export async function openChat(session: string, text?: string): Promise<boolean>
   } catch {
     return false;
   }
+}
+
+/** Brings the keyboard into the chat. Without "keyboardOnly", Claude Code writes down in it which lines are selected in a file. */
+export async function focusChat(): Promise<void> {
+  await run("claude-vscode.focus", "keyboardOnly").then(undefined, () => {}); // without Claude Code's extension
 }
 
 /** Without Claude Code's extension there is no such command. */
@@ -227,7 +240,7 @@ export class RoomForFiles implements vscode.Disposable {
     // By now the keyboard is in the terminal or beside the chat. Someone who was asked about a change is in the chat.
     if (!changed.length) return;
     if (this.isThere && !changed.some(isProposal)) await runAll("focusActiveEditorGroup");
-    else await run("claude-vscode.focus").then(undefined, () => {});
+    else await focusChat();
   }
 
   /** The files get half of what is right of the left side. */

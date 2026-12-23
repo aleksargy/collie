@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Agent } from "../src/agents.ts";
 import type { Bucket } from "../src/ledger.ts";
-import { onShowNow } from "../src/onShow.ts";
+import { chatsToTry, onShowNow } from "../src/onShow.ts";
 import { toRow } from "../src/rows.ts";
 
 const row = (key: string, startedAt: number, bucket: Bucket, since?: number, more: Partial<Agent> = {}) =>
@@ -38,4 +38,16 @@ test("after /clear, the chat in the pane has another key, but the same process",
   assert.equal(cleared.key, "c");
   assert.equal(onShowNow(cleared, [row("c", 50, "working", 140, { pid: 7 })]).key, "c");
   assert.equal(onShowNow(before, [row("c", 50, "working", 130, { pid: 7 })]).key, "c", "also if it works already");
+});
+
+test("back in a project, its last chat is first, unless it is in a tab", () => {
+  const files = ["b", "a", "c"];
+  const tried = (last: { session: string; isHere: boolean } | undefined, tabs = "") => [...chatsToTry(last, files, (s) => tabs.includes(s))];
+  assert.deepEqual(tried(undefined), files);
+  assert.deepEqual(tried({ session: "a", isHere: false }), files);
+  assert.deepEqual(tried({ session: "a", isHere: true }), ["a", "b", "c"]);
+  // A new chat in a container: Claude Code has it, but its file isn't here yet.
+  assert.deepEqual(tried({ session: "new", isHere: true }), ["new", "b", "a", "c"]);
+  assert.deepEqual(tried({ session: "new", isHere: false }), files);
+  assert.deepEqual(tried({ session: "a", isHere: true }, "ab"), ["c"]);
 });

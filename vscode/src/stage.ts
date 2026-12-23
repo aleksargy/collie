@@ -4,10 +4,12 @@ import * as fs from "node:fs";
 import * as vscode from "vscode";
 import type { Container } from "./containers.ts";
 import { claudeIn, startScriptOf, type Entrance } from "./entrance.ts";
+import { ask, meanwhile, warn } from "./messages.ts";
 import type { Parts } from "./parts.ts";
 import { projectOf } from "./projects.ts";
 import { rememberThoseOf, showOnlyThoseOf } from "./repositories.ts";
 import { readTrust, recordTrust, type Trust } from "./trust.ts";
+import { together } from "./turns.ts";
 import { Ways, type Way } from "./ways.ts";
 
 /** After something went wrong, Collie waits this long before it prepares more projects. */
@@ -66,21 +68,26 @@ export class Stage {
         if (!(await this.takePlace(root, before))) return false;
       }
       const isNew = before !== root || this.pointed?.root !== root;
+      // This moves the keyboard. What comes after it doesn't, but for the chat, where the person will type.
+      const room = openFiles.isShown(root) ? undefined : openFiles.makeRoom(root);
       const chat = async () => {
-        if (isNew || !isLasting(this.way)) await this.point(root, isWanted, isAsked);
-        if (!isWanted()) return;
+        let terminal: Promise<void> | undefined;
+        if (isNew || !isLasting(this.way)) {
+          await together(room, this.point(root, isWanted, isAsked));
+          // As long as its own isn't there, the one of the project before is.
+          if (isWanted()) terminal = terminals.show(root);
+        } else if (isAsked && (await this.askForTrust(root, true))) chatPane.hasStopped = true;
+        await room;
+        if (!isWanted()) return together(terminal);
         one.release();
-        await showChat();
+        await together(showChat(), terminal);
       };
-      // The chat comes first: it is where the person types. With many files, those take a while.
+      // Nobody waits for these before they type. With many files, they take a while.
       const files = async () => {
-        if (openFiles.isShown(root)) return;
-        // One that is pinned takes the keyboard, and has it after the chat.
-        if (await openFiles.bringBack(root)) await chatPane.focus();
+        await room;
+        if (!openFiles.isShown(root)) await openFiles.bringBack(root);
       };
-      const { way } = this;
-      await Promise.all([chat(), files()]);
-      if (isWanted() && (isNew || way !== this.way)) await terminals.show(root);
+      await together(chat(), files());
       return true;
     } finally {
       if (isWanted()) one.release();
@@ -99,8 +106,9 @@ export class Stage {
     const { one, openFiles, reading } = this.collie;
     one.hold(); // a new chat waits until it is clear which project it is for
     reading.dispose();
+    if (root !== undefined) this.ways.copyChats(root);
     // First the tabs, then the folder: with a file of a project still open, VS Code keeps that project in Source Control.
-    if (root !== undefined && openFiles.isShown(root)) await openFiles.putAway(root);
+    if (root !== undefined) await openFiles.putAway(root);
   }
 
   /** False if VS Code refuses. */
@@ -141,6 +149,7 @@ export class Stage {
       void this.start(root, way.entrance);
     }
     terminals.start();
+    if ("entrance" in way) terminals.goOn(root);
     if (way.is === "gone" || way.is === "unreachable") return this.tell(root, way);
     if (way.is === "starting" || way.is === "stopped") return; // whether someone trusts the project can only be asked in there
     this.ways.copyChats(root);
@@ -167,8 +176,8 @@ export class Stage {
     const go = "Trust Project";
     const question = `Do you trust ${projectOf(root).name}, so that Claude Code can work in it?`;
     const detail = "Before each chat, Claude Code reads the project's own settings. They can run programs: hooks, helper commands and MCP servers. Say yes only if you made this project or know who did.";
-    const choice = isModal ? vscode.window.showWarningMessage(question, { modal: true, detail }, go) : vscode.window.showWarningMessage(`${question} ${detail}`, go);
-    if ((await choice) !== go) return false;
+    const isYes = isModal ? await ask(question, detail, go) : (await warn(`${question} ${detail}`, go)) === go;
+    if (!isYes) return false;
     await recordTrust([one.startOf(root), claude], root, trust);
     one.setTrusted(root, true);
     return true;
@@ -212,25 +221,31 @@ export class Stage {
 
   /** Called every few seconds, with the dev containers that are running. */
   async look(running: Container[]): Promise<void> {
+    const { chatPane, chats, navigation, terminals } = this.collie;
     this.ways.notice(running);
+    for (const other of new Set(running.map((c) => projectOf(c.folder).root))) if (this.ways.hasNews(other, chats.all)) this.ways.copyChats(other);
     const { root, way } = this;
     if (root === undefined || this.isBusy || this.pointed?.root !== root || way.is === "starting") return;
-    const now = this.ways.containerOf(root)?.id;
     const last = "entrance" in way ? way.entrance.container.id : undefined;
+    const now = this.ways.containerOf(root)?.id;
     if (now !== undefined && (now !== last || way.is !== "ready")) {
       // Someone opened the container, or built a new one. What was on show stopped with the old one.
-      if (way.is !== "here") this.collie.chatPane.hasStopped = true;
+      if (way.is !== "here") chatPane.hasStopped = true;
+      if (last !== undefined && now !== last) terminals.containerStopped(last);
       this.pointed = undefined;
-      await this.collie.navigation.refresh(root);
-    } else if (now !== undefined) this.ways.copyChats(root);
-    else if (way.is === "ready") await this.noticeStop(root, way);
+      await navigation.refresh(root);
+    } else if (now !== undefined) {
+      this.ways.copyChats(root);
+      terminals.goOn(root); // it can have stopped and started between two looks
+    } else if (way.is === "ready") await this.noticeStop(root, way);
   }
 
   /** Unless someone changed it, closing a container's window stops the container. */
   private async noticeStop(root: string, before: Way & { is: "ready" }): Promise<void> {
     const way = await this.ways.find(root);
     if (this.pointed?.way !== before || way.is === "ready") return;
-    this.collie.terminals.containerStopped(before.entrance.container.id);
+    // If docker doesn't answer, the container can still be running, and all that is in it.
+    if (way.is !== "unreachable") this.collie.terminals.containerStopped(before.entrance.container.id);
     this.collie.chatPane.hasStopped = true;
     if (way.is === "here") {
       this.pointed = undefined; // the project doesn't want a container any more
@@ -248,7 +263,7 @@ export class Stage {
     one.hold(root);
     try {
       const title = `Starting the dev container of ${name}…`;
-      await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, () => this.ways.start(root, entrance));
+      await meanwhile(title, () => this.ways.start(root, entrance));
     } catch (e) {
       log.warn(`The dev container of ${root} can't start: ${(e as Error).message}`);
       if (this.pointed?.root === root) this.pointed.way = { is: "stopped", entrance };
@@ -269,7 +284,7 @@ export class Stage {
     if (way.is !== "gone" || this.collie.windows.all().some((w) => w.place !== undefined && projectOf(w.place).root === root)) return;
     const [build, stay] = ["Open Its Own Window", "Use This Computer"];
     const text = `The dev container of ${name} was deleted. You can still read its chats here. To build a new one, open the project in a window of its own and choose “Reopen in Container” there. Or have its chats run on this computer from now on.`;
-    void vscode.window.showWarningMessage(text, build, stay).then(async (choice) => {
+    void warn(text, build, stay).then(async (choice) => {
       if (choice === build) await this.collie.windows.openAlone(root);
       if (choice !== stay) return;
       this.ways.stayHere(root);
@@ -279,7 +294,7 @@ export class Stage {
   }
 
   private offer(root: string, text: string, button: string): void {
-    void vscode.window.showWarningMessage(text, button).then((choice) => {
+    void warn(text, button).then((choice) => {
       if (choice && this.root === root) return this.collie.navigation.go(root);
     });
   }

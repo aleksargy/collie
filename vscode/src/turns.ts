@@ -23,6 +23,12 @@ export interface Work {
   onChange: () => void;
 }
 
+/** Waits for all of them, also when one fails. */
+export async function together(...jobs: (Promise<unknown> | undefined)[]): Promise<void> {
+  const failed = (await Promise.allSettled(jobs)).find((r) => r.status === "rejected");
+  if (failed) throw failed.reason;
+}
+
 export class Turns {
   private readonly work: Work;
   private wish: Wish | undefined;
@@ -47,7 +53,7 @@ export class Turns {
     const before = this.wish;
     const done = new Promise<boolean>((tell) => (this.wish = { root, act, tell }));
     before?.tell(false);
-    if (before?.root !== root) this.work.onChange();
+    if (before?.root !== root) this.changed(root);
     this.running ??= this.run();
     return done;
   }
@@ -87,8 +93,17 @@ export class Turns {
       if (isThere && outcome === undefined) continue; // it came just now
       this.wish = undefined;
       tell(isThere);
-      this.work.onChange();
+      this.changed(root);
     }
     this.running = undefined;
+  }
+
+  /** Whatever goes wrong there, the next click has to work. */
+  private changed(root: string): void {
+    try {
+      this.work.onChange();
+    } catch (e) {
+      this.work.failed(root, e);
+    }
   }
 }

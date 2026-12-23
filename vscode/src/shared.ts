@@ -35,6 +35,7 @@ const NOTED: Partial<Record<Panes, string>> = { withoutChanges: "terminal below"
 
 const WINDOW_GONE_MS = 60_000;
 const LOCK_STALE_MS = 30_000;
+const OLD_LOCK_STALE_MS = 10_000;
 const CLAIM_KEEP_MS = 60 * 60_000;
 const MESSAGE_KEEP_MS = 15_000;
 /** A window that is only just opening needs longer to get to its messages, most of all with a container. */
@@ -71,8 +72,8 @@ export class Shared {
     const lock = path.join(this.dir, "poll.lock");
     const age = Date.now() - (fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
     const owner = readNumber(lock);
-    // That window crashed, or was closed right then.
-    if (age > LOCK_STALE_MS || (owner && !isAlive(owner))) fs.rmSync(lock, { force: true });
+    // That window crashed, or was closed right then. Up to Collie 0.9.2, the lock doesn't say whose it is.
+    if (age > (owner ? LOCK_STALE_MS : OLD_LOCK_STALE_MS) || (owner && !isAlive(owner))) fs.rmSync(lock, { force: true });
     if (!createNew(lock, String(process.pid))) return;
     try {
       await work();

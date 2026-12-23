@@ -17,6 +17,8 @@ export interface Container {
   folder: string;
   /** Where the container has that folder, usually /workspace or /workspaces/<name>. */
   mount: string;
+  /** Where Claude Code keeps its files in there, if VS Code tells it. */
+  configDir?: string;
 }
 
 const DOCKER_DIRS = [path.join(os.homedir(), ".docker", "bin"), "/Applications/Docker.app/Contents/Resources/bin"];
@@ -49,7 +51,7 @@ export class ContainerAgents {
   private readonly agents = new Map<string, { list: Agent[]; at: number }>();
   /** The last time that someone asked docker. */
   private question: { answer: Promise<Container[] | undefined>; at: number } | undefined;
-  private readonly failing = new Map<string, { since: number; retryAt: number }>();
+  private readonly failing = new Map<string, { since: number; retryAt: number; problem: string }>();
   private readonly report: (problem: string) => void;
 
   constructor(report: (problem: string) => void) {
@@ -70,6 +72,17 @@ export class ContainerAgents {
       return last && now - last.at < KEEP_MS ? last.list : [];
     });
     return (await Promise.all(lists)).flat();
+  }
+
+  /** How the last turn of a chat in the container ended. */
+  async endingOf(program: string, c: Container, session: string): Promise<Ending | undefined> {
+    try {
+      const silent = this.failing.get("docker");
+      if (silent) throw new Error(silent.problem);
+      return endingOf((await docker(program, ["exec", ...inside(c), "sh", "-c", END, "sh", session])).split("\n"));
+    } catch (e) {
+      return { outcome: HAS_ENDED.test((e as Error).message) ? "open" : "unknown", at: Date.now() };
+    }
   }
 
   private lastOpen(now: number): Container[] {
@@ -94,9 +107,10 @@ export class ContainerAgents {
       this.failing.delete(what);
       return result;
     } catch (e) {
-      if (!before) this.report(`${what === "docker" ? what : `Container ${what}`}: ${(e as Error).message}`);
+      const problem = (e as Error).message;
+      if (!before) this.report(`${what === "docker" ? what : `Container ${what}`}: ${problem}`);
       const since = before?.since ?? now;
-      this.failing.set(what, { since, retryAt: now + Math.min(now - since, RETRY_MS) });
+      this.failing.set(what, { since, retryAt: now + Math.min(now - since, RETRY_MS), problem });
       return undefined;
     }
   }
@@ -117,7 +131,7 @@ export class ContainerAgents {
 /** `details` is one entry of what `docker inspect` prints. */
 export function readContainer(id: string, details: unknown): Container {
   const { Config, Mounts } = details as {
-    Config: { User?: string; Labels: Record<string, string> };
+    Config: { User?: string; Env?: string[]; Labels: Record<string, string> };
     Mounts?: { Source?: string; Destination?: string }[];
   };
   const folder = Config.Labels[FOLDER_LABEL]!;
@@ -128,8 +142,26 @@ export function readContainer(id: string, details: unknown): Container {
     return source && Destination && isInside(folder, source) ? [{ source, Destination }] : [];
   });
   const nearest = inside.sort((a, b) => b.source.length - a.source.length)[0];
-  const mount = nearest && path.posix.join(nearest.Destination, path.relative(nearest.source, folder));
-  return { id, folder, mount: mount ?? "/workspace", user: remoteUser(Config.Labels) ?? (Config.User || "root") };
+  const mount = nearest ? path.posix.join(nearest.Destination, path.relative(nearest.source, folder)) : "/workspace";
+  const { CLAUDE_CONFIG_DIR: configDir } = remoteEnv({ Config }, mount);
+  return { id, folder, mount, user: remoteUser(Config.Labels) ?? (Config.User || "root"), ...(configDir ? { configDir } : {}) };
+}
+
+/** What comes after `docker exec` for a script that looks into Claude Code's files. */
+export function inside({ id, user, configDir }: Container): string[] {
+  return ["-u", user, ...(configDir === undefined ? [] : ["-e", `CLAUDE_CONFIG_DIR=${configDir}`]), id];
+}
+
+/** `remoteEnv` of devcontainer.json. It can use the variables of the container and of this computer, and the project's folder. */
+export function remoteEnv({ Config }: { Config: { Env?: string[]; Labels: Record<string, string> } }, mount: string): Record<string, string> {
+  const own = Object.fromEntries((Config.Env ?? []).map((e) => [e.slice(0, e.indexOf("=")), e.slice(e.indexOf("=") + 1)]));
+  const fill = (value: string) =>
+    value
+      .replaceAll("${localWorkspaceFolder}", Config.Labels[FOLDER_LABEL] ?? "")
+      .replaceAll("${containerWorkspaceFolder}", mount)
+      .replace(/\$\{(containerEnv|localEnv):([^}:]+)(?::([^}]*))?\}/g, (_, from: string, name: string, other = "") => (from === "localEnv" ? process.env : own)[name] ?? other);
+  const env = metadataOf(Config.Labels).flatMap((p) => Object.entries(p.remoteEnv ?? {}));
+  return Object.fromEntries(env.filter((e): e is [string, string] => typeof e[1] === "string").map(([name, value]) => [name, fill(value)]));
 }
 
 /** What devcontainer.json and the parts it uses say. Later parts win: https://containers.dev/implementors/spec/#merge-logic */
@@ -166,7 +198,7 @@ echo "found no claude in there that can list its agents" >&2
 exit 1`;
 
 async function ask(program: string, c: Container): Promise<Agent[]> {
-  const output = await docker(program, ["exec", "-u", c.user, c.id, "sh", "-c", ASK]);
+  const output = await docker(program, ["exec", ...inside(c), "sh", "-c", ASK]);
   const late = lateness(output, Date.now());
   const abouts = output.split("\n").filter((line) => line.startsWith("{")).map(parse);
   // Containers can share a ~/.claude. Then each lists the background agents of all of them, but only its own have a process.
@@ -192,15 +224,9 @@ export function toHost(dir: string, c: Container): string {
   return isInMount(dir, c) ? path.join(c.folder, path.posix.relative(c.mount, dir)) : c.folder;
 }
 
-/** How the last turn of a chat in the container ended. */
-export async function endingInside(program: string, c: Container, session: string): Promise<Ending | undefined> {
-  const script = `tail -c 131072 "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/"$1.jsonl"`;
-  try {
-    return endingOf((await docker(program, ["exec", "-u", c.user, c.id, "sh", "-c", script, "sh", session])).split("\n"));
-  } catch {
-    return { outcome: "open", at: Date.now() }; // the container has stopped, and the chat with it
-  }
-}
+/** What docker says when the container has stopped, and with it what ran in there. Anything else can be over in a moment. */
+const HAS_ENDED = /no such container|is not running|cannot connect to the docker daemon/i;
+const END = `tail -c 131072 "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/"$1.jsonl"`;
 
 /** The container's processes as "pid parent" lines, like `ps`, which small images don't have. */
 export function containerProcesses(program: string, c: Container): Promise<string> {

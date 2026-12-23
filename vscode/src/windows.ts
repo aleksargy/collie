@@ -3,11 +3,12 @@
 import * as fs from "node:fs";
 import * as vscode from "vscode";
 import { folderOfAuthority } from "./containers.ts";
+import { ask } from "./messages.ts";
 import { OneWindow } from "./oneWindow.ts";
 import type { Parts } from "./parts.ts";
 import { projectOf } from "./projects.ts";
 import { OPENING_KEEP_MS, type Win } from "./shared.ts";
-import { ancestorsOf, whereIs } from "./where.ts";
+import { find } from "./where.ts";
 
 /** What one window can ask of another. Anything else in a message is the key of a chat to go to. */
 export const START = "start:";
@@ -163,12 +164,12 @@ export class Windows {
     const { chats } = this.collie;
     const me = await this.me();
     const active = [...chats.rows, ...chats.elsewhere].filter((r) => r.bucket === "working" || r.bucket === "needs");
-    const places = await Promise.all(active.map(async (r) => whereIs(r.entry.agent, await ancestorsOf(r.entry.agent), me, []).in));
+    const places = await Promise.all(active.map(async (r) => (await find(r.entry.agent, me, [])).in));
     const mine = active.filter((_, i) => kinds.includes(places[i]!));
     if (!mine.length) return true;
     const go = "Go On";
     const text = `${mine.map((r) => `“${r.title}”`).join(" and ")} ${mine.length === 1 ? "is" : "are"} still at work in this window.`;
-    return (await vscode.window.showWarningMessage(text, { modal: true, detail }, go)) === go;
+    return ask(text, detail, go);
   }
 }
 

@@ -1,6 +1,7 @@
 // Collie's pane, behind its icon in the bar on the far left.
 
 import * as vscode from "vscode";
+import { warn } from "./messages.ts";
 import type { Click, Drawing } from "./pane.ts";
 
 const VIEW = "collie.pane";
@@ -100,7 +101,7 @@ export function askToReload(): vscode.Disposable {
   const text = "Collie was updated, but this window still has half of the old version. Reload it as soon as no chat in it is working.";
   const go = "Reload Window";
   const reload = "workbench.action.reloadWindow";
-  void vscode.window.showWarningMessage(text, go).then((choice) => choice && vscode.commands.executeCommand(reload));
+  void warn(text, go).then((choice) => choice && vscode.commands.executeCommand(reload));
   return vscode.Disposable.from(
     vscode.commands.registerCommand("collie.show", () => vscode.commands.executeCommand(`${VIEW}.focus`)),
     vscode.window.registerWebviewViewProvider(VIEW, {
