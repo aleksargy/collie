@@ -25,18 +25,20 @@ plist="$app/Contents/Info.plist"
 /usr/bin/plutil -remove CFBundleIconName "$plist" 2>/dev/null || true
 rm -f "$app/Contents/Resources/Assets.car"
 cp "$icon" "$app/Contents/Resources/applet.icns"
+# Notes that the Finder leaves on files, which codesign refuses.
+/usr/bin/xattr -cr "$app" 2>/dev/null || true
 /usr/bin/codesign --force --deep --sign - "$app"
 /usr/bin/codesign --verify --deep --strict "$app"`;
 
-/** `clicked`: the file to leave after a click. `vscode`: the VS Code to bring to the front. */
+/** `clicked`: the file to leave after a click. `vscode`: the VS Code to bring to the front. Mind AppleScript's own words when you name something: "given" is one. */
 export function scriptOf(clicked: string, vscode: string): string {
   const text = (s: string) => `"${s.replace(/[\\"]/g, "\\$&")}"`;
   return `use framework "Foundation"
 use scripting additions
 on run
-	set given to (current application's NSProcessInfo's processInfo()'s arguments()) as list
-	if (count of given) is greater than 3 then
-		display notification (item 4 of given) with title (item 3 of given)
+	set argv to (current application's NSProcessInfo's processInfo()'s arguments()) as list
+	if (count of argv) is greater than 3 then
+		display notification (item 4 of argv) with title (item 3 of argv)
 		delay 1
 	else
 		do shell script "/usr/bin/touch " & quoted form of ${text(clicked)} & " && /usr/bin/open -a " & quoted form of ${text(vscode)}

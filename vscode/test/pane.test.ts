@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import type { Bucket } from "../src/ledger.ts";
 import type { NotebookContent } from "../src/noteList.ts";
 import type { Note } from "../src/notes.ts";
-import { paneOf, readNotify, type Facts } from "../src/pane.ts";
+import { paneOf, readDays, readNotify, type Facts } from "../src/pane.ts";
 import { branchOf } from "../src/projects.ts";
 import { isBlank, type Row } from "../src/rows.ts";
 import { shareId, type Share } from "../src/notebook.ts";
@@ -23,21 +23,20 @@ const row = (root: string, title: string, bucket: Bucket, minutes: number, more 
 const empty: NotebookContent = { notes: [], shares: [], groups: {}, projects: [], running: [] };
 const facts = (rows: Row[], notebook: Partial<NotebookContent> = {}, more: Partial<Facts> = {}): Facts => ({
   rows,
+  archived: [],
   notebook: { ...empty, ...notebook },
   chosen: [],
   here: undefined,
-  files: undefined,
   old: [],
   branchOf: () => "main",
   notifyOf: (root) => (root === "/p/blog" ? "off" : "all"),
   now: 100 * MIN,
-  hidden: 0,
+  archiveAfter: 14,
   elsewhere: 0,
   systemNotifications: true,
   isMac: true,
   panes: "inPlace",
   isCalm: true,
-  isBare: true,
   isRestricted: false,
   ...more,
 });
@@ -51,10 +50,10 @@ test("whoever waits longest comes first, and chats are under their project", () 
     row("/p/shop", "asleep", "quiet", 50),
     row("/p/shop", "done", "finished", 3),
   ];
-  const f = facts(rows, { running: ["/p/api"] }, { chosen: ["/p/shop", "/p/blog", "/p/api"], here: "/p/shop", files: [{ file: "/p/shop/a", name: "a", text: "" }] });
+  const f = facts(rows, { running: ["/p/api"] }, { chosen: ["/p/shop", "/p/blog", "/p/api"], here: "/p/shop" });
   assert.deepEqual(paneOf(f).waiting.map((c) => [c.title, c.text]), [["old", "waiting · 9m"], ["new", "permission · 2m"]]);
   const projects = projectsOf(f);
-  assert.deepEqual(projects.map((p) => [p.name, p.place, p.here, p.files?.length, p.notify]), [["api", "dev container", false, undefined, "all"], ["blog", "main", false, undefined, "off"], ["shop", "main", true, 1, "all"]]);
+  assert.deepEqual(projects.map((p) => [p.name, p.place, p.here, p.notify]), [["api", "dev container", false, "all"], ["blog", "main", false, "off"], ["shop", "main", true, "all"]]);
   assert.deepEqual(projects[2]!.chats.map((c) => c.title), ["new", "done", "busy"]);
   assert.deepEqual(projects[2]!.quiet.map((c) => c.title), ["asleep"]);
 });
@@ -67,9 +66,9 @@ test("lists only what someone chose, or put into a group", () => {
 });
 
 test("a chat that failed says so", () => {
-  const failed = row("/p/shop", "x", "finished", 0);
+  const failed = row("/p/shop", "x", "finished", 0, { sessionId: "s1" });
   failed.entry.failed = true;
-  assert.deepEqual(projectsOf(facts([failed], {}, { chosen: ["/p/shop"] }))[0]!.chats[0], { key: "x", title: "x", project: "shop", state: "failed", text: "failed · now" });
+  assert.deepEqual(projectsOf(facts([failed], {}, { chosen: ["/p/shop"] }))[0]!.chats[0], { key: "x", name: "s1", title: "x", project: "shop", state: "failed", text: "failed · now" });
 });
 
 test("a heading for each group, and one for the rest", () => {
@@ -126,7 +125,19 @@ test("a chat in a container that nobody has written in is blank too", () => {
 });
 
 test("the project on show has its old chats", () => {
-  const old = [{ session: "s1", title: "Login fix", at: 40 * MIN }];
+  const old = [{ session: "s1", title: "Login fix", at: 40 * MIN, isArchived: false }, { session: "s2", title: "Old idea", at: 0, isArchived: true }];
   const f = facts([], {}, { chosen: ["/p/shop", "/p/api"], here: "/p/shop", old });
   assert.deepEqual(projectsOf(f).map((p) => [p.name, p.old]), [["api", []], ["shop", [{ session: "s1", title: "Login fix", text: "1h" }]]]);
+});
+
+test("a project has its archive, with chats that still run and, for the one on show, those that don't", () => {
+  const old = [{ session: "s2", title: "Old idea", at: 40 * MIN, isArchived: true }];
+  const archived = [row("/p/api", "asleep", "quiet", 50), row("/p/shop", "done", "finished", 3)];
+  const f = facts([], {}, { chosen: ["/p/shop", "/p/api"], here: "/p/shop", old, archived });
+  const shape = projectsOf(f).map((p) => [p.name, p.chats.length + p.quiet.length + p.old.length, p.archive.chats.map((c) => c.title), p.archive.old.map((o) => o.title)]);
+  assert.deepEqual(shape, [["api", 0, ["asleep"], []], ["shop", 0, ["done"], ["Old idea"]]]);
+});
+
+test("a number of days that makes no sense counts as the usual one", () => {
+  assert.deepEqual([readDays(30), readDays(0), readDays(-1), readDays("7")], [30, 0, 14, 14]);
 });

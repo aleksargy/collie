@@ -44,6 +44,8 @@ export class Stage implements vscode.Disposable {
   /** The project of each terminal, and the last one used in each project. */
   private readonly homes = new Map<vscode.Terminal, string>();
   private readonly latest = new Map<string, vscode.Terminal>();
+  /** VS Code has asked for a terminal that isn't there yet. */
+  private isExpected = false;
   /** The way into the dev container of the project on show. */
   private entrance: Entrance | undefined;
   /** What Collie found out before about the way into each project, so that it needn't ask docker again. Undefined for one without a container. */
@@ -70,13 +72,19 @@ export class Stage implements vscode.Disposable {
     this.isHere = vscode.workspace.workspaceFile?.fsPath === around.one.file;
     this.knowsWay = this.root === undefined ? Promise.resolve() : new Promise((resolve) => (this.setOut = resolve));
     const provideTerminalProfile = async () => {
+      this.isExpected = this.root !== undefined;
       await this.knowsWay;
       return new vscode.TerminalProfile(this.terminalHere());
     };
     this.disposables = [vscode.window.registerTerminalProfileProvider("collie.terminal", { provideTerminalProfile })];
     if (!this.isHere) return;
     this.disposables.push(
-      vscode.window.onDidOpenTerminal((t) => this.root !== undefined && this.homes.set(t, this.root)),
+      // Before Collie is ready, VS Code brings back some from the last time, and nobody knows whose they are.
+      vscode.window.onDidOpenTerminal((t) => {
+        if (this.root === undefined || !this.isReady || isHidden(t)) return;
+        this.homes.set(t, this.root);
+        this.isExpected = false;
+      }),
       vscode.window.onDidChangeActiveTerminal((t) => t && this.latest.set(this.homes.get(t) ?? "", t)),
       vscode.window.onDidCloseTerminal((t) => {
         for (const [root, last] of this.latest) if (last === t) this.latest.delete(root);
@@ -100,8 +108,13 @@ export class Stage implements vscode.Disposable {
     this.isBusy = true;
     try {
       const { root: before } = this;
-      if (!(await changeFolder(root))) return false;
-      if (before !== undefined) await this.around.memory.update(TABS + before, await putAway());
+      // First the tabs, then the folder: with a file of a project still open, VS Code keeps that project in Source Control.
+      const tabs = before === undefined ? undefined : await putAway();
+      if (!(await changeFolder(root))) {
+        if (tabs) await bringBack(tabs);
+        return false;
+      }
+      if (tabs) await this.around.memory.update(TABS + before, tabs);
       await Promise.all([this.point(root), this.bringTabs(root)]);
       await this.showTerminal(root);
       return true;
@@ -191,7 +204,7 @@ export class Stage implements vscode.Disposable {
   async showTerminal(root: string): Promise<void> {
     const find = () => this.latest.get(root) ?? [...this.homes].find(([t, home]) => home === root && t.exitStatus === undefined)?.[0];
     if (!find() && !this.around.isSetUp()) return;
-    if (!vscode.window.terminals.length) await firstTerminal();
+    if (!find() && this.isExpected) await nextTerminal();
     const own = find();
     const terminal = own ?? vscode.window.createTerminal(this.terminalHere());
     this.homes.set(terminal, root);
@@ -330,15 +343,21 @@ export class Stage implements vscode.Disposable {
   }
 }
 
-/** VS Code opens the first terminal by itself when the pane comes into view. Gives it a moment to do so. */
-async function firstTerminal(): Promise<void> {
+/**
+ * Other extensions keep terminals for themselves, which nobody sees. The one for Python has some in the window's first
+ * folder. To show such a terminal is to bring it into view for good.
+ */
+const isHidden = ({ creationOptions: o }: vscode.Terminal) => "hideFromUser" in o && o.hideFromUser === true;
+
+/** The one that VS Code is about to open. Waits for it, but not forever. */
+async function nextTerminal(): Promise<void> {
   await new Promise<void>((resolve) => {
     const done = () => {
       listener.dispose();
       clearTimeout(timer);
       resolve();
     };
-    const listener = vscode.window.onDidOpenTerminal(done);
+    const listener = vscode.window.onDidOpenTerminal((t) => isHidden(t) || done());
     const timer = setTimeout(done, 4000);
   });
 }

@@ -159,15 +159,6 @@ export class Changes {
 
 const byFile = (a: { file: string }, b: { file: string }) => (a.file < b.file ? -1 : 1);
 
-/** One entry for each file. When several agents changed it, the first one knows what it was like before all of them. */
-export function mergeChanges<T extends { change: Change }>(changes: T[]): T[] {
-  const first = new Map<string, T>();
-  for (const c of [...changes].sort((a, b) => (a.change.at < b.change.at ? -1 : 1))) {
-    if (!first.has(c.change.file)) first.set(c.change.file, c);
-  }
-  return [...first.values()].sort((a, b) => byFile(a.change, b.change));
-}
-
 /** The folder the agent works in, as the agent itself knows it. */
 function inside({ cwd, container: c }: Agent): string {
   return c ? path.posix.join(c.mount, path.relative(c.folder, cwd)) : cwd;

@@ -1,6 +1,6 @@
-// Puts the panes of VS Code in place: the project's files under Collie's list, Claude Code's chat on the right, and the
-// terminal as a long bar under everything but the left side. VS Code keeps where its panes are for all windows together,
-// so this is done once.
+// Puts the panes of VS Code in place: the project's files and its Source Control under Collie's list, Claude Code's chat
+// on the right, and the terminal as a long bar under everything but the left side. VS Code keeps where its panes are for
+// all windows together, so this is done once.
 
 import * as vscode from "vscode";
 
@@ -15,6 +15,8 @@ interface View {
 
 const COLLIE = "workbench.view.extension.collie";
 const FILES: View = { view: "workbench.explorer.fileView", home: "workbench.view.explorer" };
+/** VS Code's Source Control. On Collie's side, nobody has to leave the list of projects for it, or find the way back. */
+const CHANGES: View = { view: "workbench.scm", home: "workbench.view.scm" };
 const TERMINAL: View = { view: "terminal", home: "terminal" };
 const OUTPUT = "workbench.panel.output";
 /** The other tabs of the panel. They go into the one called Output, so that there is little next to the terminal. */
@@ -67,9 +69,11 @@ async function patiently(step: () => PromiseLike<unknown>, tries = 20): Promise<
 export async function putInPlace(): Promise<void> {
   await move(FILES.view, COLLIE);
   await putFirst();
+  await bringChanges();
   await bringHome();
   for (const other of OTHERS) await move(other.view, OUTPUT, 1).catch(() => {}); // not every window has them all
-  await run(`${TERMINAL.view}.focus`);
+  // The first time, VS Code only notes that it shouldn't open a terminal by itself, and hides the bar (see calm.ts).
+  for (let i = 0; i < 2; i++) await run(`${TERMINAL.view}.focus`);
   await runAll(...BRING_ROOM, ...times(20, "increaseViewHeight"), ...times(2, "decreaseViewHeight"));
 }
 
@@ -82,6 +86,11 @@ async function putFirst(): Promise<void> {
   });
 }
 
+/** Goes below the files. No chat stops for it. */
+export async function bringChanges(): Promise<void> {
+  await move(CHANGES.view, COLLIE);
+}
+
 /** Up to 0.7, Collie moved the terminal to the chat, or the chat to the middle. */
 async function bringHome(): Promise<void> {
   const { view, home } = chat();
@@ -91,6 +100,7 @@ async function bringHome(): Promise<void> {
 
 export async function putBack(): Promise<void> {
   await move(FILES.view, FILES.home);
+  await move(CHANGES.view, CHANGES.home);
   for (const other of OTHERS) await move(other.view, other.home, 1).catch(() => {});
   await bringHome();
   // The chat becomes narrow again, as VS Code has it at first.

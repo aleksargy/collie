@@ -34,11 +34,6 @@ export interface Surroundings {
   isSpeaker: () => boolean;
 }
 
-/** A group, as the page names it for a right-click. */
-interface GroupNode {
-  group: string;
-}
-
 export class NotebookPane implements vscode.Disposable {
   private readonly around: Surroundings;
   private readonly notebook: Notebook;
@@ -55,15 +50,9 @@ export class NotebookPane implements vscode.Disposable {
   constructor(around: Surroundings) {
     this.around = around;
     this.notebook = new Notebook(around.folder);
-    const on = <T>(id: string, run: (node: T) => Promise<void>) => vscode.commands.registerCommand(id, (node: T) => this.act(() => run(node)));
     this.disposables = [
       this.textChanged,
-      on("collie.deleteNote", ({ root, id }: { root: string; id: string }) => this.delete(this.find(root, id))),
-      on("collie.moveToGroup", ({ root }: { root: string }) => this.moveToGroup(root)),
-      on("collie.newGroup", () => this.newGroup([])),
-      on("collie.chooseProjects", ({ group }: GroupNode) => this.chooseProjects(group, this.groups[group] ?? [])),
-      on("collie.renameGroup", ({ group }: GroupNode) => this.renameGroup(group)),
-      on("collie.removeGroup", ({ group }: GroupNode) => this.setGroups(without(this.groups, group))),
+      vscode.commands.registerCommand("collie.newGroup", () => this.act(() => this.newGroup([]))),
       vscode.workspace.registerTextDocumentContentProvider(NOTE, {
         onDidChange: this.textChanged.event,
         provideTextDocumentContent: (uri) => this.textOf(uri),
@@ -218,14 +207,20 @@ export class NotebookPane implements vscode.Disposable {
   }
 
   /** What there is to do with a group. */
-  async editGroup(group: string): Promise<void> {
-    const items = [
-      { label: "Choose its projects…", command: "collie.chooseProjects" },
-      { label: "Rename it…", command: "collie.renameGroup" },
-      { label: "Remove the group", description: "The projects stay", command: "collie.removeGroup" },
-    ];
-    const picked = await vscode.window.showQuickPick(items, { title: `Group “${group}”` });
-    if (picked) await vscode.commands.executeCommand(picked.command, { group });
+  /** The projects of a removed group stay. */
+  changeGroup(group: string, how: "chooseProjects" | "renameGroup" | "removeGroup"): Promise<void> {
+    return this.act(() => {
+      if (how === "removeGroup") return this.setGroups(without(this.groups, group));
+      return how === "renameGroup" ? this.renameGroup(group) : this.chooseProjects(group, this.groups[group] ?? []);
+    });
+  }
+
+  moveToGroup(root: string): Promise<void> {
+    return this.act(() => this.askForGroup(root));
+  }
+
+  deleteNote(root: string, id: string): Promise<void> {
+    return this.act(() => this.delete(this.find(root, id)));
   }
 
   private readings(): Reading[] {
@@ -295,7 +290,7 @@ export class NotebookPane implements vscode.Disposable {
 
   // Groups
 
-  private async moveToGroup(root: string): Promise<void> {
+  private async askForGroup(root: string): Promise<void> {
     const { groups } = this;
     const { name } = projectOf(root);
     const now = groupOf(groups, root);

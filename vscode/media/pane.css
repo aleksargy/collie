@@ -11,10 +11,12 @@ h2, p { margin: 0; font: inherit; }
 button, select { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 :focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 
-nav { display: flex; gap: 18px; padding: 6px 14px; color: var(--quiet); }
-nav button:hover { color: var(--text); }
+nav { flex: none; display: flex; gap: 18px; padding: 2px 14px 0; border-bottom: 1px solid var(--line); color: var(--quiet); }
+nav button { padding: 2px 0 4px; margin-bottom: -1px; border-bottom: 2px solid transparent; }
+nav button:hover, nav [aria-current] { color: var(--text); }
+nav [aria-current] { border-color: var(--accent); }
 
-main { flex: 1; overflow: auto; padding: 4px 10px 10px; }
+main { flex: 1; overflow: auto; padding: 8px 10px 10px; }
 h2 { margin: 14px 4px 4px; color: var(--yellow); font-weight: 700; }
 main > h2:first-child { margin-top: 2px; }
 .hint { margin: 6px 4px 8px; color: var(--quiet); }
@@ -47,7 +49,6 @@ button.mark { color: var(--quiet); }
 .project.here { border-color: var(--accent); padding: 4px 0; margin: 2px 0 6px; }
 .project.here b { color: var(--accent); }
 .project:not(.here) .chat { padding-left: 26px; }
-.file { padding-left: 26px; }
 .needs, .needs > .mark, .needs > .end { color: var(--yellow); }
 .working.end, .working > .mark { color: var(--accent); }
 .finished.end, .finished > .mark, .finished > .end { color: var(--green); }
@@ -71,3 +72,10 @@ input { accent-color: var(--accent); vertical-align: -2px; margin: 0 4px 0 0; }
 .look { display: flex; gap: 8px; align-items: center; padding: 4px 8px; border: 2px solid var(--line); border-radius: 5px; background: var(--base); color: var(--text); white-space: nowrap; overflow: hidden; }
 .look i { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); }
 .look[aria-checked="true"] { border-color: var(--accent); font-weight: 700; }
+
+.menu {
+  position: fixed; z-index: 1; display: grid; max-width: calc(100% - 8px); padding: 4px; outline: 0;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 35%);
+}
+.menu button { padding: 2px 12px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu button:is(:hover, :focus) { background: var(--accent); color: var(--on-accent); outline: 0; }

@@ -8,7 +8,7 @@ import { isInside, isLabelOf, projectOf, titleOf, transcriptOf } from "../src/pr
 import { titleIn } from "../src/transcripts.ts";
 import { Shared, speaker, type Win } from "../src/shared.ts";
 import { chain, whereIs } from "../src/where.ts";
-import type { Agent } from "../src/agents.ts";
+import { nameOf, type Agent } from "../src/agents.ts";
 import type { Bucket } from "../src/ledger.ts";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "collie-test-"));
@@ -184,9 +184,10 @@ test("windows share one list, and one of them speaks", async () => {
   assert.equal(b.isSetUp, false);
   a.panes = "inPlace";
   assert.deepEqual([b.isSetUp, b.panes], [true, "inPlace"]);
-  for (const text of ["", "middle"]) {
-    fs.writeFileSync(at("shared", "set-up"), text); // as Collie wrote it up to 0.6, and 0.7
-    assert.deepEqual([b.isSetUp, b.panes], [true, "old"]);
+  // As Collie wrote it up to 0.6, and then in 0.7 and 0.8.
+  for (const [text, panes] of [["", "old"], ["middle", "old"], ["terminal below", "withoutChanges"]] as const) {
+    fs.writeFileSync(at("shared", "set-up"), text);
+    assert.deepEqual([b.isSetUp, b.panes], [true, panes]);
   }
   a.panes = "untouched";
   assert.equal(b.isSetUp, false);
@@ -204,19 +205,22 @@ test("one window gets the click on a Mac notification", () => {
   assert.equal(a.takeClick(Date.now() + 60_000), undefined);
 });
 
-test("a hidden chat stays hidden while it rests, also when it is missing for a while", () => {
+test("a chat stays in the archive while it rests, also when it has ended or its container is a new one", () => {
   const s = new Shared(at("shared3"));
   const now = Date.now();
-  const tidied = (later: number, bucket?: Bucket) => {
-    s.tidy(now + later, bucket ? { k: { agent: agent(), bucket } } : {});
-    return s.hiddenAt("k") !== undefined;
+  const chat = agent({ sessionId: "s-1" });
+  const container = { id: "c1", user: "dev", folder: "/p/shop", mount: "/workspace" };
+  assert.equal(nameOf(chat), nameOf({ ...chat, container }));
+  const tidied = (days: number, bucket?: Bucket) => {
+    s.tidy(now + days * 24 * 3_600_000, bucket ? { "c1-s-1": { agent: { ...chat, container }, bucket } } : {});
+    return s.archivedAt("s-1") !== undefined;
   };
-  s.hide("k", now);
+  s.archive(nameOf(chat), now);
   assert.equal(tidied(0, "quiet"), true);
-  assert.equal(tidied(24 * 3_600_000), true);
+  assert.equal(tidied(60), true);
   assert.equal(tidied(0, "working"), false);
-  s.hide("k", now);
-  assert.equal(tidied(8 * 24 * 3_600_000), false);
+  s.archive(nameOf(chat), now);
+  assert.equal(tidied(400), false);
 });
 
 test("windows that are gone don't count", () => {

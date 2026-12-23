@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { activityOf, keyOf, parseAgents, waitingShort, waitingText, type Agent } from "../src/agents.ts";
-import { canHide, GAP_MS, isHidden, shownBucket, step } from "../src/ledger.ts";
+import { canArchive, GAP_MS, isArchived, shownBucket, step } from "../src/ledger.ts";
 
 const T = 1_800_000_000_000;
 const chat = (over: Partial<Agent> = {}): Agent => ({
@@ -125,16 +125,16 @@ test("looking at finished work makes it quiet until it finishes again", () => {
   assert.equal(shownBucket(follow(chat({ status: "waiting" })), T + 99_000), "needs");
 });
 
-test("a hidden chat comes back when it works, needs someone or has finished again", () => {
+test("a chat comes back from the archive when it works, needs someone or has finished again", () => {
   const [busy, idle] = [chat({ status: "busy" }), chat()];
   const done = follow(busy, idle);
-  const hiddenAt = done.since! + 1000;
-  assert.equal(isHidden(done, undefined), false);
-  assert.equal(isHidden(done, hiddenAt), true);
-  assert.equal(isHidden(follow(idle), T), true);
+  const archivedAt = done.since! + 1000;
+  assert.equal(isArchived(done, undefined), false);
+  assert.equal(isArchived(done, archivedAt), true);
+  assert.equal(isArchived(follow(idle), T), true);
   for (const active of [busy, chat({ status: "waiting" })]) {
-    assert.equal(isHidden(follow(busy, idle, active), hiddenAt), false);
-    assert.equal(canHide(follow(active)), false);
+    assert.equal(isArchived(follow(busy, idle, active), archivedAt), false);
+    assert.equal(canArchive(follow(active)), false);
   }
-  assert.equal(isHidden(follow(busy, idle, busy, idle), hiddenAt), false);
+  assert.equal(isArchived(follow(busy, idle, busy, idle), archivedAt), false);
 });

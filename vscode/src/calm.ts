@@ -7,6 +7,10 @@ export const ALWAYS: Settings = {
   // VS Code would list the terminals of all projects.
   "terminal.integrated.tabs.enabled": false,
   "terminal.integrated.tabs.description": "",
+  // After a restart, VS Code would bring back terminals, and not say which project each is for.
+  "terminal.integrated.enablePersistentSessions": false,
+  // It would open one by itself, sometimes before it knows where Collie's terminals go. Collie opens the right one.
+  "terminal.integrated.hideOnStartup": "whenEmpty",
 };
 
 /** Takes away what VS Code shows around the work, for people who want it calm. */

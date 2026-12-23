@@ -38,6 +38,11 @@ export function keyOf(a: Agent): string {
   return `${a.container ? `${a.container.id}-` : ""}${raw}`.replace(/[^\w-]/g, "_"); // it becomes a file name
 }
 
+/** What a chat is called in the archive. That stays the same when the chat has ended, and when its container is a new one. */
+export function nameOf(a: Agent): string {
+  return a.sessionId?.replace(/[^\w-]/g, "_") ?? keyOf(a);
+}
+
 export function activityOf(a: Agent): Activity {
   // An open prompt wins: a background session can be "working" and still ask for something.
   if (a.status === "waiting" || a.state === "blocked") return "needs";

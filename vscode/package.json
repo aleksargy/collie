@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "All your projects and their Claude Code chats in one window. Click a project, and the window shows its files, its chat and its terminal.",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -54,7 +54,8 @@
           "name": "Projects",
           "type": "webview",
           "icon": "media/collie.svg",
-          "contextualTitle": "Collie"
+          "contextualTitle": "Collie",
+          "initialSize": 60
         }
       ]
     },
@@ -78,11 +79,6 @@
       {
         "command": "collie.newGroup",
         "title": "New Group of Projects…",
-        "category": "Collie"
-      },
-      {
-        "command": "collie.showHidden",
-        "title": "Show Hidden Chats…",
         "category": "Collie"
       },
       {
@@ -110,65 +106,15 @@
         "command": "collie.showLog",
         "title": "Show Log",
         "category": "Collie"
-      },
-      {
-        "command": "collie.showChanges",
-        "title": "Show What This Chat Changed",
-        "category": "Collie"
-      },
-      {
-        "command": "collie.markSeen",
-        "title": "Mark as Seen",
-        "category": "Collie"
-      },
-      {
-        "command": "collie.hideChat",
-        "title": "Hide This Chat",
-        "category": "Collie"
-      },
-      {
-        "command": "collie.newChatIn",
-        "title": "New Chat",
-        "category": "Collie"
-      },
-      {
-        "command": "collie.openAlone",
-        "title": "Open in a Window of Its Own",
-        "category": "Collie"
-      },
-      {
-        "command": "collie.moveToGroup",
-        "title": "Move to Group…",
-        "category": "Collie"
-      },
-      {
-        "command": "collie.takeOff",
-        "title": "Take off the List",
-        "category": "Collie"
-      },
-      {
-        "command": "collie.chooseProjects",
-        "title": "Choose Its Projects…",
-        "category": "Collie"
-      },
-      {
-        "command": "collie.renameGroup",
-        "title": "Rename Group…",
-        "category": "Collie"
-      },
-      {
-        "command": "collie.removeGroup",
-        "title": "Remove Group",
-        "category": "Collie"
-      },
-      {
-        "command": "collie.deleteNote",
-        "title": "Delete Note…",
-        "category": "Collie"
       }
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "collie.show",
+          "when": "collie.isBare && view =~ /^workbench\\.(view\\.search|scm\\.history|views\\.extensions\\.installed)$/",
+          "group": "navigation@-99"
+        },
         {
           "command": "collie.refresh",
           "when": "view == collie.pane",
@@ -195,127 +141,10 @@
           "group": "3_collie@1"
         }
       ],
-      "webview/context": [
-        {
-          "command": "collie.showChanges",
-          "when": "webviewId == 'collie.pane' && collieChat",
-          "group": "0_chat@1"
-        },
-        {
-          "command": "collie.markSeen",
-          "when": "webviewId == 'collie.pane' && collieChat == 'finished'",
-          "group": "0_chat@2"
-        },
-        {
-          "command": "collie.hideChat",
-          "when": "webviewId == 'collie.pane' && collieChat =~ /finished|quiet/",
-          "group": "0_chat@3"
-        },
-        {
-          "command": "collie.newChatIn",
-          "when": "webviewId == 'collie.pane' && webviewSection == 'project'",
-          "group": "1_project@1"
-        },
-        {
-          "command": "collie.openAlone",
-          "when": "webviewId == 'collie.pane' && webviewSection == 'project'",
-          "group": "1_project@2"
-        },
-        {
-          "command": "collie.moveToGroup",
-          "when": "webviewId == 'collie.pane' && webviewSection == 'project'",
-          "group": "1_project@3"
-        },
-        {
-          "command": "collie.takeOff",
-          "when": "webviewId == 'collie.pane' && webviewSection == 'project'",
-          "group": "1_project@4"
-        },
-        {
-          "command": "collie.showHidden",
-          "when": "webviewId == 'collie.pane' && collie.hasHidden",
-          "group": "2_hidden@1"
-        },
-        {
-          "command": "collie.chooseProjects",
-          "when": "webviewId == 'collie.pane' && webviewSection == 'group'",
-          "group": "1_group@1"
-        },
-        {
-          "command": "collie.renameGroup",
-          "when": "webviewId == 'collie.pane' && webviewSection == 'group'",
-          "group": "1_group@2"
-        },
-        {
-          "command": "collie.removeGroup",
-          "when": "webviewId == 'collie.pane' && webviewSection == 'group'",
-          "group": "1_group@3"
-        },
-        {
-          "command": "collie.deleteNote",
-          "when": "webviewId == 'collie.pane' && webviewSection == 'note'",
-          "group": "1_note@1"
-        }
-      ],
       "commandPalette": [
-        {
-          "command": "collie.showChanges",
-          "when": "false"
-        },
-        {
-          "command": "collie.markSeen",
-          "when": "false"
-        },
-        {
-          "command": "collie.hideChat",
-          "when": "false"
-        },
-        {
-          "command": "collie.newChatIn",
-          "when": "false"
-        },
-        {
-          "command": "collie.openAlone",
-          "when": "false"
-        },
-        {
-          "command": "collie.moveToGroup",
-          "when": "false"
-        },
-        {
-          "command": "collie.takeOff",
-          "when": "false"
-        },
-        {
-          "command": "collie.chooseProjects",
-          "when": "false"
-        },
-        {
-          "command": "collie.renameGroup",
-          "when": "false"
-        },
-        {
-          "command": "collie.removeGroup",
-          "when": "false"
-        },
-        {
-          "command": "collie.deleteNote",
-          "when": "false"
-        },
-        {
-          "command": "collie.showHidden",
-          "when": "collie.hasHidden"
-        },
         {
           "command": "collie.undoSetUp",
           "when": "collie.isSetUp"
-        }
-      ],
-      "scm/title": [
-        {
-          "command": "collie.show",
-          "when": "collie.isBare",
-          "group": "navigation@-99"
         }
       ]
     },
@@ -360,6 +189,13 @@
             ]
           },
           "description": "Projects that differ from the setting above: the project's folder, and all, needsYou or off. Easier to change in Collie's pane, under Settings."
+        },
+        "collie.archiveAfterDays": {
+          "type": "number",
+          "default": 14,
+          "minimum": 0,
+          "scope": "application",
+          "description": "After how many days without a word a chat goes to the archive of its project by itself. 0 for never. Chats in the archive are only out of the way, not deleted."
         },
         "collie.calm": {
           "type": "boolean",

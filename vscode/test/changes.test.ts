@@ -5,7 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, test } from "node:test";
 import type { Agent } from "../src/agents.ts";
-import { Changes, mergeChanges, readTranscript, splitContents, type Change } from "../src/changes.ts";
+import { Changes, readTranscript, splitContents } from "../src/changes.ts";
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "collie-changes-")));
 after(() => fs.rmSync(tmp, { recursive: true }));
@@ -102,10 +102,4 @@ test("shows what is different from before the chat", { skip: process.platform ==
   changes.forgetAllBut(new Set());
   assert.deepEqual(await short({ ...agent, sessionId: "other" }), []);
   assert.deepEqual(await short({ ...agent, sessionId: "../s1" }), []);
-});
-
-test("when two agents changed a file, the first one knows what it was like before both", () => {
-  const change = (file: string, before: string, at: string) => ({ change: { file, inner: file, kind: "edited", before, at } satisfies Change });
-  const merged = mergeChanges([change("b", "second", "2026-12-22T11"), change("a", "only", "2026-12-22T12"), change("b", "first", "2026-12-22T10")]);
-  assert.deepEqual(merged.map((m) => [m.change.file, m.change.before]), [["a", "only"], ["b", "first"]]);
 });

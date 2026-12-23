@@ -19,6 +19,7 @@ export class PaneView implements vscode.Disposable, vscode.WebviewViewProvider {
   private readonly disposables: vscode.Disposable[];
   private view: vscode.WebviewView | undefined;
   private needs = 0;
+  private heading = "";
 
   constructor(around: Surroundings) {
     this.around = around;
@@ -40,10 +41,11 @@ export class PaneView implements vscode.Disposable, vscode.WebviewViewProvider {
     if (this.visible) void this.view!.webview.postMessage(this.around.drawing());
   }
 
-  /** The number on Collie's icon. */
-  count(needs: number): void {
-    this.needs = needs;
+  /** The number on Collie's icon, and the words above the pane. */
+  sayHowMany(needs: number, heading: string): void {
+    Object.assign(this, { needs, heading });
     if (!this.view) return;
+    this.view.title = heading;
     this.view.badge = needs ? { value: needs, tooltip: needs === 1 ? "1 chat needs you" : `${needs} chats need you` } : undefined;
   }
 
@@ -55,7 +57,6 @@ export class PaneView implements vscode.Disposable, vscode.WebviewViewProvider {
     webview.options = { enableScripts: true, localResourceRoots: [media, dist] };
     webview.onDidReceiveMessage((message: Click) => {
       if (message.do === "ready") this.draw();
-      else if (message.do === "page") view.title = message.name;
       else click(message);
     });
     view.onDidChangeVisibility(() => {
@@ -66,7 +67,7 @@ export class PaneView implements vscode.Disposable, vscode.WebviewViewProvider {
     view.onDidDispose(() => {
       if (this.view === view) this.view = undefined;
     });
-    this.count(this.needs);
+    this.sayHowMany(this.needs, this.heading);
     const file = (dir: vscode.Uri, name: string) => String(webview.asWebviewUri(vscode.Uri.joinPath(dir, name)));
     // Only Collie's own files can load, and nothing can go out.
     const allow = `default-src 'none'; style-src ${webview.cspSource}; script-src ${webview.cspSource}`;

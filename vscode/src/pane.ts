@@ -1,7 +1,7 @@
 // What Collie's pane shows: whoever waits for you, your projects under the headings of their groups, the
 // notes of one project at a time, and the settings.
 
-import { waitingShort } from "./agents.ts";
+import { nameOf, waitingShort } from "./agents.ts";
 import { groupOf, mayShare, type Groups } from "./groups.ts";
 import type { Panes } from "./shared.ts";
 import type { Bucket } from "./ledger.ts";
@@ -14,6 +14,8 @@ export type Notify = "all" | "needsYou" | "off";
 
 export interface Chat {
   key: string;
+  /** What it is called in the archive. */
+  name: string;
   title: string;
   project: string;
   state: Bucket | "failed";
@@ -27,12 +29,12 @@ export interface OldChat {
   title: string;
   /** When something was last written in it. */
   at: number;
+  isArchived: boolean;
 }
 
-export interface ChangedFile {
-  file: string;
-  name: string;
-  /** Its folder within the project, and whether it is new or deleted. */
+export interface OldLine {
+  session: string;
+  title: string;
   text: string;
 }
 
@@ -57,9 +59,9 @@ export interface Project {
   chats: Chat[];
   quiet: Chat[];
   /** Those that aren't running any more. Only for the project of this window. */
-  old: { session: string; title: string; text: string }[];
-  /** Only for the project of this window. Missing while nobody has looked yet. */
-  files?: ChangedFile[];
+  old: OldLine[];
+  /** What is out of the way, but not gone. */
+  archive: { chats: Chat[]; old: OldLine[] };
   notes: NoteLine[];
   notify: Notify;
 }
@@ -72,15 +74,14 @@ export interface Section {
 export interface Pane {
   waiting: Chat[];
   sections: Section[];
-  hidden: number;
+  /** After how many days without a word a chat goes to the archive by itself. 0 for never. */
+  archiveAfter: number;
   /** How many chats are at work, wait or have finished in projects that aren't listed. */
   elsewhere: number;
   systemNotifications: boolean;
   isMac: boolean;
   panes: Panes;
   isCalm: boolean;
-  /** This window has no icon bar, so nothing else leads to Source Control. */
-  isBare: boolean;
   /** The person hasn't said yet that they trust the files in this window. */
   isRestricted: boolean;
 }
@@ -89,19 +90,19 @@ export type PageName = "Projects" | "Notes" | "Settings";
 
 /** What the page tells Collie: what was clicked. */
 export type Click =
-  | { do: "ready" | "setUp" | "pickProjects" | "newGroup" | "showHidden" | "allSettings" | "testNotification" | "startOver" | "trust" }
+  | { do: "ready" | "setUp" | "pickProjects" | "newGroup" | "allSettings" | "testNotification" | "startOver" | "trust" }
   | { do: "open"; key: string }
+  | { do: "seen" | "chatChanges"; key: string }
   | { do: "openOld"; session: string }
-  | { do: "go" | "newChat" | "changes" | "updateNotes"; root: string }
-  | { do: "file"; file: string }
+  | { do: "archive"; name: string; on: boolean }
+  | { do: "archiveAfter"; days: number }
+  | { do: "go" | "newChat" | "openAlone" | "moveToGroup" | "takeOff" | "updateNotes"; root: string }
   | { do: "notify"; root: string; value: Notify }
-  | { do: "openNote" | "stopCopy"; root: string; id: string }
+  | { do: "openNote" | "stopCopy" | "deleteNote"; root: string; id: string }
   | { do: "shareNote"; root: string; id: string; to: string; on: boolean }
-  | { do: "editGroup"; group: string }
+  | { do: "chooseProjects" | "renameGroup" | "removeGroup"; group: string }
   | { do: "theme"; value: Theme }
-  | { do: "page"; name: PageName }
   | { do: "calm"; value: boolean }
-  | { do: "sourceControl" }
   | { do: "size"; window: number; left: number }
   | { do: "systemNotifications"; value: boolean };
 
@@ -114,12 +115,13 @@ export interface Drawing {
 
 export interface Facts extends Omit<Pane, "waiting" | "sections"> {
   rows: Row[];
+  /** Those in the archive that are still running. */
+  archived: Row[];
   notebook: NotebookContent;
   /** The projects someone chose. */
   chosen: string[];
   /** The project this window is for. */
   here: string | undefined;
-  files: ChangedFile[] | undefined;
   old: OldChat[];
   branchOf: (root: string) => string;
   notifyOf: (root: string) => Notify;
@@ -132,7 +134,7 @@ export function listedProjects(chosen: string[], groups: Groups): string[] {
 }
 
 export function paneOf(facts: Facts): Pane {
-  const { notebook, chosen, now, hidden, elsewhere, systemNotifications, isMac, panes, isCalm, isBare, isRestricted } = facts;
+  const { notebook, chosen, now, archiveAfter, elsewhere, systemNotifications, isMac, panes, isCalm, isRestricted } = facts;
   const rows = sortRows([...facts.rows]);
   const groups: Groups = notebook.groups;
   const roots = listedProjects(chosen, groups);
@@ -144,13 +146,14 @@ export function paneOf(facts: Facts): Pane {
   return {
     waiting: rows.filter((r) => r.bucket === "needs").map((r) => chatOf(r, now)),
     sections: sections.filter((s) => s.projects.length),
-    hidden, elsewhere, systemNotifications, isMac, panes, isCalm, isBare, isRestricted,
+    archiveAfter, elsewhere, systemNotifications, isMac, panes, isCalm, isRestricted,
   }; // prettier-ignore
 }
 
 function projectFor(facts: Facts, rows: Row[], roots: string[], root: string): Project {
-  const { notebook, here, files, old, branchOf, notifyOf, now } = facts;
+  const { notebook, here, archived, old, branchOf, notifyOf, now } = facts;
   const chats = rows.filter((r) => r.root === root);
+  const oldOnes = (isArchived: boolean) => (root === here ? old.filter((o) => o.isArchived === isArchived) : []).map(({ session, title, at }) => ({ session, title, text: ago(now - at) }));
   const inBucket = (b: Bucket) => chats.filter((r) => r.bucket === b).map((r) => chatOf(r, now));
   return {
     root,
@@ -159,8 +162,8 @@ function projectFor(facts: Facts, rows: Row[], roots: string[], root: string): P
     here: root === here,
     chats: [...inBucket("needs"), ...inBucket("finished"), ...inBucket("working")],
     quiet: inBucket("quiet"),
-    old: root === here ? old.map(({ session, title, at }) => ({ session, title, text: ago(now - at) })) : [],
-    ...(root === here && files ? { files } : {}),
+    old: oldOnes(false),
+    archive: { chats: sortRows(archived.filter((r) => r.root === root)).map((r) => chatOf(r, now)), old: oldOnes(true) },
     notes: notesFor(notebook, roots, root),
     notify: notifyOf(root),
   };
@@ -182,10 +185,16 @@ function chatOf(r: Row, now: number): Chat {
   const failed = r.bucket === "finished" && r.entry.failed;
   const what = { needs: waitingShort(r.entry.agent) || "waiting", finished: failed ? "failed" : "finished", working: "working", quiet: "" }[r.bucket];
   const when = r.entry.since === undefined ? "" : ago(now - r.entry.since);
-  return { key: r.key, title: r.title, project: r.project, state: failed ? "failed" : r.bucket, text: [what, when].filter(Boolean).join(" · ") };
+  return { key: r.key, name: nameOf(r.entry.agent), title: r.title, project: r.project, state: failed ? "failed" : r.bucket, text: [what, when].filter(Boolean).join(" · ") };
 }
 
 /** The settings are typed by hand too, so only take what they can be. */
 export function readNotify(value: unknown, fallback: Notify): Notify {
   return value === "all" || value === "needsYou" || value === "off" ? value : fallback;
+}
+
+export const ARCHIVE_AFTER = 14;
+
+export function readDays(value: unknown): number {
+  return typeof value === "number" && value >= 0 ? value : ARCHIVE_AFTER;
 }

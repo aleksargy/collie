@@ -1,6 +1,6 @@
 // Runs inside Collie's pane. It draws what Collie sends, and sends back what was clicked.
 
-import type { Chat, Click, Drawing, NoteLine, Notify, PageName, Pane, Project, Section } from "./pane.ts";
+import type { Chat, Click, Drawing, NoteLine, Notify, OldLine, PageName, Pane, Project, Section } from "./pane.ts";
 import { THEMES, type Theme } from "./themes.ts";
 
 interface Kept {
@@ -21,8 +21,6 @@ const send = (click: Click) => vscode.postMessage(click);
 let kept: Kept = { page: "Projects", unfolded: [], ...vscode.getState() };
 let drawing: Drawing | undefined;
 let drawn = "";
-/** The page that VS Code's heading of the pane has the name of. */
-let named: PageName = "Projects";
 
 function keep(change: Partial<Kept>): void {
   kept = { ...kept, ...change };
@@ -57,7 +55,7 @@ const NOTIFY: [Notify, string][] = [
 function draw(): void {
   if (!drawing) return;
   // Drawing again would close a menu that is open.
-  if (document.activeElement instanceof HTMLSelectElement) return;
+  if (document.activeElement instanceof HTMLSelectElement || document.querySelector(".menu")) return;
   const now = JSON.stringify([drawing, kept]);
   if (now === drawn) return;
   drawn = now;
@@ -68,34 +66,76 @@ function draw(): void {
   document.body.dataset.theme = theme;
   if (pane) {
     const page = el("main", { "data-page": kept.page }, ...PAGES[kept.page](pane));
-    document.body.replaceChildren(...(kept.page === "Projects" ? [page, more(pane)] : [back(pane), page]));
-    if (kept.page !== named) send({ do: "page", name: (named = kept.page) });
+    document.body.replaceChildren(tabs(pane), page);
   }
   else document.body.replaceChildren(el("main", {}, el("p", { class: "empty" }, problem ?? "Looking for chats…")));
   document.querySelector("main")!.scrollTop = scrolled;
   if (focused) document.querySelector<HTMLElement>(`[data-id="${CSS.escape(focused)}"]`)?.focus();
 }
 
-const goTo = (page: PageName, ...text: Child[]) => button(`page:${page}`, "", () => keep({ page }), ...text);
+const tabs = ({ waiting }: Pane) => el("nav", {}, tab("Projects", kept.page !== "Projects" && waiting.length > 0 && el("span", { class: "needs" }, ` ${MARKS.needs}`)), tab("Notes"), tab("Settings"));
 
-/** The other pages. They are at the bottom, because you rarely need them. */
-const more = ({ isBare }: Pane) =>
-  el(
-    "nav",
-    {},
-    goTo("Notes", "Notes"),
-    goTo("Settings", "Settings"),
-    isBare && button("sourceControl", "", () => send({ do: "sourceControl" }), "Source Control"),
-  );
-
-const back = ({ waiting }: Pane) => el("nav", {}, goTo("Projects", "‹ Projects", waiting.length > 0 && el("span", { class: "needs" }, ` ${MARKS.needs}`)));
+function tab(page: PageName, sign?: Child): HTMLElement {
+  const e = button(`page:${page}`, "", () => keep({ page }), page, sign);
+  if (page === kept.page) e.setAttribute("aria-current", "page");
+  return e;
+}
 
 const PAGES: Record<PageName, (pane: Pane) => Child[]> = { Projects: projectsPage, Notes: notesPage, Settings: settingsPage };
 
-/** Tells VS Code what a right-click is on. The keys go to the command as they are. */
-function context(what: Record<string, string | boolean>): Record<string, string> {
-  return { "data-vscode-context": JSON.stringify({ ...what, preventDefaultContextMenuItems: true }) };
+// The menu of a right-click. VS Code's own one looks like the Mac's, whatever Collie's colours are.
+
+type Item = [label: string, run: () => void];
+
+function onRightClick(e: HTMLElement, ...items: (Item | false)[]): HTMLElement {
+  e.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    // The menu key of a keyboard has no place of its own.
+    const { left, bottom } = e.getBoundingClientRect();
+    const isMouse = event.clientX > 0 || event.clientY > 0;
+    openMenu(isMouse ? event.clientX : left + 20, isMouse ? event.clientY : bottom, items.filter((i) => i !== false));
+  });
+  return e;
 }
+
+function openMenu(x: number, y: number, items: Item[]): void {
+  closeMenu();
+  if (!items.length) return;
+  const before = document.activeElement?.getAttribute("data-id");
+  const choose = (run: () => void) => () => {
+    closeMenu();
+    run();
+  };
+  const menu = el("div", { class: "menu", role: "menu", tabindex: "-1" }, ...items.map(([label, run]) => el("button", { role: "menuitem", tabindex: "-1", click: choose(run) }, label)));
+  menu.addEventListener("keydown", (event) => {
+    const all = [...menu.querySelectorAll("button")];
+    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[event.key];
+    if (event.key === "Escape") {
+      closeMenu();
+      if (before) document.querySelector<HTMLElement>(`[data-id="${CSS.escape(before)}"]`)?.focus();
+    } else if (event.key === "Tab") closeMenu();
+    else if (to !== undefined) all.at(to % all.length)!.focus();
+    else return;
+    event.preventDefault();
+  });
+  document.body.append(menu);
+  const { offsetWidth, offsetHeight } = menu;
+  menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - offsetWidth - 4))}px`;
+  menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - offsetHeight - 4))}px`;
+  menu.focus();
+}
+
+function closeMenu(): void {
+  document.querySelector(".menu")?.remove();
+  setTimeout(draw);
+}
+
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+document.addEventListener("pointerdown", (e) => (e.target as Element).closest(".menu") || closeMenu(), true);
+document.addEventListener("scroll", closeMenu, true);
+window.addEventListener("blur", closeMenu);
 
 // Projects
 
@@ -109,7 +149,6 @@ function projectsPage(pane: Pane): Child[] {
     !sections.length && pane.panes !== "untouched" && el("p", { class: "empty" }, "No projects yet. Choose the ones you work on."),
     button("pick", "act", () => send({ do: "pickProjects" }), "+ Choose projects…"),
     pane.elsewhere > 0 && button("elsewhere", "act", () => send({ do: "pickProjects" }), `${plural(pane.elsewhere, "chat")} in projects not on this list…`),
-    pane.hidden > 0 && button("hidden", "act", () => send({ do: "showHidden" }), `${plural(pane.hidden, "hidden chat")}…`),
   ];
 }
 
@@ -142,8 +181,22 @@ function trustCard(): HTMLElement {
 }
 
 function heading({ group }: Section): HTMLElement {
-  return el("h2", context(group === undefined ? {} : { webviewSection: "group", group }), group ?? "No group");
+  const h2 = el("h2", {}, group ?? "No group");
+  return group === undefined ? h2 : onRightClick(h2, ...groupItems(group));
 }
+
+const groupItems = (group: string): Item[] => [
+  ["Choose its projects…", () => send({ do: "chooseProjects", group })],
+  ["Rename the group…", () => send({ do: "renameGroup", group })],
+  ["Remove the group", () => send({ do: "removeGroup", group })],
+];
+
+const projectItems = (root: string): Item[] => [
+  ["New chat", () => send({ do: "newChat", root })],
+  ["Open in a window of its own", () => send({ do: "openAlone", root })],
+  ["Move to group…", () => send({ do: "moveToGroup", root })],
+  ["Take off the list", () => send({ do: "takeOff", root })],
+];
 
 function waitingRow(chat: Chat): HTMLElement {
   return button(
@@ -159,36 +212,43 @@ function projectRow(p: Project): HTMLElement {
   const { root } = p;
   const chats = [...p.chats, ...p.quiet];
   const isOpen = p.here || kept.unfolded.includes(root);
-  const about = context({ webviewSection: "project", root });
   const isContainer = p.place === "dev container";
   const name = el("span", { class: "what" }, el("b", {}, p.name), isContainer && el("span", { class: "quiet" }, " dev container"));
   if (!p.here) {
-    return el(
-      "section",
-      { class: "project", ...about },
-      el(
-        "div",
-        { class: "row" },
-        chats.length
-          ? el("button", { class: "mark", "data-id": `fold:${root}`, "aria-expanded": String(isOpen), "aria-label": `Chats in ${p.name}`, click: () => fold(root) }, isOpen ? "▾" : "▸")
-          : mark(""),
-        el("button", { class: "go", title: root, "data-id": `go:${root}`, click: () => send({ do: "go", root }) }, name, summary(p)),
-      ),
-      ...(isOpen ? chats.map(chatRow) : []),
+    const row = el(
+      "div",
+      { class: "row" },
+      chats.length || p.archive.chats.length
+        ? el("button", { class: "mark", "data-id": `fold:${root}`, "aria-expanded": String(isOpen), "aria-label": `Chats in ${p.name}`, click: () => fold(root) }, isOpen ? "▾" : "▸")
+        : mark(""),
+      el("button", { class: "go", title: root, "data-id": `go:${root}`, click: () => send({ do: "go", root }) }, name, summary(p)),
     );
+    return el("section", { class: "project" }, onRightClick(row, ...projectItems(root)), ...(isOpen ? [...chats.map((c) => chatRow(c)), ...archiveOf(p)] : []));
   }
-  const earlier = [...p.quiet.map(chatRow), ...p.old.map(oldRow)];
+  const earlier = [...p.quiet.map((c) => chatRow(c)), ...p.old.map((o) => oldRow(o))];
   const earlierIsOpen = kept.unfolded.includes(`earlier:${root}`);
   return el(
     "section",
-    { class: "project here", ...about },
-    el("div", { class: "row", title: root }, name, !isContainer && el("span", { class: "end" }, p.place)),
-    ...p.chats.map(chatRow),
-    earlier.length > 0 && button(`earlier:${root}`, "row quiet", () => fold(`earlier:${root}`), mark(earlierIsOpen ? "▾" : "▸"), el("span", { class: "what" }, "Earlier chats")),
+    { class: "project here" },
+    onRightClick(el("div", { class: "row", title: root }, name, !isContainer && el("span", { class: "end" }, p.place)), ...projectItems(root)),
+    ...p.chats.map((c) => chatRow(c)),
+    earlier.length > 0 && folder(`earlier:${root}`, "Earlier chats"),
     ...(earlierIsOpen ? earlier : []),
-    ...filesOf(p),
+    ...(earlierIsOpen || !earlier.length ? archiveOf(p) : []),
     el("div", { class: "row" }, button("newChat", "act end", () => send({ do: "newChat", root }), "+ New chat")),
   );
+}
+
+function folder(id: string, name: string, count?: number): HTMLElement {
+  return button(id, "row quiet", () => fold(id), mark(kept.unfolded.includes(id) ? "▾" : "▸"), el("span", { class: "what" }, name), count !== undefined && el("span", { class: "end" }, String(count)));
+}
+
+/** Chats that are out of the way. A click on one opens it, and takes it out again. */
+function archiveOf({ root, archive: { chats, old } }: Project): Child[] {
+  const count = chats.length + old.length;
+  if (!count) return [];
+  const id = `archive:${root}`;
+  return [folder(id, "Archive", count), ...(kept.unfolded.includes(id) ? [...chats.map((c) => chatRow(c, true)), ...old.map((o) => oldRow(o, true))] : [])];
 }
 
 /** The one thing to know about a project you are not in. */
@@ -200,35 +260,24 @@ function summary({ chats, place }: Project): Child {
   return el("span", { class: `end ${state}` }, `${MARKS[state]} ${text}`);
 }
 
-function filesOf({ root, files }: Project): Child[] {
-  if (!files?.length) return [];
-  const id = `files:${root}`;
-  const isOpen = kept.unfolded.includes(id);
-  const row = button(id, "go", () => fold(id), mark(isOpen ? "▾" : "▸"), el("span", { class: "what" }, plural(files.length, "changed file")));
-  const list = files.map((f) =>
-    button(`file:${f.file}`, "row file", () => send({ do: "file", file: f.file }), mark("±"), el("span", { class: "what", title: f.file }, f.name), el("span", { class: "end quiet" }, f.text)),
-  );
-  return [el("div", { class: "row" }, row, button("changes", "act end", () => send({ do: "changes", root }), "Show all")), ...(isOpen ? list : [])];
-}
+const archiveItem = (name: string, isArchived: boolean): Item => [isArchived ? "Take out of the archive" : "Archive", () => send({ do: "archive", name, on: !isArchived })];
 
-function chatRow(chat: Chat): HTMLElement {
-  return el(
-    "button",
-    { class: `row chat ${chat.state}`, title: chat.title, "data-id": `chat:${chat.key}`, click: () => send({ do: "open", key: chat.key }), ...context({ collieChat: chat.state, key: chat.key }) },
-    mark(MARKS[chat.state]),
-    el("span", { class: "what" }, chat.title),
-    el("span", { class: "end" }, chat.text),
+function chatRow(chat: Chat, isArchived = false): HTMLElement {
+  const { key, name, title, state } = chat;
+  const row = button(`chat:${key}`, `row chat ${state}`, () => send({ do: "open", key }), mark(MARKS[state]), el("span", { class: "what" }, title), el("span", { class: "end" }, chat.text));
+  row.title = title;
+  return onRightClick(
+    row,
+    ["Show what it changed", () => send({ do: "chatChanges", key })],
+    !isArchived && (state === "finished" || state === "failed") && ["Mark as seen", () => send({ do: "seen", key })],
+    state !== "working" && state !== "needs" && archiveItem(name, isArchived),
   );
 }
 
-function oldRow({ session, title, text }: Project["old"][number]): HTMLElement {
-  return el(
-    "button",
-    { class: "row chat quiet", title, "data-id": `old:${session}`, click: () => send({ do: "openOld", session }) },
-    mark(MARKS.quiet),
-    el("span", { class: "what" }, title),
-    el("span", { class: "end" }, text),
-  );
+function oldRow({ session, title, text }: OldLine, isArchived = false): HTMLElement {
+  const row = button(`old:${session}`, "row chat quiet", () => send({ do: "openOld", session }), mark(MARKS.quiet), el("span", { class: "what" }, title), el("span", { class: "end" }, text));
+  row.title = title;
+  return onRightClick(row, archiveItem(session, isArchived));
 }
 
 function fold(id: string): void {
@@ -263,13 +312,14 @@ function noteRow({ root, name }: Project, note: NoteLine): HTMLElement {
       { class: "chip", role: "checkbox", "aria-checked": String(on), "data-id": `share:${id}:${to}`, click: () => send({ do: "shareNote", root, id, to, on: !on }) },
       on ? `✓ ${label}` : label,
     );
-  return el(
+  const row = el(
     "section",
-    { class: "note", ...(note.from === undefined ? context({ webviewSection: "note", root, id }) : {}) },
+    { class: "note" },
     button(`note:${id}`, "title", () => send({ do: "openNote", root, id }), note.title, note.outOfDate && el("span", { class: "needs" }, " changed")),
     note.from !== undefined && el("div", { class: "chips" }, el("span", { class: "quiet" }, `from ${note.from}`), button(`stop:${id}`, "chip", () => send({ do: "stopCopy", root, id }), `stop using it in ${name}`)),
     note.to.length > 0 && el("div", { class: "chips" }, el("span", { class: "quiet" }, "share with"), ...note.to.map(chip)),
   );
+  return note.from === undefined ? onRightClick(row, ["Delete the note…", () => send({ do: "deleteNote", root, id })]) : row;
 }
 
 // Settings
@@ -293,11 +343,15 @@ function settingsPage(pane: Pane): Child[] {
       el("div", { class: "row" }, el("span", { class: "what" }, p.name), menu(`notify:${p.root}`, `Notifications from ${p.name}`, NOTIFY, p.notify, (value) => send({ do: "notify", root: p.root, value: value as Notify }))),
     ),
     pane.isMac && el("div", { class: "row" }, choice("checkbox", "system", pane.systemNotifications, "Also on the Mac, while I'm in another app", (on) => send({ do: "systemNotifications", value: on })), pane.systemNotifications && button("test", "act end", () => send({ do: "testNotification" }), "Test")),
+    el("h2", {}, "Archive"),
+    el("div", { class: "row" }, el("span", { class: "what" }, "Archive a chat after"), menu("archiveAfter", "Archive a chat after", days(pane.archiveAfter), String(pane.archiveAfter), (value) => send({ do: "archiveAfter", days: Number(value) }))),
+    el("p", { class: "hint" }, "Days without a word in it. Archived chats are under the project's earlier ones, and nothing is deleted."),
     el("h2", {}, "Groups"),
     el("p", { class: "hint" }, "Projects that belong together. Notes can be shared inside a group, but not into or out of it."),
-    ...groups.map(({ group, projects: inside }) =>
-      el("div", { class: "row", ...context({ webviewSection: "group", group: group! }) }, el("span", { class: "what" }, el("b", {}, group!), ` ${inside.map((p) => p.name).join(", ")}`), button(`group:${group}`, "act end", () => send({ do: "editGroup", group: group! }), "Edit")),
-    ),
+    ...groups.map(({ group, projects: inside }) => {
+      const edit = button(`group:${group}`, "act end", () => openMenu(edit.getBoundingClientRect().left, edit.getBoundingClientRect().bottom, groupItems(group!)), "Edit");
+      return onRightClick(el("div", { class: "row" }, el("span", { class: "what" }, el("b", {}, group!), ` ${inside.map((p) => p.name).join(", ")}`), edit), ...groupItems(group!));
+    }),
     button("newGroup", "act", () => send({ do: "newGroup" }), "+ New group"),
     el("h2", {}, "Window"),
     el("div", { class: "row" }, choice("checkbox", "calm", pane.isCalm, "Hide VS Code's bars", (on) => send({ do: "calm", value: on }))),
@@ -307,6 +361,9 @@ function settingsPage(pane: Pane): Child[] {
     button("startOver", "act", () => send({ do: "startOver" }), "Start over…"),
   ];
 }
+
+/** Someone may have typed another number into VS Code's settings. */
+const days = (now: number): [string, string][] => [...new Set([7, 14, 30, ...(now ? [now] : [])])].sort((a, b) => a - b).map((n): [string, string] => [String(n), plural(n, "day")]).concat([["0", "never"]]);
 
 function choice(type: "radio" | "checkbox", id: string, isOn: boolean, text: string, run: (isOn: boolean) => void): HTMLElement {
   const input = el("input", { type, "data-id": id }) as HTMLInputElement;

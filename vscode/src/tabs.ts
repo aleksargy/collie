@@ -33,14 +33,18 @@ function read(tab: vscode.Tab): Tab | undefined {
   return undefined;
 }
 
-/** Closes the tabs. Files with changes that aren't saved stay open. */
+/** A list of changes in many files at once. VS Code has a class for it, but doesn't say so in its types yet. */
+const isListOfChanges = (tab: vscode.Tab) => Array.isArray((tab.input as { textDiffs?: unknown } | undefined)?.textDiffs);
+
+/** Closes the tabs. Files with changes that aren't saved stay open. Lists of changes go too, but don't come back later. */
 export async function putAway(): Promise<Tabs> {
   const layout = await vscode.commands.executeCommand("vscode.getEditorLayout");
   const found = vscode.window.tabGroups.all.flatMap((g) => g.tabs).flatMap((tab) => {
     const saved = read(tab);
     return saved ? [{ tab, saved }] : [];
   });
-  await vscode.window.tabGroups.close(found.map((f) => f.tab).filter((t) => !t.isDirty), true);
+  const lists = vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter(isListOfChanges);
+  await vscode.window.tabGroups.close([...found.map((f) => f.tab), ...lists].filter((t) => !t.isDirty), true);
   return { layout, tabs: found.map((f) => f.saved) };
 }
 

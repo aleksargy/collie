@@ -4,7 +4,8 @@
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { canHide, type State } from "./ledger.ts";
+import { nameOf } from "./agents.ts";
+import { canArchive, type State } from "./ledger.ts";
 
 export interface Win {
   /** The window's extension host. Chats in the Claude Code panel are its child processes. */
@@ -25,9 +26,13 @@ export interface Win {
   at: number;
 }
 
-/** Whether Collie put VS Code's panes in place. `old`: an earlier Collie did, and put them somewhere else. */
-export type Panes = "untouched" | "old" | "inPlace";
-const IN_PLACE = "terminal below";
+/**
+ * Whether Collie put VS Code's panes in place. `old`: an earlier Collie did, and put them somewhere else.
+ * `withoutChanges`: Collie 0.8 did, and all is well but for Source Control, which is still where VS Code has it.
+ */
+export type Panes = "untouched" | "old" | "withoutChanges" | "inPlace";
+/** What the file says. For `old` it is empty. */
+const NOTED: Partial<Record<Panes, string>> = { withoutChanges: "terminal below", inPlace: "terminal below, changes left" };
 
 const WINDOW_GONE_MS = 60_000;
 const LOCK_STALE_MS = 30_000;
@@ -35,8 +40,10 @@ const CLAIM_KEEP_MS = 60 * 60_000;
 const MESSAGE_KEEP_MS = 15_000;
 /** A window that is only just opening needs longer to get to its messages, most of all with a container. */
 export const OPENING_KEEP_MS = 3 * 60_000;
-/** A chat can be missing for a while, for example while its container is stopped. */
-const HIDDEN_KEEP_MS = 7 * 24 * 60 * 60_000;
+/** By then, Claude Code has long deleted the chat, unless someone told it to keep them all. */
+const ARCHIVE_KEEP_MS = 365 * 24 * 60 * 60_000;
+/** The folder of the archive, from when Collie only hid chats. */
+const ARCHIVE = "hidden";
 
 export class Shared {
   readonly dir: string;
@@ -45,7 +52,7 @@ export class Shared {
   constructor(dir: string) {
     this.dir = dir;
     this.inbox = path.join(dir, "inbox");
-    for (const d of ["windows", "seen", "hidden", "claims", "inbox", "addresses"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
+    for (const d of ["windows", "seen", ARCHIVE, "claims", "inbox", "addresses"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
   }
 
   state(): State | undefined {
@@ -96,16 +103,17 @@ export class Shared {
     return readTime(path.join(this.dir, "seen", key));
   }
 
-  hide(key: string, at: number): void {
-    fs.writeFileSync(path.join(this.dir, "hidden", key), String(at));
+  /** `name` is as in `nameOf`. */
+  archive(name: string, at: number): void {
+    fs.writeFileSync(path.join(this.dir, ARCHIVE, name), String(at));
   }
 
-  unhide(key: string): void {
-    fs.rmSync(path.join(this.dir, "hidden", key), { force: true });
+  unarchive(name: string): void {
+    fs.rmSync(path.join(this.dir, ARCHIVE, name), { force: true });
   }
 
-  hiddenAt(key: string): number | undefined {
-    return readTime(path.join(this.dir, "hidden", key));
+  archivedAt(name: string): number | undefined {
+    return readTime(path.join(this.dir, ARCHIVE, name));
   }
 
   /** True for the first window to ask. */
@@ -136,12 +144,13 @@ export class Shared {
   /** Where the panes of VS Code are. */
   get panes(): Panes {
     const text = read(path.join(this.dir, "set-up"));
-    return text === undefined ? "untouched" : text === IN_PLACE ? "inPlace" : "old";
+    if (text === undefined) return "untouched";
+    return (["withoutChanges", "inPlace"] as const).find((p) => NOTED[p] === text) ?? "old";
   }
 
   set panes(panes: Panes) {
     if (panes === "untouched") fs.rmSync(path.join(this.dir, "set-up"), { force: true });
-    else fs.writeFileSync(path.join(this.dir, "set-up"), panes === "inPlace" ? IN_PLACE : "");
+    else fs.writeFileSync(path.join(this.dir, "set-up"), NOTED[panes] ?? "");
   }
 
   get isSetUp(): boolean {
@@ -197,9 +206,9 @@ export class Shared {
     for (const f of list(path.join(this.dir, "seen"))) {
       if (!entries[f]) fs.rmSync(path.join(this.dir, "seen", f), { force: true });
     }
-    for (const f of list(path.join(this.dir, "hidden"))) {
-      const isOver = entries[f] ? !canHide(entries[f]) : now - (this.hiddenAt(f) ?? 0) > HIDDEN_KEEP_MS;
-      if (isOver) this.unhide(f);
+    const active = new Set(Object.values(entries).flatMap((e) => (canArchive(e) ? [] : [nameOf(e.agent)])));
+    for (const f of list(path.join(this.dir, ARCHIVE))) {
+      if (active.has(f) || now - (this.archivedAt(f) ?? 0) > ARCHIVE_KEEP_MS) this.unarchive(f);
     }
     for (const f of list(path.join(this.dir, "claims"))) {
       const file = path.join(this.dir, "claims", f);
