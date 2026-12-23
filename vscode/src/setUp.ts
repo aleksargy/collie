@@ -1,0 +1,183 @@
+// Puts VS Code's panes in place, makes this window ready for work, and takes it all back when someone starts over.
+
+import * as fs from "node:fs";
+import * as path from "node:path";
+import * as vscode from "vscode";
+import { changesFor } from "./calm.ts";
+import { WRAPPER, bringChanges, openChatBar, putBack, putInPlace } from "./layout.ts";
+import { OneWindow, TITLE } from "./oneWindow.ts";
+import type { Parts } from "./parts.ts";
+import { projectOf } from "./projects.ts";
+import { RESET, SET_UP } from "./windows.ts";
+
+export class SetUp {
+  private readonly collie: Parts;
+  /** The names of all of Collie's settings. */
+  private readonly settings: string[];
+
+  constructor(collie: Parts, settings: string[]) {
+    this.collie = collie;
+    this.settings = settings;
+  }
+
+  /** "Set Up the Window". */
+  async start(): Promise<void> {
+    const { chatPane, one, projectList, room, shared, stage, windows } = this.collie;
+    if (!projectList.roots.length) await projectList.pick();
+    const listed = projectList.roots;
+    const root = windows.here && listed.includes(windows.here) ? windows.here : listed[0];
+    if (root === undefined) return;
+    if (!stage.isHere) {
+      // Collie's window does it: a window without a folder has no list of files to move.
+      if (await windows.mayLeave()) await windows.toCollies(root, SET_UP);
+      return;
+    }
+    await isTrusted();
+    const isMoving = shared.panes === "old";
+    if ((isMoving || one.hasOldName) && !(await windows.mayMoveChat())) return;
+    if (one.hasOldName) {
+      one.takeNewName();
+      await windows.openCollies(root, SET_UP);
+      return;
+    }
+    await putInPlace();
+    shared.panes = "inPlace";
+    await this.calmDown();
+    this.collie.redraw();
+    await stage.showTerminal(root);
+    await this.arrange();
+    room.isBack();
+    if (isMoving) await chatPane.showLast();
+  }
+
+  /** "Put VS Code's Panes Back". */
+  async undo(): Promise<void> {
+    await putBack();
+    this.collie.shared.panes = "untouched";
+    this.collie.redraw();
+    await this.calmDown(false); // the icon bar is the way back to Collie
+    await this.showPane();
+    this.collie.draw();
+  }
+
+  async showPane(): Promise<void> {
+    await vscode.commands.executeCommand("collie.pane.focus");
+  }
+
+  /** Whether VS Code's own bars are hidden here. */
+  get isBare(): boolean {
+    const { settings, shared, stage } = this.collie;
+    return stage.isHere && shared.isSetUp && settings.isCalm;
+  }
+
+  /** Hides what VS Code shows around the work, or brings it back. Only in Collie's window. */
+  async calmDown(isCalm = this.collie.settings.isCalm): Promise<void> {
+    if (!this.collie.stage.isHere) return;
+    const settings = vscode.workspace.getConfiguration();
+    for (const [name, value] of changesFor(isCalm, (n) => settings.inspect(n)?.workspaceValue)) {
+      // Not every version of VS Code has them all.
+      await settings.update(name, value, vscode.ConfigurationTarget.Workspace).then(undefined, (e: Error) => this.collie.log.info(e.message));
+    }
+  }
+
+  /** VS Code has words like "activeRepositoryName" for this, but they can stay at the last project. */
+  async nameWindow(root: string): Promise<void> {
+    const settings = vscode.workspace.getConfiguration();
+    const { name } = projectOf(root);
+    if (settings.inspect(TITLE)?.workspaceValue === name) return;
+    await settings.update(TITLE, name, vscode.ConfigurationTarget.Workspace).then(undefined, (e: Error) => this.collie.log.info(e.message));
+  }
+
+  /** Opens the panes that every project's window should have: Collie on the left, and the chat on the right. */
+  private async arrange(): Promise<void> {
+    await openChatBar();
+    await this.showPane();
+    this.collie.draw();
+  }
+
+  /** A window that VS Code opens or restores may show other panes, or none. */
+  async prepareWindow(): Promise<void> {
+    const { chatPane, claudeCode, room, shared, stage, windows } = this.collie;
+    if (stage.isHere && !vscode.workspace.isTrusted) await this.showPane();
+    else if (shared.isSetUp) await this.arrange();
+    else if (shared.welcome() || stage.isHere) await this.showPane();
+    const { here } = windows;
+    if (!stage.isHere || !here) return;
+    if (!vscode.workspace.isTrusted) {
+      await isTrusted();
+      if (shared.isSetUp) await this.arrange();
+    }
+    await claudeCode.connect().catch((e: Error) => void vscode.window.showErrorMessage(e.message));
+    if (shared.isSetUp) await this.calmDown(); // a window from an older Collie doesn't have these settings yet
+    if (shared.panes === "withoutChanges") {
+      await bringChanges();
+      shared.panes = "inPlace";
+      await this.showPane();
+    }
+    await this.nameWindow(here);
+    const { isUnsettled } = stage;
+    const hadToWait = await stage.point(here);
+    if (isUnsettled) await stage.bringTabs(here);
+    await stage.showTerminal(here);
+    // Otherwise Claude Code has brought back the last chat by itself.
+    if (isUnsettled || hadToWait) await chatPane.showLast();
+    room.resume();
+  }
+
+  /** "Start Over…". */
+  async startOver(): Promise<void> {
+    const { memory, notebook, shared, stage, storage, windows } = this.collie;
+    const collies = windows.all().find((w) => w.isCollies && w.pid !== process.pid);
+    if (collies) {
+      await windows.goTo(collies, RESET);
+      return;
+    }
+    const go = "Reset Everything";
+    const notes = notebook.shared;
+    const parts = [
+      "This resets Collie's settings, and forgets your list of projects, your groups and which chats you archived. VS Code's panes go back to their old places.",
+      notes > 0 && `The copies of the ${notes === 1 ? "note" : `${notes} notes`} you shared are deleted. The originals stay.`,
+      stage.isHere && "This window closes its project. Chats that are at work in it stop.",
+      "Your projects and your chats stay. You can't undo this.",
+    ];
+    const detail = parts.filter(Boolean).join("\n\n");
+    if ((await vscode.window.showWarningMessage("Start over with Collie, as if it were new?", { modal: true, detail }, go)) !== go) return;
+
+    this.collie.stop();
+    this.collie.one = OneWindow.in(storage);
+    await notebook.clear();
+    const update = (name: string) => vscode.workspace.getConfiguration().update(name, undefined, vscode.ConfigurationTarget.Global);
+    for (const name of this.settings) await update(name);
+    const valueOf = (name: string) => vscode.workspace.getConfiguration().inspect(name)?.globalValue;
+    if (valueOf(`claudeCode.${WRAPPER}`) === this.collie.one.program) await update(`claudeCode.${WRAPPER}`);
+    // Collie 0.5 set this.
+    if (valueOf("window.newWindowDimensions") === "inherit") await update("window.newWindowDimensions");
+    if (shared.isSetUp) await putBack();
+    for (const key of memory.keys()) await memory.update(key, undefined);
+    shared.clear();
+    for (const old of ["1", "2"]) fs.rmSync(path.join(storage, old), { recursive: true, force: true });
+    this.collie.one.remove();
+    await vscode.commands.executeCommand(stage.isHere ? "workbench.action.closeFolder" : "workbench.action.reloadWindow");
+  }
+}
+
+/** Until the person trusts the files in the window, Claude Code is off, and there are no terminals. */
+async function isTrusted(): Promise<void> {
+  if (vscode.workspace.isTrusted) return;
+  await new Promise<void>((done) => {
+    const listener = vscode.workspace.onDidGrantWorkspaceTrust(() => {
+      listener.dispose();
+      done();
+    });
+    askForTrust();
+  });
+}
+
+/** Extensions can't ask for trust. But VS Code itself asks before it opens a terminal. */
+export function askForTrust(): void {
+  const terminal = vscode.window.createTerminal({ name: "Collie", isTransient: true });
+  const listener = vscode.workspace.onDidGrantWorkspaceTrust(() => {
+    listener.dispose();
+    terminal.dispose();
+  });
+}

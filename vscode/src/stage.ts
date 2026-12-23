@@ -4,7 +4,8 @@ import * as fs from "node:fs";
 import * as vscode from "vscode";
 import type { Container } from "./containers.ts";
 import { claudeIn, copyChats, findEntrance, nameLikeHere, shellIn, startContainer, wantsContainer, type Entrance } from "./entrance.ts";
-import { startScript, type OneWindow } from "./oneWindow.ts";
+import { startScript } from "./oneWindow.ts";
+import type { Parts } from "./parts.ts";
 import { projectOf } from "./projects.ts";
 import { showOnlyThoseOf } from "./repositories.ts";
 import { bringBack, putAway, type Tabs } from "./tabs.ts";
@@ -26,25 +27,10 @@ interface Copying {
   all: Promise<void>;
 }
 
-export interface Surroundings {
-  one: OneWindow;
-  memory: vscode.Memento;
-  log: vscode.LogOutputChannel;
-  docker: () => string | undefined;
-  /** The claude that Claude Code's extension runs. */
-  claude: () => string | undefined;
-  /** Whether the person wants the terminal next to the chat. */
-  isSetUp: () => boolean;
-  /** The projects on the list. */
-  listed: () => string[];
-  /** The project on show can be reached again, so its chat can be too. */
-  onReachable: () => void;
-}
-
 export class Stage implements vscode.Disposable {
   /** Whether this window is Collie's. */
   readonly isHere: boolean;
-  private readonly around: Surroundings;
+  private readonly collie: Parts;
   private readonly disposables: vscode.Disposable[];
   /** The project of each terminal, and the last one used in each project. */
   private readonly homes = new Map<vscode.Terminal, string>();
@@ -74,9 +60,9 @@ export class Stage implements vscode.Disposable {
   private readonly knowsWay: Promise<void>;
   private setOut = () => {};
 
-  constructor(around: Surroundings) {
-    this.around = around;
-    this.isHere = vscode.workspace.workspaceFile?.fsPath === around.one.file;
+  constructor(collie: Parts) {
+    this.collie = collie;
+    this.isHere = vscode.workspace.workspaceFile?.fsPath === collie.one.file;
     this.knowsWay = this.root === undefined ? Promise.resolve() : new Promise((resolve) => (this.setOut = resolve));
     const provideTerminalProfile = async () => {
       this.isExpected = this.root !== undefined;
@@ -121,9 +107,9 @@ export class Stage implements vscode.Disposable {
         if (tabs) await bringBack(tabs);
         return false;
       }
-      if (tabs) await this.around.memory.update(TABS + before, tabs);
+      if (tabs) await this.collie.memory.update(TABS + before, tabs);
       // Nobody waits for it, but one after the other.
-      this.sorting = this.sorting.then(() => showOnlyThoseOf(root, before, this.around.memory)).catch((e: Error) => this.around.log.warn(`Source Control: ${e.message}`));
+      this.sorting = this.sorting.then(() => showOnlyThoseOf(root, before, this.collie.memory)).catch((e: Error) => this.collie.log.warn(`Source Control: ${e.message}`));
       await Promise.all([this.point(root), this.bringTabs(root)]);
       await this.showTerminal(root);
       return true;
@@ -134,7 +120,7 @@ export class Stage implements vscode.Disposable {
 
   /** From now on, new chats start in this project. True if they couldn't until now: its container was stopped, or the person hadn't said that they trust it. */
   async point(root: string): Promise<boolean> {
-    const { one } = this.around;
+    const { one } = this.collie;
     if (!this.isReady) for (const t of vscode.window.terminals) this.recognize(t);
     this.isReady = true;
     const way = await this.enter(root);
@@ -149,8 +135,8 @@ export class Stage implements vscode.Disposable {
 
   /** Asks whether the person trusts the project, unless they said so before. True if they say yes now. */
   async askForTrust(root: string): Promise<boolean> {
-    const { one } = this.around;
-    const claude = this.around.claude();
+    const { one } = this.collie;
+    const claude = this.collie.claudeCode.bundled();
     if (!claude) return false;
     if (one.isTrusted(root)) {
       // Only to make sure, so nobody has to wait for it.
@@ -168,7 +154,7 @@ export class Stage implements vscode.Disposable {
   }
 
   private async readTrust(root: string, claude: string): Promise<Trust | undefined> {
-    const { one } = this.around;
+    const { one } = this.collie;
     this.asked.add(root);
     const trust = await readTrust([one.startOf(root), claude], root);
     one.setTrusted(root, trust?.trusted ?? false);
@@ -177,15 +163,15 @@ export class Stage implements vscode.Disposable {
 
   /** Shows the files that were open in the project the last time. */
   async bringTabs(root: string): Promise<void> {
-    await this.around.memory.update("shown", root);
-    const tabs = this.around.memory.get<Tabs>(TABS + root);
+    await this.collie.memory.update("shown", root);
+    const tabs = this.collie.memory.get<Tabs>(TABS + root);
     if (tabs) await bringBack(tabs);
   }
 
   /** Finds out now what showing these projects will need, so that it is quick when someone wants to see them. Once for each. */
   async prepare(roots: string[]): Promise<void> {
-    const { one, log } = this.around;
-    const [docker, claude] = [this.around.docker(), this.around.claude()];
+    const { one, log } = this.collie;
+    const [docker, claude] = [this.collie.docker(), this.collie.claudeCode.bundled()];
     for (const root of roots) {
       if (this.prepared.has(root) || this.ways.has(root) || root === this.root || !fs.existsSync(root)) continue;
       this.prepared.add(root);
@@ -206,14 +192,14 @@ export class Stage implements vscode.Disposable {
 
   /** Whether the tabs in this window are those of another project: VS Code brought them back, and another project came on show while the window was closed. */
   get isUnsettled(): boolean {
-    return this.root !== undefined && this.around.memory.get("shown") !== this.root;
+    return this.root !== undefined && this.collie.memory.get("shown") !== this.root;
   }
 
   // Terminals
 
   async showTerminal(root: string): Promise<void> {
     const find = () => this.latest.get(root) ?? [...this.homes].find(([t, home]) => home === root && t.exitStatus === undefined)?.[0];
-    if (!find() && !this.around.isSetUp()) return;
+    if (!find() && !this.collie.shared.isSetUp) return;
     if (!find() && this.isExpected) await nextTerminal();
     const own = find();
     const terminal = own ?? vscode.window.createTerminal(this.terminalHere());
@@ -228,7 +214,7 @@ export class Stage implements vscode.Disposable {
     const { name, cwd, shellPath } = t.creationOptions as vscode.TerminalOptions;
     const folder = typeof cwd === "string" ? cwd : cwd?.fsPath;
     const isIts = (root: string) => root === folder || (folder === undefined && shellPath === IN_CONTAINER && name === projectOf(root).name);
-    const root = this.around.listed().find(isIts);
+    const root = this.collie.projectList.roots.find(isIts);
     if (root === undefined) return;
     this.homes.set(t, root);
     this.latest.set(root, t);
@@ -253,9 +239,9 @@ export class Stage implements vscode.Disposable {
 
   /** Undefined for a project that has no container. `isRunning` is how the container was found. */
   private async enter(root: string): Promise<(Entrance & { isRunning: boolean }) | "unreachable" | undefined> {
-    const { log } = this.around;
+    const { log } = this.collie;
     const { name } = projectOf(root);
-    const docker = this.around.docker();
+    const docker = this.collie.docker();
     if (!docker) return undefined;
     const up = this.running.filter((c) => projectOf(c.folder).root === root).map((c) => c.id);
     const known = this.ways.get(root);
@@ -274,7 +260,7 @@ export class Stage implements vscode.Disposable {
       return found;
     } catch (e) {
       log.warn(`The dev container of ${root}: ${(e as Error).message}`);
-      if (!wantsContainer(root) && !this.around.one.isInContainer(root)) return undefined;
+      if (!wantsContainer(root) && !this.collie.one.isInContainer(root)) return undefined;
       this.offer(root, `Collie can't reach the dev container of ${name}. Is Docker running?`, "Try Again");
       return "unreachable";
     }
@@ -284,7 +270,7 @@ export class Stage implements vscode.Disposable {
     const { id, folder } = way.container;
     if (this.named.has(id)) return;
     this.named.add(id);
-    await nameLikeHere(way).catch((e: Error) => this.around.log.warn(`No second name for ${folder} in its container: ${e.message}`));
+    await nameLikeHere(way).catch((e: Error) => this.collie.log.warn(`No second name for ${folder} in its container: ${e.message}`));
   }
 
   private offer(root: string, text: string, button: string): void {
@@ -293,7 +279,7 @@ export class Stage implements vscode.Disposable {
       await this.point(root);
       if (!this.entrance) return;
       await this.showTerminal(root);
-      this.around.onReachable();
+      void this.collie.chatPane.showLast();
     });
   }
 
@@ -307,7 +293,7 @@ export class Stage implements vscode.Disposable {
       const now = running.find((c) => projectOf(c.folder).root === root);
       // Someone opened the container, or built a new one.
       if (now && now.id !== this.entrance?.container.id) {
-        if (await this.point(root)) this.around.onReachable();
+        if (await this.point(root)) void this.collie.chatPane.showLast();
       } else if (now) this.copyChats(root);
       else if (this.entrance) await this.noticeStop(root, this.entrance);
     } finally {
@@ -326,7 +312,7 @@ export class Stage implements vscode.Disposable {
 
   /** Copies the project's chats out of its container, unless that was just done. Nobody waits for it. */
   private copyChats(root: string): void {
-    const { one, log } = this.around;
+    const { one, log } = this.collie;
     const way = this.ways.get(root);
     const [now, last] = [Date.now(), this.copiedAt.get(root)];
     if (!way || this.copying.has(root) || (last !== undefined && now - last < COPY_MS)) return;
@@ -355,7 +341,7 @@ export class Stage implements vscode.Disposable {
     if (!copying) return;
     const { arrived, listeners, all } = copying;
     // The newest come first, so whichever is there first is the one.
-    const isThere = () => (id === undefined ? arrived.size > 0 && !this.around.one.chatsIn(root).next().done : arrived.has(id));
+    const isThere = () => (id === undefined ? arrived.size > 0 && !this.collie.one.chatsIn(root).next().done : arrived.has(id));
     if (isThere()) return;
     let tell = () => {};
     const enough = new Promise<void>((resolve) => (tell = () => isThere() && resolve()));

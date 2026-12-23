@@ -144,14 +144,13 @@ export class RoomForFiles implements vscode.Disposable {
   private timer: NodeJS.Timeout | undefined;
   private readonly isWanted: () => boolean;
   private readonly memory: vscode.Memento;
-  /** The width of the whole window and of its left side. */
-  private readonly widths: () => { window: number; left: number };
+  /** In pixels: the whole window, and its left side. Collie's pane says so once it is there. */
+  private widths = { window: 1440, left: 300 };
 
   /** `isWanted` says whether Collie should look after it now. */
-  constructor(memory: vscode.Memento, isWanted: () => boolean, widths: () => { window: number; left: number }) {
+  constructor(memory: vscode.Memento, isWanted: () => boolean) {
     this.memory = memory;
     this.isWanted = isWanted;
-    this.widths = widths;
     this.tabs = vscode.window.tabGroups.onDidChangeTabs(({ opened, closed }) => {
       if (hasTabs()) void this.settle(opened);
       else this.settleSoon(closed);
@@ -161,6 +160,10 @@ export class RoomForFiles implements vscode.Disposable {
   dispose(): void {
     clearTimeout(this.timer);
     this.tabs.dispose();
+  }
+
+  measured({ window, left }: { window: number; left: number }): void {
+    if (window > 0 && left > 0) this.widths = { window, left };
   }
 
   /** After the panes were put in place. */
@@ -196,7 +199,7 @@ export class RoomForFiles implements vscode.Disposable {
 
   /** The files get half of what is right of the left side. */
   private async makeRoom(): Promise<void> {
-    const { window, left } = this.widths();
+    const { window, left } = this.widths;
     const steps = Math.max(0, Math.round(((window - left) / 2 - NARROW) / STEP));
     await runAll(...BRING_ROOM, ...times(steps, "increaseViewWidth"));
   }
