@@ -2,12 +2,17 @@
 
 import * as path from "node:path";
 import * as vscode from "vscode";
-import type { Agent } from "./agents.ts";
+import { nameOf, type Agent } from "./agents.ts";
 import { BEFORE, ChangeLists, isCollies, type ListTab, type Place } from "./changeLists.ts";
 import { Changes, type Change } from "./changes.ts";
+import type { Container } from "./containers.ts";
 import type { Parts } from "./parts.ts";
 import { projectOf } from "./projects.ts";
 import { titleIn } from "./transcripts.ts";
+
+/** Among how many of a project's chats Collie looks for the one that changed a file, and how many it asks at once. */
+const MOST_CHATS = 20;
+const AT_ONCE = 5;
 
 /** The chat that changed some files. */
 export interface Author {
@@ -38,18 +43,43 @@ export class ChangedFiles implements vscode.Disposable {
 
   /** `name` is as in `nameOf`. One that isn't running any more left enough behind to tell, too. */
   async authorOf(root: string, name: string): Promise<Author | undefined> {
-    const { chats, containers, one } = this.collie;
+    const { chats } = this.collie;
+    const author = this.author(root, name, chats.named(name) ? undefined : await this.containerOf(root));
+    if (!author && chats.has(root, name)) {
+      const title = titleIn(chats.fileOf(root, name));
+      void vscode.window.showInformationMessage(`Collie can only tell what “${title}” changed while the dev container of ${projectOf(root).name} is running.`);
+    }
+    return author;
+  }
+
+  /** The last chat of the project that changed the file, if it is one of the newest. */
+  async lastAuthorOf(root: string, file: string): Promise<Author | undefined> {
+    const { chats } = this.collie;
+    const running = chats.shown.filter((r) => r.root === root).map((r) => ({ name: nameOf(r.entry.agent), at: r.at }));
+    const old = chats.old([root]).map((c) => ({ name: c.session, at: c.at }));
+    const newest = [...running, ...old].sort((a, b) => b.at - a.at).slice(0, MOST_CHATS);
+    const container = await this.containerOf(root);
+    for (let i = 0; i < newest.length; i += AT_ONCE) {
+      const authors = newest.slice(i, i + AT_ONCE).flatMap(({ name }) => this.author(root, name, container) ?? []);
+      const did = await Promise.all(authors.map((a) => this.changes.of(a.key, a.agent).then((all) => all.some((c) => c.file === file), () => false)));
+      if (did.includes(true)) return authors[did.indexOf(true)];
+    }
+    return undefined;
+  }
+
+  /** `container` is where an old chat of the project left what Claude Code knows about it. Undefined when that isn't running. */
+  private author(root: string, name: string, container: Container | undefined): Author | undefined {
+    const { chats, one } = this.collie;
     const row = chats.named(name);
     if (row) return { key: row.key, title: row.title, agent: row.entry.agent };
-    if (!chats.has(root, name)) return undefined;
-    const title = titleIn(chats.fileOf(root, name));
-    const agent: Agent = { cwd: root, kind: "interactive", startedAt: 0, sessionId: name };
-    if (!one.isInContainer(root)) return { key: name, title, agent };
-    const docker = this.collie.docker();
-    const container = docker && (await containers.open(docker, Date.now())).find((c) => projectOf(c.folder).root === root);
-    if (container) return { key: name, title, agent: { ...agent, container } };
-    void vscode.window.showInformationMessage(`Collie can only tell what “${title}” changed while the dev container of ${projectOf(root).name} is running.`);
-    return undefined;
+    if (!chats.has(root, name) || (one.isInContainer(root) && !container)) return undefined;
+    const agent: Agent = { cwd: root, kind: "interactive", startedAt: 0, sessionId: name, ...(container ? { container } : {}) };
+    return { key: name, title: titleIn(chats.fileOf(root, name)), agent };
+  }
+
+  private async containerOf(root: string): Promise<Container | undefined> {
+    const docker = this.collie.one.isInContainer(root) && this.collie.docker();
+    return docker ? (await this.collie.containers.open(docker, Date.now())).find((c) => projectOf(c.folder).root === root) : undefined;
   }
 
   /** The file as this window knows it, so that it opens like any other file of the project. */

@@ -54,7 +54,7 @@ export class Stage {
    * `isAsked` is false when Collie does this by itself. Then no question gets in the way of what the person types.
    */
   async show(root: string, isWanted: () => boolean, showChat: () => Promise<void>, isAsked = true): Promise<boolean> {
-    const { one, openFiles, terminals } = this.collie;
+    const { chatPane, one, openFiles, terminals } = this.collie;
     this.isBusy = true;
     try {
       const { root: before } = this;
@@ -76,7 +76,7 @@ export class Stage {
       const files = async () => {
         if (openFiles.isShown(root)) return;
         // One that is pinned takes the keyboard, and has it after the chat.
-        if (await openFiles.bringBack(root)) await vscode.commands.executeCommand("claude-vscode.focus").then(undefined, () => {});
+        if (await openFiles.bringBack(root)) await chatPane.focus();
       };
       const { way } = this;
       await Promise.all([chat(), files()]);

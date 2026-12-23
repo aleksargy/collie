@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "All your projects and their Claude Code chats in one window. Click a project, and the window shows its files, its chat and its terminal.",
-  "version": "0.9.2",
+  "version": "0.10.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -67,6 +67,11 @@
         "icon": "$(arrow-left)"
       },
       {
+        "command": "collie.next",
+        "title": "Go to the Chat That Needs You",
+        "category": "Collie"
+      },
+      {
         "command": "collie.newChat",
         "title": "New Chat in This Project",
         "category": "Collie"
@@ -95,6 +100,12 @@
         "command": "collie.startOver",
         "title": "Start Over…",
         "category": "Collie"
+      },
+      {
+        "command": "collie.addComment",
+        "title": "Add to Chat",
+        "category": "Collie",
+        "enablement": "!commentIsEmpty"
       },
       {
         "command": "collie.refresh",
@@ -145,6 +156,17 @@
         {
           "command": "collie.undoSetUp",
           "when": "collie.isSetUp"
+        },
+        {
+          "command": "collie.addComment",
+          "when": "false"
+        }
+      ],
+      "comments/commentThread/context": [
+        {
+          "command": "collie.addComment",
+          "when": "commentController == collie.comments",
+          "group": "inline@1"
         }
       ]
     },
@@ -283,6 +305,11 @@
         "command": "collie.show",
         "key": "ctrl+alt+c",
         "mac": "ctrl+shift+c"
+      },
+      {
+        "command": "collie.next",
+        "key": "ctrl+alt+n",
+        "mac": "ctrl+shift+n"
       }
     ]
   },

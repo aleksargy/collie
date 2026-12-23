@@ -39,7 +39,7 @@ export interface Reading {
   lists: Map<string, string>;
 }
 
-export const LIST = "MEMORY.md";
+const LIST = "MEMORY.md";
 
 // Past these, Claude Code leaves out the rest of the list.
 const LIST_LINES = 200;

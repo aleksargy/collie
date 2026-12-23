@@ -172,6 +172,11 @@ export class Shared {
     return createNew(path.join(this.dir, "welcomed"));
   }
 
+  /** True once: for the first window that asks after Collie got its comments. Before that, set-up knew nothing of VS Code's tab for them. */
+  hasNewComments(): boolean {
+    return createNew(path.join(this.dir, "comments"));
+  }
+
   /** Forgets everything. The folders stay, because other windows are using them. */
   clear(): void {
     for (const f of fs.readdirSync(this.dir, { withFileTypes: true })) {

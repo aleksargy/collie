@@ -20,13 +20,14 @@ const FILES: View = { view: "workbench.explorer.fileView", home: "workbench.view
 const CHANGES: View = { view: "workbench.scm", home: "workbench.view.scm" };
 const TERMINAL: View = { view: "terminal", home: "terminal" };
 const OUTPUT = "workbench.panel.output";
+/** VS Code shows it as soon as someone can comment on a file, or Claude Code asks about a change. */
+const COMMENTS: View = { view: "workbench.panel.comments", home: "workbench.panel.comments" };
 /** The other tabs of the panel. They go into the one called Output, so that there is little next to the terminal. */
 const OTHERS: View[] = [
   { view: "workbench.panel.markers.view", home: "workbench.panel.markers" },
   { view: "workbench.panel.repl.view", home: "workbench.panel.repl" },
   { view: "~remote.forwardedPorts", home: "~remote.forwardedPortsContainer" },
-  // It shows up as soon as Claude Code asks about a change.
-  { view: "workbench.panel.comments", home: "workbench.panel.comments" },
+  COMMENTS,
 ];
 
 /**
@@ -71,7 +72,9 @@ export async function putInPlace(): Promise<void> {
   await putFirst();
   await bringChanges();
   await bringHome();
+  const comments = bringComments();
   for (const other of OTHERS) await move(other.view, OUTPUT, 1).catch(() => {}); // not every window has them all
+  comments.dispose();
   // The first time, VS Code only notes that it shouldn't open a terminal by itself, and hides the bar (see calm.ts).
   for (let i = 0; i < 2; i++) await run(`${TERMINAL.view}.focus`);
   await runAll(...BRING_ROOM, ...times(20, "increaseViewHeight"), ...times(2, "decreaseViewHeight"));
@@ -97,6 +100,21 @@ export async function bringBack(): Promise<void> {
   await bringChanges();
 }
 
+/** VS Code only has its tab for comments once there is one, and what isn't there can't be moved. */
+function bringComments(): vscode.Disposable {
+  const controller = vscode.comments.createCommentController("collie.first", "Collie");
+  controller.createCommentThread(vscode.Uri.from({ scheme: "collie-first", path: "/" }), new vscode.Range(0, 0, 0, 0), []);
+  return controller;
+}
+
+/** For a window that was set up before Collie had comments. The terminals have to be there. */
+export async function tidyComments(): Promise<void> {
+  const comments = bringComments();
+  await move(COMMENTS.view, OUTPUT, 1); // this also shows Output
+  comments.dispose();
+  await run(`${TERMINAL.view}.focus`);
+}
+
 /** Up to 0.7, Collie moved the terminal to the chat, or the chat to the middle. */
 async function bringHome(): Promise<void> {
   const { view, home } = chat();
@@ -113,13 +131,16 @@ export async function putBack(): Promise<void> {
   await runAll(...BRING_ROOM, ...times(20, "increaseViewWidth"), ...times(3, "decreaseViewWidth"), "alignPanelCenter");
 }
 
-/** Shows a chat in its tab, if it has one, and otherwise where Claude Code's chat is. False without Claude Code's extension. */
-export async function openChat(session: string): Promise<boolean> {
+/**
+ * Shows a chat in its tab, if it has one, and otherwise where Claude Code's chat is. False without Claude Code's extension.
+ * `text` takes the place of what someone has begun to write in it.
+ */
+export async function openChat(session: string, text?: string): Promise<boolean> {
   try {
     // The arguments aren't documented (looked up in 2.1.355). They are what the extension's own list of chats sends,
     // and the last one makes it respect the setting claudeCode.preferredLocation.
     const how = { programmatic: "honor-preferred-location" };
-    await run("claude-vscode.editor.open", session, undefined, undefined, undefined, undefined, how);
+    await run("claude-vscode.editor.open", session, text, undefined, undefined, undefined, how);
     return true;
   } catch {
     return false;

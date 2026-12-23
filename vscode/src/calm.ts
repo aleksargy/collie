@@ -13,6 +13,8 @@ export const ALWAYS: Settings = {
   "terminal.integrated.hideOnStartup": "whenEmpty",
   // Source Control is in Collie's side bar. The number on Collie's icon is for chats that need you, not for changed files.
   "scm.countBadge": "off",
+  // VS Code would show its list of comments in the place of the terminal when someone writes one.
+  "comments.openView": "never",
 };
 
 /** Takes away what VS Code shows around the work, for people who want it calm. */
@@ -35,6 +37,16 @@ export const CALM: Settings = {
 
 /** VS Code restarts the extensions when this changes, and every chat stops. So it is only set before the window opens. */
 const RESTARTS = "chat.disableAIFeatures";
+
+/** While someone types in the terminal, VS Code passes every key on to it, but for those of the commands listed here. */
+export const TERMINAL_KEYS = "terminal.integrated.commandsToSkipShell";
+const WITH_KEYS = ["collie.show", "collie.next"];
+
+/** The window's own list replaces the person's, so theirs is part of it. Undefined when there is nothing to change. */
+export function terminalKeys(theirs: string[] = [], now: string[] = []): string[] | undefined {
+  const all = [...new Set([...now, ...theirs, ...WITH_KEYS])];
+  return all.length > now.length ? all : undefined;
+}
 
 /** What to change in the settings of a window that is open. Whoever changed one of them keeps it. */
 export function changesFor(isCalm: boolean, now: (name: string) => unknown): [name: string, value: unknown][] {

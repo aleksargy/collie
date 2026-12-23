@@ -7,6 +7,7 @@ import { ChatPane } from "./chatPane.ts";
 import { Chats } from "./chats.ts";
 import { ClaudeCode } from "./claudeCode.ts";
 import { obey } from "./clicks.ts";
+import { Comments } from "./comments.ts";
 import { ContainerAgents, findDocker } from "./containers.ts";
 import { RoomForFiles } from "./layout.ts";
 import { Navigation } from "./navigation.ts";
@@ -153,9 +154,11 @@ class Collie implements vscode.Disposable, Parts {
       this.pane,
       this.reading,
       this.changedFiles,
+      new Comments(this),
       this.terminals,
       this.bar,
       on("collie.show", () => this.setUp.showPane()),
+      on("collie.next", () => this.navigation.openNext().catch((e) => this.failed(e))),
       on("collie.newChat", () => this.navigation.newChat()),
       on("collie.pickProjects", () => this.projectList.pick()),
       on("collie.setUp", () => this.setUp.start()),
@@ -221,6 +224,7 @@ class Collie implements vscode.Disposable, Parts {
       this.notifications.seeOpenTab();
       this.windows.checkInbox();
       if (this.stage.isHere) await this.chatPane.remember();
+      await this.setUp.follow();
       this.notebook.tick();
       if (this.stage.isHere) this.chats.readFolders(this.projectList.roots).catch((e: Error) => this.log.error(e));
       this.draw();

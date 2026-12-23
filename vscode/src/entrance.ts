@@ -57,7 +57,7 @@ export function remoteEnv({ Config }: Pick<Details, "Config">, mount: string): R
 }
 
 /** All that comes before what is to run in there. `flags`: "-i" to pass something in, "-it" for a terminal. */
-export function execIn({ docker: program, container: c, env }: Entrance, flags: "-i" | "-it"): string[] {
+function execIn({ docker: program, container: c, env }: Entrance, flags: "-i" | "-it"): string[] {
   const look = flags === "-it" ? ["-e", "TERM", "-e", "COLORTERM"] : [];
   const variables = Object.entries(env).flatMap(([name, value]) => ["-e", `${name}=${value}`]);
   return [program, "exec", flags, "-u", c.user, "-w", c.mount, ...look, ...variables, c.id];

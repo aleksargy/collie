@@ -3,8 +3,8 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { changesFor } from "./calm.ts";
-import { bringBack, openChatBar, putBack, putInPlace } from "./layout.ts";
+import { changesFor, TERMINAL_KEYS, terminalKeys } from "./calm.ts";
+import { bringBack, openChatBar, putBack, putInPlace, tidyComments } from "./layout.ts";
 import { OneWindow, TITLE } from "./oneWindow.ts";
 import type { Parts } from "./parts.ts";
 import { projectOf } from "./projects.ts";
@@ -14,6 +14,7 @@ export class SetUp {
   private readonly collie: Parts;
   /** The names of all of Collie's settings. */
   private readonly settings: string[];
+  private wasSetUp: boolean | undefined;
 
   constructor(collie: Parts, settings: string[]) {
     this.collie = collie;
@@ -42,6 +43,7 @@ export class SetUp {
     }
     await putInPlace();
     shared.panes = "inPlace";
+    shared.hasNewComments();
     await this.calmDown();
     this.collie.redraw();
     await terminals.show(root);
@@ -60,6 +62,14 @@ export class SetUp {
     this.collie.draw();
   }
 
+  /** Someone may have done one of these in another window. Without its panes, this one needs VS Code's bars. */
+  async follow(): Promise<void> {
+    const { isSetUp } = this.collie.shared;
+    const isNew = this.wasSetUp !== undefined && this.wasSetUp !== isSetUp;
+    this.wasSetUp = isSetUp;
+    if (isNew) await this.calmDown();
+  }
+
   async showPane(): Promise<void> {
     await vscode.commands.executeCommand("collie.pane.focus");
   }
@@ -74,7 +84,11 @@ export class SetUp {
   async calmDown(isCalm = this.collie.settings.isCalm && this.collie.shared.isSetUp): Promise<void> {
     if (!this.collie.stage.isHere) return;
     const settings = vscode.workspace.getConfiguration();
-    for (const [name, value] of changesFor(isCalm, (n) => settings.inspect(n)?.workspaceValue)) {
+    const keys = settings.inspect<string[]>(TERMINAL_KEYS);
+    const changes = changesFor(isCalm, (n) => settings.inspect(n)?.workspaceValue);
+    const newKeys = terminalKeys(keys?.globalValue, keys?.workspaceValue);
+    if (newKeys) changes.push([TERMINAL_KEYS, newKeys]);
+    for (const [name, value] of changes) {
       // Not every version of VS Code has them all.
       await settings.update(name, value, vscode.ConfigurationTarget.Workspace).then(undefined, (e: Error) => this.collie.log.info(e.message));
     }
@@ -97,7 +111,7 @@ export class SetUp {
 
   /** A window that VS Code opens or restores may show other panes, or none. */
   async prepareWindow(): Promise<void> {
-    const { claudeCode, navigation, room, shared, stage, windows } = this.collie;
+    const { claudeCode, log, navigation, room, shared, stage, windows } = this.collie;
     const isCollies = stage.isHere && windows.here !== undefined;
     const connect = () => claudeCode.connect().catch((e: Error) => void vscode.window.showErrorMessage(e.message));
     if (isCollies && !vscode.workspace.isTrusted) {
@@ -121,6 +135,10 @@ export class SetUp {
     }
     if (windows.here) await this.nameWindow(windows.here);
     await navigation.refresh(windows.here, true);
+    if (shared.isSetUp && shared.hasNewComments()) {
+      await tidyComments().catch((e: Error) => log.warn(e.message));
+      await this.showPane();
+    }
     room.resume();
   }
 
@@ -141,7 +159,7 @@ export class SetUp {
     const notes = notebook.shared;
     const parts = [
       "This resets Collie's settings, and forgets your list of projects, your groups and which chats you archived. VS Code's panes go back to their old places.",
-      notes > 0 && `The copies of the ${notes === 1 ? "note" : `${notes} notes`} you shared are deleted. The originals stay.`,
+      notes > 0 && `The copies of the ${notes === 1 ? "note" : `${notes} notes`} you shared are deleted, unless they were changed. The originals stay.`,
       stage.isHere && "This window closes its project. Chats that are at work in it stop.",
       "Your projects and your chats stay. You can't undo this.",
     ];

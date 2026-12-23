@@ -20,6 +20,8 @@ export class ChatPane {
   onShow: OnShow = { at: Date.now() };
   /** In Collie's window, the project whose chat is there. */
   root: string | undefined;
+  /** The chat that Collie opened last. Someone may have gone to another one since. */
+  session: string | undefined;
   /** The program of the chat that is there has ended, for example with its container. It starts again when the chat is opened. */
   hasStopped = false;
   private readonly collie: Parts;
@@ -108,14 +110,45 @@ export class ChatPane {
     this.opening = isNews ? { session, at: Date.now() } : undefined;
     if (!(await openChat(session))) return;
     this.opened.add(session);
-    this.isNow(root, key);
+    this.isNow(root, session, key);
     await this.collie.memory.update(`chat:${root}`, session);
   }
 
-  private isNow(root: string | undefined, key?: string): void {
+  private isNow(root: string | undefined, session?: string, key?: string): void {
     this.root = root;
+    this.session = session;
     this.hasStopped = false;
     this.onShow = { at: Date.now(), ...(key === undefined ? {} : { key }) };
+  }
+
+  hasOpened(session: string): boolean {
+    return this.opened.has(session);
+  }
+
+  /**
+   * Puts this into the box of the chat that is there. Claude Code's extension has no way to add to what someone has begun
+   * to write in it, so this pastes. A chat that was opened only now isn't ready for that, but nobody has written in it yet.
+   */
+  async write(text: string, isJustOpened: boolean): Promise<void> {
+    if (isJustOpened && this.session !== undefined) {
+      await openChat(this.session, `${text}\n`);
+      return;
+    }
+    const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    const { clipboard } = vscode.env;
+    const before = await clipboard.readText();
+    // On lines of its own, whatever is there before and comes after.
+    await clipboard.writeText(`\n${text}\n`);
+    await this.focus();
+    await pause(200);
+    await vscode.commands.executeCommand("editor.action.clipboardPasteAction");
+    await pause(300);
+    await clipboard.writeText(before);
+  }
+
+  /** Brings the keyboard there. The project's files take it with them when they open. */
+  async focus(): Promise<void> {
+    await vscode.commands.executeCommand("claude-vscode.focus").then(undefined, () => {}); // without Claude Code's extension
   }
 
   /** Resolves once Claude Code has read the old chat that was opened last. */
@@ -135,7 +168,7 @@ export class ChatPane {
   /** One that runs in this window. False without Claude Code's extension. */
   async showRunning(key: string, session: string): Promise<boolean> {
     if (!(await openChat(session))) return false;
-    this.isNow(this.collie.windows.here, key);
+    this.isNow(this.collie.windows.here, session, key);
     return true;
   }
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ALWAYS, CALM, changesFor } from "../src/calm.ts";
+import { ALWAYS, CALM, changesFor, terminalKeys } from "../src/calm.ts";
 
 /** Does what the changes say, and returns the settings after it. */
 function change(settings: Record<string, unknown>, isCalm: boolean): Record<string, unknown> {
@@ -24,4 +24,11 @@ test("the window's settings come and go, and whoever changed one keeps it", () =
   const own = { ...calm, "workbench.statusBar.visible": true };
   assert.deepEqual(change(own, true), own);
   assert.deepEqual(change(own, false), { ...ALWAYS, "workbench.statusBar.visible": true });
+});
+
+test("Collie's keys work in the terminal, and so do those that the person has chosen", () => {
+  const keys = terminalKeys(["my.command", "-other.command"])!;
+  assert.deepEqual(keys, ["my.command", "-other.command", "collie.show", "collie.next"]);
+  assert.equal(terminalKeys(["my.command"], keys), undefined);
+  assert.deepEqual(terminalKeys(["new.command"], keys), [...keys, "new.command"]);
 });

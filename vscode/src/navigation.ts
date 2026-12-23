@@ -3,6 +3,7 @@
 import * as os from "node:os";
 import * as vscode from "vscode";
 import { hostOf } from "./host.ts";
+import { nextUp } from "./nextUp.ts";
 import type { Parts } from "./parts.ts";
 import { projectOf, transcriptOf } from "./projects.ts";
 import type { Row } from "./rows.ts";
@@ -15,6 +16,8 @@ export class Navigation {
   private readonly turns: Turns;
   /** How often the person asked for something. What took a while to find doesn't come on top of a later click. */
   private asked = 0;
+  /** Where the key took the person, as long as they haven't asked for anything else. */
+  private last: { key: string; asked: number } | undefined;
   /** The tabs in which background chats are open. */
   private readonly tabs = new Map<string, vscode.Terminal>();
 
@@ -116,23 +119,36 @@ export class Navigation {
     const { chats } = this.collie;
     const row = chats.named(name);
     if (row) await this.open(row);
-    else if (chats.has(root, name)) await this.go(root, OLD + name);
+    else if (chats.has(root, name)) await this.openOld(root, name);
+  }
+
+  /** For the key: the chat that needs the person, or else one that has failed or finished. */
+  async openNext(): Promise<void> {
+    const { chatPane, chats } = this.collie;
+    const here = this.last?.asked === this.asked ? this.last.key : chatPane.onShow.key;
+    const row = nextUp([...chats.rows, ...chats.elsewhere], here);
+    if (!row) return void vscode.window.showInformationMessage("No chat needs you right now.");
+    const isLast = () => (this.last = { key: row.key, asked: this.asked });
+    const going = this.open(row);
+    isLast(); // for whoever presses it twice
+    await going;
+    if (this.last?.key === row.key) isLast(); // on its way there, it may have asked for the project
   }
 
   async open(row: Row): Promise<void> {
-    const { chats, log, projectList, stage, windows } = this.collie;
+    const { chatPane, chats, log, projectList, stage, windows } = this.collie;
     const { agent } = row.entry;
     const mine = ++this.asked;
     if (row.bucket === "finished") chats.see([row]);
     // It has stopped, so Claude Code has to open it again.
-    if (agent.kind === "interactive" && agent.pid === undefined) return void (await this.go(row.root, OLD + agent.sessionId));
+    if (agent.kind === "interactive" && agent.pid === undefined) return this.openOld(row.root, agent.sessionId ?? "");
     const where = whereIs(agent, await ancestorsOf(agent), await windows.me(), windows.all());
     if (mine !== this.asked) return;
     log.info(`Going to “${row.title}” (${row.key}), found in: ${where.in}`);
     if (where.in === "background" || where.in === "terminal" || where.in === "chat") {
       if (stage.isHere) {
         await projectList.add(row.root); // this window only shows projects on the list
-        if (mine === this.asked) await this.turns.want(row.root, () => this.showRow(row, where));
+        if (mine === this.asked && (await this.turns.want(row.root, () => this.showRow(row, where))) && where.in === "chat") await chatPane.focus();
       } else if (where.in === "background" && row.root !== windows.here) {
         // It can be opened anywhere, so open it with the rest of its project.
         await projectList.add(row.root);
@@ -159,6 +175,11 @@ export class Navigation {
         if (stage.isHere && projectList.has(row.root) && !(await this.go(row.root))) return;
         await this.read(row);
     }
+  }
+
+  /** One that isn't running any more. */
+  private async openOld(root: string, session: string): Promise<void> {
+    if ((await this.go(root, OLD + session)) && this.collie.stage.isHere) await this.collie.chatPane.focus();
   }
 
   /** One that this window can show. In Collie's window, its project is on show by now. */
