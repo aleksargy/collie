@@ -4,6 +4,8 @@
 import * as fs from "node:fs";
 
 const START = 512 * 1024;
+const END = 64 * 1024;
+const FAR_ENOUGH = 4 * 1024 * 1024;
 
 /** Whether someone had the chat in Claude Code's extension, and not in a terminal or a script. */
 export function isFromExtension(file: string): boolean {
@@ -17,6 +19,31 @@ export function isFromExtension(file: string): boolean {
 
 /** Files only grow, so the same start needn't be read twice. */
 const looked = new Map<string, { size: number; isIt: boolean }>();
+
+/** When the person or Claude last said something. The time of the file is no help: opening a chat is enough to change it. */
+export function lastWordIn(file: string): number | undefined {
+  const { size, mtimeMs } = fs.statSync(file, { throwIfNoEntry: false }) ?? {};
+  if (size === undefined) return undefined;
+  const before = words.get(file);
+  if (before?.size === size) return before.at;
+  let at: number | undefined;
+  for (let limit = END; at === undefined; limit *= 8) {
+    at = readEnd(file, limit).split("\n").reverse().map(timeOf).find((t) => t !== undefined);
+    if (limit >= size || limit >= FAR_ENOUGH) break;
+  }
+  at ??= mtimeMs!;
+  words.set(file, { size, at });
+  return at;
+}
+
+const words = new Map<string, { size: number; at: number }>();
+
+function timeOf(line: string): number | undefined {
+  if (!/"type":"(user|assistant)"/.test(line)) return undefined;
+  const { type, isMeta, timestamp } = parse(line);
+  if ((type !== "user" && type !== "assistant") || isMeta) return undefined;
+  return Date.parse(String(timestamp)) || undefined;
+}
 
 /** The chat's title. Claude Code writes it again whenever it has written a lot, so it is near the end. */
 export function titleIn(file: string): string {

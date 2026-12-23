@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { activityOf, keyOf, parseAgents, waitingShort, waitingText, type Agent } from "../src/agents.ts";
-import { canArchive, GAP_MS, isArchived, shownBucket, step } from "../src/ledger.ts";
+import { canArchive, GAP_MS, isArchived, lastOf, shownBucket, step, type Move } from "../src/ledger.ts";
 
 const T = 1_800_000_000_000;
 const chat = (over: Partial<Agent> = {}): Agent => ({
@@ -125,16 +125,20 @@ test("looking at finished work makes it quiet until it finishes again", () => {
   assert.equal(shownBucket(follow(chat({ status: "waiting" })), T + 99_000), "needs");
 });
 
-test("a chat comes back from the archive when it works, needs someone or has finished again", () => {
-  const [busy, idle] = [chat({ status: "busy" }), chat()];
-  const done = follow(busy, idle);
-  const archivedAt = done.since! + 1000;
-  assert.equal(isArchived(done, undefined), false);
-  assert.equal(isArchived(done, archivedAt), true);
-  assert.equal(isArchived(follow(idle), T), true);
-  for (const active of [busy, chat({ status: "waiting" })]) {
-    assert.equal(isArchived(follow(busy, idle, active), archivedAt), false);
-    assert.equal(canArchive(follow(active)), false);
-  }
-  assert.equal(isArchived(follow(busy, idle, busy, idle), archivedAt), false);
+test("a chat is in the archive until something happens in it again", () => {
+  const [day, oldest] = [24 * 3_600_000, T - 14 * 24 * 3_600_000];
+  const [recent, old] = [T - day, oldest - day];
+  const isIn = (at: number, move?: Move, from = oldest) => isArchived(lastOf(at, move), move, from);
+  assert.deepEqual([isIn(recent), isIn(old)], [false, true]);
+  assert.equal(isIn(recent, { into: true, at: T }), true);
+  assert.equal(isIn(T + 1000, { into: true, at: T }), false);
+  assert.equal(isIn(old, { into: false, at: T }), false, "someone took it out");
+  assert.equal(isIn(old, { into: false, at: T }, T + day), true, "and left it there");
+  assert.equal(isIn(old, undefined, 0), false, "chats don't go there by themselves");
+});
+
+test("only a chat that rests can go to the archive", () => {
+  const states = [chat(), chat({ status: "busy" }), chat({ status: "waiting" })];
+  assert.deepEqual(states.map((s) => canArchive(follow(s))), [true, false, false]);
+  assert.equal(canArchive(follow(chat({ status: "busy" }), chat())), true);
 });

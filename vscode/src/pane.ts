@@ -13,10 +13,10 @@ import type { Theme } from "./themes.ts";
 export type Notify = "all" | "needsYou" | "off";
 
 export interface Chat {
-  key: string;
-  /** What it is called in the archive. */
+  /** As in `nameOf`. For one that isn't running, that is Claude Code's id for it. */
   name: string;
   title: string;
+  root: string;
   project: string;
   state: Bucket | "failed";
   /** For example "permission · 4m". */
@@ -25,17 +25,12 @@ export interface Chat {
 
 /** A chat that isn't running any more. */
 export interface OldChat {
+  root: string;
   session: string;
   title: string;
-  /** When something was last written in it. */
+  /** When something was last said in it. */
   at: number;
   isArchived: boolean;
-}
-
-export interface OldLine {
-  session: string;
-  title: string;
-  text: string;
 }
 
 export interface NoteLine {
@@ -56,12 +51,11 @@ export interface Project {
   place: string;
   /** The one this window is for. */
   here: boolean;
+  /** Those that wait, have finished or are at work. */
   chats: Chat[];
+  /** All others, the newest first. Whether one is running makes no difference to anyone. */
   quiet: Chat[];
-  /** Those that aren't running any more. Only for the project of this window. */
-  old: OldLine[];
-  /** What is out of the way, but not gone. */
-  archive: { chats: Chat[]; old: OldLine[] };
+  archive: Chat[];
   notes: NoteLine[];
   notify: Notify;
 }
@@ -91,10 +85,8 @@ export type PageName = "Projects" | "Notes" | "Settings";
 /** What the page tells Collie: what was clicked. */
 export type Click =
   | { do: "ready" | "setUp" | "pickProjects" | "newGroup" | "allSettings" | "testNotification" | "startOver" | "trust" }
-  | { do: "open"; key: string }
-  | { do: "seen" | "chatChanges"; key: string }
-  | { do: "openOld"; session: string }
-  | { do: "archive"; name: string; on: boolean }
+  | { do: "open" | "seen" | "chatChanges"; root: string; name: string }
+  | { do: "archive"; root: string; name: string; on: boolean }
   | { do: "archiveAfter"; days: number }
   | { do: "go" | "newChat" | "openAlone" | "moveToGroup" | "takeOff" | "updateNotes"; root: string }
   | { do: "notify"; root: string; value: Notify }
@@ -151,19 +143,20 @@ export function paneOf(facts: Facts): Pane {
 }
 
 function projectFor(facts: Facts, rows: Row[], roots: string[], root: string): Project {
-  const { notebook, here, archived, old, branchOf, notifyOf, now } = facts;
+  const { notebook, here, archived, branchOf, notifyOf, now } = facts;
+  const { name } = projectOf(root);
   const chats = rows.filter((r) => r.root === root);
-  const oldOnes = (isArchived: boolean) => (root === here ? old.filter((o) => o.isArchived === isArchived) : []).map(({ session, title, at }) => ({ session, title, text: ago(now - at) }));
+  const old = facts.old.filter((o) => o.root === root);
   const inBucket = (b: Bucket) => chats.filter((r) => r.bucket === b).map((r) => chatOf(r, now));
+  const resting = (running: Row[], old: OldChat[]) => [...running, ...old].sort((a, b) => b.at - a.at).map((c) => ("key" in c ? chatOf(c, now) : oldChatOf(c, name, now)));
   return {
     root,
-    name: projectOf(root).name,
+    name,
     place: notebook.running.includes(root) ? "dev container" : branchOf(root),
     here: root === here,
     chats: [...inBucket("needs"), ...inBucket("finished"), ...inBucket("working")],
-    quiet: inBucket("quiet"),
-    old: oldOnes(false),
-    archive: { chats: sortRows(archived.filter((r) => r.root === root)).map((r) => chatOf(r, now)), old: oldOnes(true) },
+    quiet: resting(chats.filter((r) => r.bucket === "quiet"), old.filter((o) => !o.isArchived)),
+    archive: resting(archived.filter((r) => r.root === root), old.filter((o) => o.isArchived)),
     notes: notesFor(notebook, roots, root),
     notify: notifyOf(root),
   };
@@ -184,8 +177,12 @@ function notesFor(notebook: NotebookContent, roots: string[], root: string): Not
 function chatOf(r: Row, now: number): Chat {
   const failed = r.bucket === "finished" && r.entry.failed;
   const what = { needs: waitingShort(r.entry.agent) || "waiting", finished: failed ? "failed" : "finished", working: "working", quiet: "" }[r.bucket];
-  const when = r.entry.since === undefined ? "" : ago(now - r.entry.since);
-  return { key: r.key, name: nameOf(r.entry.agent), title: r.title, project: r.project, state: failed ? "failed" : r.bucket, text: [what, when].filter(Boolean).join(" · ") };
+  const when = r.bucket !== "quiet" && r.entry.since === undefined ? "" : ago(now - r.at);
+  return { name: nameOf(r.entry.agent), title: r.title, root: r.root, project: r.project, state: failed ? "failed" : r.bucket, text: [what, when].filter(Boolean).join(" · ") };
+}
+
+function oldChatOf({ root, session, title, at }: OldChat, project: string, now: number): Chat {
+  return { name: session, title, root, project, state: "quiet", text: ago(now - at) };
 }
 
 /** The settings are typed by hand too, so only take what they can be. */

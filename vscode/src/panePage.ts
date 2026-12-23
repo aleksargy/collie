@@ -1,6 +1,6 @@
 // Runs inside Collie's pane. It draws what Collie sends, and sends back what was clicked.
 
-import type { Chat, Click, Drawing, NoteLine, Notify, OldLine, PageName, Pane, Project, Section } from "./pane.ts";
+import type { Chat, Click, Drawing, NoteLine, Notify, PageName, Pane, Project, Section } from "./pane.ts";
 import { THEMES, type Theme } from "./themes.ts";
 
 interface Kept {
@@ -46,6 +46,8 @@ const mark = (sign: string) => el("span", { class: "mark", "aria-hidden": "true"
 const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 
 const MARKS = { needs: "◐", working: "●", finished: "✓", failed: "✗", quiet: "○" };
+/** So many quiet chats of a project are in sight. More would push the other projects out of it. */
+const FEW = 5;
 const NOTIFY: [Notify, string][] = [
   ["all", "always"],
   ["needsYou", "when it needs me"],
@@ -200,55 +202,56 @@ const projectItems = (root: string): Item[] => [
 
 function waitingRow(chat: Chat): HTMLElement {
   return button(
-    `waiting:${chat.key}`,
+    `waiting:${chat.name}`,
     "waiting",
-    () => send({ do: "open", key: chat.key }),
+    () => send({ do: "open", root: chat.root, name: chat.name }),
     el("strong", {}, `${MARKS.needs} ${chat.project} needs you`),
     el("span", {}, `${chat.title} · ${chat.text}`),
   );
 }
 
 function projectRow(p: Project): HTMLElement {
-  const { root } = p;
-  const chats = [...p.chats, ...p.quiet];
-  const isOpen = p.here || kept.unfolded.includes(root);
+  const { root, here } = p;
+  const isOpen = here || kept.unfolded.includes(root);
   const isContainer = p.place === "dev container";
   const name = el("span", { class: "what" }, el("b", {}, p.name), isContainer && el("span", { class: "quiet" }, " dev container"));
-  if (!p.here) {
-    const row = el(
-      "div",
-      { class: "row" },
-      chats.length || p.archive.chats.length
-        ? el("button", { class: "mark", "data-id": `fold:${root}`, "aria-expanded": String(isOpen), "aria-label": `Chats in ${p.name}`, click: () => fold(root) }, isOpen ? "▾" : "▸")
-        : mark(""),
-      el("button", { class: "go", title: root, "data-id": `go:${root}`, click: () => send({ do: "go", root }) }, name, summary(p)),
-    );
-    return el("section", { class: "project" }, onRightClick(row, ...projectItems(root)), ...(isOpen ? [...chats.map((c) => chatRow(c)), ...archiveOf(p)] : []));
-  }
-  const earlier = [...p.quiet.map((c) => chatRow(c)), ...p.old.map((o) => oldRow(o))];
-  const earlierIsOpen = kept.unfolded.includes(`earlier:${root}`);
+  const row = here
+    ? el("div", { class: "row", title: root }, name, !isContainer && el("span", { class: "end" }, p.place))
+    : el(
+        "div",
+        { class: "row" },
+        p.chats.length + p.quiet.length + p.archive.length
+          ? el("button", { class: "mark", "data-id": `fold:${root}`, "aria-expanded": String(isOpen), "aria-label": `Chats in ${p.name}`, click: () => fold(root) }, isOpen ? "▾" : "▸")
+          : mark(""),
+        el("button", { class: "go", title: root, "data-id": `go:${root}`, click: () => send({ do: "go", root }) }, name, summary(p)),
+      );
   return el(
     "section",
-    { class: "project here" },
-    onRightClick(el("div", { class: "row", title: root }, name, !isContainer && el("span", { class: "end" }, p.place)), ...projectItems(root)),
-    ...p.chats.map((c) => chatRow(c)),
-    earlier.length > 0 && folder(`earlier:${root}`, "Earlier chats"),
-    ...(earlierIsOpen ? earlier : []),
-    ...(earlierIsOpen || !earlier.length ? archiveOf(p) : []),
-    el("div", { class: "row" }, button("newChat", "act end", () => send({ do: "newChat", root }), "+ New chat")),
+    { class: here ? "project here" : "project" },
+    onRightClick(row, ...projectItems(root)),
+    ...(isOpen ? chatsOf(p) : []),
+    here && el("div", { class: "row" }, button("newChat", "act end", () => send({ do: "newChat", root }), "+ New chat")),
   );
 }
 
-function folder(id: string, name: string, count?: number): HTMLElement {
-  return button(id, "row quiet", () => fold(id), mark(kept.unfolded.includes(id) ? "▾" : "▸"), el("span", { class: "what" }, name), count !== undefined && el("span", { class: "end" }, String(count)));
+function chatsOf({ root, chats, quiet, archive }: Project): Child[] {
+  const rows = (some: Chat[], isArchived = false) => some.map((c) => chatRow(c, isArchived));
+  // A line that says "1 more" would take as much room as the chat.
+  const few = quiet.length > FEW + 1 ? FEW : quiet.length;
+  return [
+    ...rows([...chats, ...quiet.slice(0, few)]),
+    ...folder(`more:${root}`, `${quiet.length - few} more`, "", rows(quiet.slice(few))),
+    ...folder(`archive:${root}`, "Archive", String(archive.length), rows(archive, true)),
+  ];
 }
 
-/** Chats that are out of the way. A click on one opens it, and takes it out again. */
-function archiveOf({ root, archive: { chats, old } }: Project): Child[] {
-  const count = chats.length + old.length;
-  if (!count) return [];
-  const id = `archive:${root}`;
-  return [folder(id, "Archive", count), ...(kept.unfolded.includes(id) ? [...chats.map((c) => chatRow(c, true)), ...old.map((o) => oldRow(o, true))] : [])];
+/** Nothing if there is nothing in it. */
+function folder(id: string, name: string, end: string, inside: HTMLElement[]): HTMLElement[] {
+  if (!inside.length) return [];
+  const isOpen = kept.unfolded.includes(id);
+  const row = button(id, "row quiet", () => fold(id), mark(isOpen ? "▾" : "▸"), el("span", { class: "what" }, name), end !== "" && el("span", { class: "end" }, end));
+  row.setAttribute("aria-expanded", String(isOpen));
+  return [row, ...(isOpen ? inside : [])];
 }
 
 /** The one thing to know about a project you are not in. */
@@ -260,24 +263,15 @@ function summary({ chats, place }: Project): Child {
   return el("span", { class: `end ${state}` }, `${MARKS[state]} ${text}`);
 }
 
-const archiveItem = (name: string, isArchived: boolean): Item => [isArchived ? "Take out of the archive" : "Archive", () => send({ do: "archive", name, on: !isArchived })];
-
-function chatRow(chat: Chat, isArchived = false): HTMLElement {
-  const { key, name, title, state } = chat;
-  const row = button(`chat:${key}`, `row chat ${state}`, () => send({ do: "open", key }), mark(MARKS[state]), el("span", { class: "what" }, title), el("span", { class: "end" }, chat.text));
+function chatRow({ root, name, title, state, text }: Chat, isArchived: boolean): HTMLElement {
+  const row = button(`chat:${name}`, `row chat ${state}`, () => send({ do: "open", root, name }), mark(MARKS[state]), el("span", { class: "what" }, title), el("span", { class: "end" }, text));
   row.title = title;
   return onRightClick(
     row,
-    ["Show what it changed", () => send({ do: "chatChanges", key })],
-    !isArchived && (state === "finished" || state === "failed") && ["Mark as seen", () => send({ do: "seen", key })],
-    state !== "working" && state !== "needs" && archiveItem(name, isArchived),
+    ["Show what it changed", () => send({ do: "chatChanges", root, name })],
+    !isArchived && (state === "finished" || state === "failed") && ["Mark as seen", () => send({ do: "seen", root, name })],
+    state !== "working" && state !== "needs" && [isArchived ? "Take out of the archive" : "Archive", () => send({ do: "archive", root, name, on: !isArchived })],
   );
-}
-
-function oldRow({ session, title, text }: OldLine, isArchived = false): HTMLElement {
-  const row = button(`old:${session}`, "row chat quiet", () => send({ do: "openOld", session }), mark(MARKS.quiet), el("span", { class: "what" }, title), el("span", { class: "end" }, text));
-  row.title = title;
-  return onRightClick(row, archiveItem(session, isArchived));
 }
 
 function fold(id: string): void {
@@ -345,7 +339,7 @@ function settingsPage(pane: Pane): Child[] {
     pane.isMac && el("div", { class: "row" }, choice("checkbox", "system", pane.systemNotifications, "Also on the Mac, while I'm in another app", (on) => send({ do: "systemNotifications", value: on })), pane.systemNotifications && button("test", "act end", () => send({ do: "testNotification" }), "Test")),
     el("h2", {}, "Archive"),
     el("div", { class: "row" }, el("span", { class: "what" }, "Archive a chat after"), menu("archiveAfter", "Archive a chat after", days(pane.archiveAfter), String(pane.archiveAfter), (value) => send({ do: "archiveAfter", days: Number(value) }))),
-    el("p", { class: "hint" }, "Days without a word in it. Archived chats are under the project's earlier ones, and nothing is deleted."),
+    el("p", { class: "hint" }, "Days without a word in it. Archived chats stay under their project, and nothing is deleted. Write in one, and it is back on the list."),
     el("h2", {}, "Groups"),
     el("p", { class: "hint" }, "Projects that belong together. Notes can be shared inside a group, but not into or out of it."),
     ...groups.map(({ group, projects: inside }) => {

@@ -99,7 +99,6 @@ test("shows what is different from before the chat", { skip: process.platform ==
   put(file("asked.txt"), "two\n");
   assert.deepEqual((await short()).find(([name]) => name === "asked.txt"), ["asked.txt", "edited", "one\r\n"]);
 
-  changes.forgetAllBut(new Set());
   assert.deepEqual(await short({ ...agent, sessionId: "other" }), []);
   assert.deepEqual(await short({ ...agent, sessionId: "../s1" }), []);
 });

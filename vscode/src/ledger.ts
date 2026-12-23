@@ -82,12 +82,23 @@ export function shownBucket(e: Entry, seenAt: number | undefined): Bucket {
   return e.bucket === "finished" && seenAt !== undefined && seenAt >= (e.since ?? 0) ? "quiet" : e.bucket;
 }
 
-/** A chat can only be in the archive while it rests. It is back as soon as it works, needs someone or has news. */
+/** A chat can only be in the archive while it rests. */
 export function canArchive(e: Entry): boolean {
   return e.bucket === "finished" || e.bucket === "quiet";
 }
 
-export function isArchived(e: Entry, archivedAt: number | undefined): boolean {
-  if (archivedAt === undefined) return false;
-  return e.bucket === "quiet" || (e.bucket === "finished" && (e.since ?? 0) <= archivedAt);
+/** Someone put a chat into the archive, or took it out. */
+export interface Move {
+  into: boolean;
+  at: number;
+}
+
+/** When something last happened in a chat. To take it out of the archive counts too, so that it doesn't go back at once. */
+export function lastOf(at: number, move: Move | undefined): number {
+  return move && !move.into ? Math.max(at, move.at) : at;
+}
+
+/** Whether a resting chat is in the archive. It is back as soon as something happens in it. */
+export function isArchived(last: number, move: Move | undefined, oldest: number): boolean {
+  return last < oldest || (move?.into === true && move.at >= last);
 }

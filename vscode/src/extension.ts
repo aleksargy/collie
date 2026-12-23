@@ -9,7 +9,7 @@ import { ContainerAgents, findDocker, folderOfAuthority } from "./containers.ts"
 import { readFolders } from "./groups.ts";
 import { changesFor } from "./calm.ts";
 import { CLAUDE_CODE, RoomForFiles, WRAPPER, bringChanges, openChat, openChatBar, putBack, putInPlace } from "./layout.ts";
-import { canArchive, isArchived, step, type EventKind } from "./ledger.ts";
+import { canArchive, isArchived, lastOf, step, type EventKind } from "./ledger.ts";
 import { appOf, MacNotifier, showPlain } from "./macNotifier.ts";
 import { NotebookPane } from "./notebookPane.ts";
 import { onShowNow, type OnShow } from "./onShow.ts";
@@ -22,7 +22,7 @@ import { isBlank, toRow, type Row } from "./rows.ts";
 import { OPENING_KEEP_MS, Shared, speaker, type Win } from "./shared.ts";
 import { Stage } from "./stage.ts";
 import { readTheme, type Theme } from "./themes.ts";
-import { titleIn } from "./transcripts.ts";
+import { lastWordIn, titleIn } from "./transcripts.ts";
 import { readTrust, recordTrust } from "./trust.ts";
 import { ancestorsOf, whereIs } from "./where.ts";
 
@@ -32,21 +32,27 @@ const BEFORE = "collie-before";
 const NEWS_MS = 30_000;
 /** One failed reading shouldn't empty the list. */
 const HICCUP_MS = 30_000;
-/** How many chats that aren't running any more a project lists, and how many its archive does. */
-const MOST_OLD = 20;
-const MOST_ARCHIVED = 100;
+/** How many chats that aren't running any more Collie looks for in a project. */
+const MOST_OLD = 100;
 const DAY_MS = 24 * 60 * 60_000;
 /** What one window can ask of another. Anything else in a message is the key of a chat to go to. */
 const START = "start:";
 const SHOW = "show:";
+const OLD = "old:";
 const SET_UP = "set-up:";
 const RESET = "reset:";
 
 /** A file that a chat changed. */
 interface FileNode {
-  row: Row;
   change: Change;
   uri: vscode.Uri;
+}
+
+/** The chat that changed some files. */
+interface Author {
+  key: string;
+  title: string;
+  agent: Agent;
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -88,6 +94,8 @@ class Collie implements vscode.Disposable {
   private readonly storage: string;
   private readonly stage: Stage;
   private readonly mac: MacNotifier | undefined;
+  /** The chats whose changes are or were on show here. */
+  private readonly authors = new Map<string, Author>();
   /** While the setting is being written. */
   private newTheme: Theme | undefined;
   /** In pixels: the whole window, and its left side. Collie's pane says so once it is there. */
@@ -240,7 +248,6 @@ class Collie implements vscode.Disposable {
       this.status = status === "error" && recent ? "ok" : (status ?? this.status);
       this.render(status === "ok" || status === undefined || (status === "error" && recent));
       await this.notify();
-      this.changes.forgetAllBut(new Set(this.rows.map((r) => r.key)));
       this.seeOpenChat();
       this.checkInbox();
       if (this.stage.isHere) await this.rememberChat();
@@ -308,12 +315,15 @@ class Collie implements vscode.Disposable {
 
   private render(ok: boolean): void {
     const entries = ok ? (this.shared.state()?.entries ?? {}) : {};
-    const started = Object.entries(entries).map(([key, e]) => toRow(key, e, this.shared.seenAt(key), this.transcriptOf(e.agent)));
+    const started = Object.entries(entries).map(([key, e]) => {
+      const row = toRow(key, e, this.shared.seenAt(key), this.transcriptOf(e.agent));
+      return { ...row, at: lastOf(row.at, this.shared.moveOf(nameOf(e.agent))) };
+    });
     this.onShow = onShowNow(this.onShow, started.filter((r) => r.root === this.here));
     const listed = this.listed();
     const [all, elsewhere] = [true, false].map((yes) => started.filter((r) => !isBlank(r) && listed.includes(r.root) === yes)) as [Row[], Row[]];
     this.elsewhere = elsewhere;
-    this.archived = all.filter((r) => isArchived(r.entry, this.shared.archivedAt(nameOf(r.entry.agent))));
+    this.archived = all.filter((r) => canArchive(r.entry) && this.isArchived(nameOf(r.entry.agent), r.at));
     this.rows = all.filter((r) => !this.archived.includes(r));
 
     const count = (bucket: Row["bucket"]) => this.rows.filter((r) => r.bucket === bucket).length;
@@ -337,7 +347,20 @@ class Collie implements vscode.Disposable {
 
   /** Collie keeps copies of the chats in containers. */
   private transcriptOf({ container, cwd, sessionId }: Agent): string | undefined {
-    return container && path.join(this.one.chatsOf(projectOf(cwd).root), `${sessionId}.jsonl`);
+    return container && this.fileOf(projectOf(cwd).root, sessionId ?? "");
+  }
+
+  private fileOf(root: string, session: string): string {
+    return path.join(this.one.chatsOf(root), `${session}.jsonl`);
+  }
+
+  private get shownRows(): Row[] {
+    return [...this.rows, ...this.archived];
+  }
+
+  /** `name` is as in `nameOf`. */
+  private rowOf(name: string): Row | undefined {
+    return this.shownRows.find((r) => nameOf(r.entry.agent) === name);
   }
 
   // Notifications
@@ -446,48 +469,66 @@ class Collie implements vscode.Disposable {
     this.pane.draw();
   }
 
+  private isArchived(name: string, at: number): boolean {
+    return isArchived(at, this.shared.moveOf(name), this.archiveAfter ? Date.now() - this.archiveAfter * DAY_MS : 0);
+  }
+
   /** `name` is as in `nameOf`. Names that Collie doesn't know are ignored, and so is a chat that is at work. */
-  private archive(name: string, on: boolean): void {
-    const row = [...this.rows, ...this.archived].find((r) => nameOf(r.entry.agent) === name);
-    if (row ? !canArchive(row.entry) : !this.here || ![...this.one.chatsIn(this.here)].includes(name)) return;
-    if (on) this.shared.archive(name, Date.now());
-    else this.shared.unarchive(name);
+  private archive(root: string, name: string, into: boolean): void {
+    const row = this.rowOf(name);
+    if (row ? !canArchive(row.entry) : !this.hasChat(root, name)) return;
+    this.shared.move(name, { into, at: Date.now() });
     this.render(true);
     this.pane.draw();
   }
 
   // What an agent changed
 
-  private async filesOf(row: Row): Promise<FileNode[]> {
+  /** One that isn't running any more left enough behind to tell, too. */
+  private async authorOf(root: string, name: string): Promise<Author | undefined> {
+    const row = this.rowOf(name);
+    if (row) return { key: row.key, title: row.title, agent: row.entry.agent };
+    if (!this.hasChat(root, name)) return undefined;
+    const title = titleIn(this.fileOf(root, name));
+    const agent: Agent = { cwd: root, kind: "interactive", startedAt: 0, sessionId: name };
+    if (!this.one.isInContainer(root)) return { key: name, title, agent };
+    const docker = this.docker();
+    const container = docker && (await this.containers.open(docker, Date.now())).find((c) => c.folder === root);
+    if (container) return { key: name, title, agent: { ...agent, container } };
+    void vscode.window.showInformationMessage(`Collie can only tell what “${title}” changed while the dev container of ${projectOf(root).name} is running.`);
+    return undefined;
+  }
+
+  private async filesOf(author: Author): Promise<FileNode[]> {
     try {
-      const changes = await this.changes.of(row.key, row.entry.agent);
-      return changes.map((change) => ({ row, change, uri: this.uriOf(row, change) }));
+      const changes = await this.changes.of(author.key, author.agent);
+      return changes.map((change) => ({ change, uri: this.uriOf(author, change) }));
     } catch (e) {
-      this.log.warn(`No list of files for “${row.title}”: ${(e as Error).message}`);
+      this.log.warn(`No list of files for “${author.title}”: ${(e as Error).message}`);
       return [];
     }
   }
 
   /** The file as this window knows it, so that it opens like any other file of the project. */
-  private uriOf(row: Row, change: Change): vscode.Uri {
+  private uriOf({ agent: { container } }: Author, change: Change): vscode.Uri {
     const folder = vscode.workspace.workspaceFolders?.find((f) => f.uri.scheme === "vscode-remote");
-    const { container } = row.entry.agent;
     if (folder && container && container.folder === this.place) return folder.uri.with({ path: change.inner });
     return vscode.Uri.file(change.file);
   }
 
-  private uriBefore(row: Row, change: Change): vscode.Uri {
-    return vscode.Uri.from({ scheme: BEFORE, path: vscode.Uri.file(change.file).path, query: row.key });
+  private uriBefore({ key }: Author, change: Change): vscode.Uri {
+    return vscode.Uri.from({ scheme: BEFORE, path: vscode.Uri.file(change.file).path, query: key });
   }
 
   private async textBefore(uri: vscode.Uri): Promise<string> {
-    const row = this.rows.find((r) => r.key === uri.query);
-    const files = row ? await this.filesOf(row) : [];
-    return files.find((f) => this.uriBefore(f.row, f.change).path === uri.path)?.change.before ?? "";
+    const author = this.authors.get(uri.query);
+    const files = author ? await this.filesOf(author) : [];
+    return files.find((f) => this.uriBefore(author!, f.change).path === uri.path)?.change.before ?? "";
   }
 
-  private async showChanges(row: Row): Promise<void> {
-    const all = await this.filesOf(row);
+  private async showChanges(author: Author): Promise<void> {
+    this.authors.set(author.key, author);
+    const all = await this.filesOf(author);
     const files = all.filter((f) => f.change.before !== undefined);
     const unknown = all.filter((f) => f.change.before === undefined).map((f) => path.basename(f.change.file));
     if (unknown.length) {
@@ -495,15 +536,15 @@ class Collie implements vscode.Disposable {
         `Collie can't show what changed in ${unknown.join(", ")}, because there is no earlier version to compare with.`,
       );
     } else if (!files.length) {
-      void vscode.window.showInformationMessage(`“${row.title}” left no changed files.`);
+      void vscode.window.showInformationMessage(`“${author.title}” left no changed files.`);
     }
     if (!files.length) return;
     const list = files.map(({ change, uri }) => [
       uri,
-      change.kind === "new" ? undefined : this.uriBefore(row, change),
+      change.kind === "new" ? undefined : this.uriBefore(author, change),
       change.kind === "deleted" ? undefined : uri,
     ]);
-    await vscode.commands.executeCommand("vscode.changes", `Changes by “${row.title}”`, list);
+    await vscode.commands.executeCommand("vscode.changes", `Changes by “${author.title}”`, list);
   }
 
   // The pane
@@ -531,7 +572,7 @@ class Collie implements vscode.Disposable {
         notebook: this.notebook.content(),
         chosen: this.chosen,
         here,
-        old: isGoing || !this.stage.isHere || !here ? [] : this.oldChats(here),
+        old: this.stage.isHere ? this.oldChats(this.listed()) : [],
         branchOf,
         notifyOf: (root) => this.notifyOf(root),
         now: Date.now(),
@@ -546,26 +587,27 @@ class Collie implements vscode.Disposable {
     };
   }
 
-  /** Chats that someone had before and that aren't running any more, the newest first. */
-  private oldChats(root: string): OldChat[] {
-    const running = new Set([...this.rows, ...this.archived].map((r) => r.entry.agent.sessionId));
-    const tooOld = this.archiveAfter ? Date.now() - this.archiveAfter * DAY_MS : 0;
-    const counts = { listed: 0, archived: 0 };
-    const found: OldChat[] = [];
-    for (const session of this.one.chatsIn(root)) {
-      if (running.has(session)) continue;
-      const file = path.join(this.one.chatsOf(root), `${session}.jsonl`);
-      const at = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
-      const isArchived = at < tooOld || this.shared.archivedAt(session) !== undefined;
-      if (isArchived ? counts.archived >= MOST_ARCHIVED : counts.listed >= MOST_OLD) continue;
-      const key = `${file} ${at}`;
-      const title = this.oldTitles.get(key) ?? titleIn(file);
-      this.oldTitles.set(key, title);
-      if (!title) continue;
-      found.push({ session, title, at, isArchived });
-      counts[isArchived ? "archived" : "listed"]++;
-    }
-    return found;
+  /** Chats that someone had before and that aren't running any more. */
+  private oldChats(roots: string[]): OldChat[] {
+    const running = new Set(this.shownRows.map((r) => r.entry.agent.sessionId));
+    return roots.flatMap((root) => {
+      const found: OldChat[] = [];
+      for (const session of this.one.chatsIn(root)) {
+        if (running.has(session)) continue;
+        const file = this.fileOf(root, session);
+        const key = `${file} ${fs.statSync(file, { throwIfNoEntry: false })?.size}`;
+        const title = this.oldTitles.get(key) ?? titleIn(file);
+        this.oldTitles.set(key, title);
+        const at = lastOf(lastWordIn(file) ?? 0, this.shared.moveOf(session));
+        if (title) found.push({ root, session, title, at, isArchived: this.isArchived(session, at) });
+        if (found.length === MOST_OLD) break;
+      }
+      return found;
+    });
+  }
+
+  private hasChat(root: string, session: string): boolean {
+    return [...this.one.chatsIn(root)].includes(session);
   }
 
   /** Someone clicked in the pane. Projects and chats that Collie doesn't know are ignored. */
@@ -574,25 +616,24 @@ class Collie implements vscode.Disposable {
       if ("root" in click && !this.listed().includes(click.root)) return;
       switch (click.do) {
         case "open": {
-          const row = [...this.rows, ...this.archived].find((r) => r.key === click.key);
-          if (!row) break;
-          this.archive(nameOf(row.entry.agent), false);
-          await this.open(row);
+          const row = this.rowOf(click.name);
+          if (row) await this.open(row);
+          else if (this.hasChat(click.root, click.name)) await this.go(click.root, OLD + click.name);
           break;
         }
-        case "seen":
+        case "seen": {
+          const row = this.rowOf(click.name);
+          if (row) this.see([row]);
+          break;
+        }
         case "chatChanges": {
-          const row = [...this.rows, ...this.archived].find((r) => r.key === click.key);
-          if (row) await (click.do === "seen" ? this.see([row]) : this.showChanges(row));
+          const author = await this.authorOf(click.root, click.name);
+          if (author && this.stage.isHere && click.root !== this.here) await this.go(click.root);
+          if (author) await this.showChanges(author);
           break;
         }
-        case "openOld":
-          if (!this.here || ![...this.one.chatsIn(this.here)].includes(click.session)) break;
-          this.archive(click.session, false);
-          await this.openHere(this.here, click.session);
-          break;
         case "archive":
-          this.archive(click.name, click.on);
+          this.archive(click.root, click.name, click.on);
           break;
         case "archiveAfter":
           await this.config.update("archiveAfterDays", readDays(click.days), vscode.ConfigurationTarget.Global);
@@ -963,7 +1004,8 @@ class Collie implements vscode.Disposable {
     if (last === undefined || !this.opened.has(last) || !find(last).length) await this.stage.waitForChat(here, last);
     this.onShow = { at: Date.now() };
     for (const session of this.one.chatsIn(here, last)) {
-      if (this.shared.archivedAt(session) !== undefined) continue;
+      const move = this.shared.moveOf(session);
+      if (move?.into && move.at >= (lastWordIn(this.fileOf(here, session)) ?? 0)) continue;
       const [key, entry] = find(session);
       // A chat that runs somewhere else can't be here too.
       if (entry && !this.opened.has(session) && whereIs(entry.agent, await ancestorsOf(entry.agent), await this.me(), []).in !== "chat") continue;
@@ -1056,8 +1098,13 @@ class Collie implements vscode.Disposable {
     else if (message.startsWith(SHOW)) {
       const root = message.slice(SHOW.length);
       await this.go(root, this.shared.receive(root, Date.now()));
+    } else if (message.startsWith(OLD)) {
+      const session = message.slice(OLD.length);
+      if (!this.here || !(await openChatBar())) return;
+      if (!this.opened.has(session)) await this.stage.waitForChat(this.here, session);
+      await this.openHere(this.here, session);
     } else {
-      const row = this.rows.find((r) => r.key === message);
+      const row = this.shownRows.find((r) => r.key === message);
       if (row) await this.open(row);
     }
   }

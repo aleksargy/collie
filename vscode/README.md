@@ -31,12 +31,12 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | Go to a project | Click it |
 | Give a project a window of its own | Right-click it and choose **Open in a window of its own** |
 | Go to a chat | Click it. To see the chats of another project, click the arrow in front of the project. In a notification, click **Show Me** |
-| Carry on with an older chat | Click **Earlier chats** under the project on show, then the chat |
+| Carry on with an older chat | Click it and write something. If the project has many chats, the older ones are under **… more**, and those of more than 14 days ago under **Archive** |
 | Start a chat | Click **+ New chat**. For another project, right-click it and choose **New chat** |
 | See what changed in a project | Look at **Source Control**, below the files |
-| See what one chat changed | Right-click it and choose **Show what it changed**. That works for chats that are open, not for earlier ones |
+| See what one chat changed | Right-click it and choose **Show what it changed** |
 | Take a chat off the list | Right-click it and choose **Archive** |
-| Bring a chat back | Click **Archive** under its project, then the chat |
+| Bring a chat back | Click **Archive** under its project, then the chat, and write something. Or right-click it and choose **Take out of the archive** |
 | Take a project off the list | Right-click it and choose **Take off the list** |
 | Put projects in a group | Right-click one and choose **Move to group…** |
 | Share a note | On the **Notes** tab, click the name of the other project under it. Click it again to stop |
@@ -81,7 +81,7 @@ VS Code can swap the folder of a window without stopping what runs in it, so tha
 
 - **The first time, chats in this window stop.** The window you are in becomes Collie's. If a chat is at work in it, Collie asks first. From then on, changing the project stops nothing.
 - **Closing the window stops its chats.** That is the same as in any other window. They are back when you open it again.
-- **Claude Code's own list of old chats mixes projects.** It has those of the project on show, and also of every project you were in since you opened the window. If you choose one of those, it carries on in its own project, but the files stay as they are. Collie can't clear that list. Use **Earlier chats** in Collie's pane instead: it has the last 20 chats of the project on show, and no others.
+- **Claude Code's own list of old chats mixes projects.** It has those of the project on show, and also of every project you were in since you opened the window. If you choose one of those, it carries on in its own project, but the files stay as they are. Collie can't clear that list. Use the one in Collie's pane instead, where each project has only its own.
 - **The terminal** is the one of the project on show. The terminals of the other projects run on, out of sight, so Collie's window has no list of terminals at the side. Other extensions sometimes run a terminal out of sight as well, like Python's. Collie leaves those alone.
 - **A project's VS Code settings,** in `.vscode/settings.json`, count only for its files. VS Code ignores the ones for the whole window, such as the color theme, as it does in every window with more than one folder.
 - **On Windows,** every project still opens in a window of its own.
@@ -108,11 +108,13 @@ The first theme has the colours of the terminal dashboard, `collie dash`. They c
 
 ### Archive
 
-A chat goes to its project's archive when nothing has happened in it for 14 days. On the **Settings** tab you can make that 7 or 30 days, or never. Archiving only changes what Collie shows: nothing is deleted, and Claude Code's own list still has the chat. Open an archived chat, and it is back among the others. It also comes back by itself as soon as it works or needs you, so you can't miss anything. That is why you can't archive a chat that is working or waiting.
+A chat goes to its project's archive when nothing has happened in it for 14 days. On the **Settings** tab you can make that 7 or 30 days, or never. Archiving only changes what Collie shows: nothing is deleted, and Claude Code's own list still has the chat.
+
+What counts is when you or Claude last said something in the chat. So a click only opens it: it keeps its place on the list, or stays in the archive, until you write something. A chat also comes out of the archive by itself as soon as it works or needs you, so you can't miss anything. That is why you can't archive a chat that is working or waiting.
 
 ### What one chat changed
 
-**Show what it changed** compares the files as they were before the chat first touched them, whether or not you have committed since, with the files as they are now. So if another chat or you changed the same file later, that shows up too. It has the files that Claude and its subagents edit themselves, but not what their commands change, such as a formatter or `git checkout`. Source Control has the full picture of a project.
+**Show what it changed** compares the files as they were before the chat first touched them, whether or not you have committed since, with the files as they are now. So if another chat or you changed the same file later, that shows up too. It has the files that Claude and its subagents edit themselves, but not what their commands change, such as a formatter or `git checkout`. Source Control has the full picture of a project. For a chat in a dev container, the container has to be running.
 
 ### Notes
 
@@ -180,13 +182,15 @@ Tested with Collie 0.5.0 on Linux in desktop VS Code 1.151.1, with the real Clau
 
 Tested the same way with Collie 0.6.0, starting from an empty VS Code profile: setting up the window, with VS Code's and Claude Code's questions about trust, also saying no to them; changing between four projects while chats in the others work, with their files, tabs, chats and terminals coming back; the same after closing and opening VS Code; a file that isn't saved; a notification from another project and a click on it; starting over, from Collie's window and from another; and updating from 0.5.0 with two windows open. With Docker 29.10 and a container labelled like a dev container: its chat, a file it changed with the diff, saying yes to an edit, its terminal, old chats, a notification, and a container that is stopped, both before and while it is on show.
 
-Tested the same way with Collie 0.6.1: setting up the window from an empty profile, with projects that weren't trusted before, saying no and then yes to one; starting over; and changing the project, which took about 0.2 seconds, and up to 0.9 the first time, with a `docker` that needs an extra 0.2 seconds for each call. With 280 MB of chats in the container, one of them 190 MB: they are copied in the background in about 2 seconds, show up under **Earlier chats**, and carry on in the container. A container whose shell is `zsh`, without settings of its own: the terminal starts without the questions `zsh` asks a new user.
+Tested the same way with Collie 0.6.1: setting up the window from an empty profile, with projects that weren't trusted before, saying no and then yes to one; starting over; and changing the project, which took about 0.2 seconds, and up to 0.9 the first time, with a `docker` that needs an extra 0.2 seconds for each call. With 280 MB of chats in the container, one of them 190 MB: they are copied in the background in about 2 seconds, show up on the list, and carry on in the container. A container whose shell is `zsh`, without settings of its own: the terminal starts without the questions `zsh` asks a new user.
 
 Tested the same way with Collie 0.7.0, which had the chat in the middle and the terminal in a tab: the bars on and off; going to Source Control and back; and a chat that waits while its project isn't on show.
 
 Tested the same way with Collie 0.8.0, with the terminal bar: setting up the window from an empty profile; opening and closing files, from the list, from Source Control and as a diff of all changes; a question from Claude about a change, which opens and closes a diff while you type in the chat; changing the project, with and without open files, and three times within half a second; a container project; a taller terminal bar, and one that is closed; closing and opening VS Code, with and without a file, and with a file opened from outside; putting the panes back and in place again; starting over; an ordinary window next to Collie's; and updating from 0.6.1 and 0.7.0.
 
 Tested the same way with Collie 0.9.0: the tabs; Source Control below the files, for the project on show only, also with a file of another project open before; archiving a chat of the project on show and of another one, by hand and by its age, and opening it again; the menus on chats, projects, groups and notes, also with the keyboard; marking a chat as seen; what one chat changed; a terminal for each of four projects, one with a container, with Python's extension and its terminal out of sight; one terminal, not two, after opening VS Code again; putting the panes in place again; starting over; and updating from 0.8.0.
+
+Tested the same way with Collie 0.9.1: the list of chats under every project, in the order of their last message; opening a chat of the project on show, of another one and from the archive, which changes neither its place nor its time; writing in one, which does; taking one out of the archive; the same in a container; what a chat changed that isn't open, on this computer and in a container; updating from 0.9.0, where a chat archived there stays in the archive; and a narrow pane.
 
 Known gaps: a chat that is done within 3 seconds goes straight to the quiet ones, without a notification. And a chat that leaves a command running in the background ends its turn, and picks up again when the command is done. Collie then says twice that it has finished. `claude agents` doesn't tell the two apart (seen with 2.1.355).
 

@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "All your projects and their Claude Code chats in one window. Click a project, and the window shows its files, its chat and its terminal.",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,

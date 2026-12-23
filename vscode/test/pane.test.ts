@@ -18,6 +18,7 @@ const row = (root: string, title: string, bucket: Bucket, minutes: number, more 
   title,
   project: path.basename(root),
   root,
+  at: 100 * MIN - minutes * MIN,
   entry: { agent: { cwd: root, kind: "interactive", startedAt: 0, ...more }, bucket, since: 100 * MIN - minutes * MIN } as Row["entry"],
 });
 const empty: NotebookContent = { notes: [], shares: [], groups: {}, projects: [], running: [] };
@@ -68,7 +69,7 @@ test("lists only what someone chose, or put into a group", () => {
 test("a chat that failed says so", () => {
   const failed = row("/p/shop", "x", "finished", 0, { sessionId: "s1" });
   failed.entry.failed = true;
-  assert.deepEqual(projectsOf(facts([failed], {}, { chosen: ["/p/shop"] }))[0]!.chats[0], { key: "x", name: "s1", title: "x", project: "shop", state: "failed", text: "failed · now" });
+  assert.deepEqual(projectsOf(facts([failed], {}, { chosen: ["/p/shop"] }))[0]!.chats[0], { name: "s1", title: "x", root: "/p/shop", project: "shop", state: "failed", text: "failed · now" });
 });
 
 test("a heading for each group, and one for the rest", () => {
@@ -124,18 +125,25 @@ test("a chat in a container that nobody has written in is blank too", () => {
   assert.equal(isBlank(row("/p/shop", "shop-6b", "quiet", 1, { name: "shop-6b", container })), false);
 });
 
-test("the project on show has its old chats", () => {
-  const old = [{ session: "s1", title: "Login fix", at: 40 * MIN, isArchived: false }, { session: "s2", title: "Old idea", at: 0, isArchived: true }];
-  const f = facts([], {}, { chosen: ["/p/shop", "/p/api"], here: "/p/shop", old });
-  assert.deepEqual(projectsOf(f).map((p) => [p.name, p.old]), [["api", []], ["shop", [{ session: "s1", title: "Login fix", text: "1h" }]]]);
-});
-
-test("a project has its archive, with chats that still run and, for the one on show, those that don't", () => {
-  const old = [{ session: "s2", title: "Old idea", at: 40 * MIN, isArchived: true }];
-  const archived = [row("/p/api", "asleep", "quiet", 50), row("/p/shop", "done", "finished", 3)];
-  const f = facts([], {}, { chosen: ["/p/shop", "/p/api"], here: "/p/shop", old, archived });
-  const shape = projectsOf(f).map((p) => [p.name, p.chats.length + p.quiet.length + p.old.length, p.archive.chats.map((c) => c.title), p.archive.old.map((o) => o.title)]);
-  assert.deepEqual(shape, [["api", 0, ["asleep"], []], ["shop", 0, ["done"], ["Old idea"]]]);
+test("a project lists its quiet chats by when something was last said, running or not, and then its archive", () => {
+  const old = (root: string, title: string, minutes: number, isArchived = false) => ({ root, session: `id of ${title}`, title, at: 100 * MIN - minutes * MIN, isArchived });
+  const f = facts(
+    [row("/p/shop", "opened", "quiet", 50), row("/p/shop", "busy", "working", 1)],
+    {},
+    {
+      chosen: ["/p/shop", "/p/api"],
+      here: "/p/api",
+      old: [old("/p/shop", "newer", 20), old("/p/shop", "older", 90), old("/p/shop", "put away", 95, true), old("/p/api", "other", 70)],
+      archived: [row("/p/shop", "put away but open", "quiet", 97)],
+    },
+  );
+  const shape = projectsOf(f).map((p) => [p.name, ...[p.chats, p.quiet, p.archive].map((chats) => chats.map((c) => `${c.title} · ${c.text}`))]);
+  assert.deepEqual(shape, [
+    ["api", [], ["other · 1h"], []],
+    ["shop", ["busy · working · 1m"], ["newer · 20m", "opened · 50m", "older · 1h"], ["put away · 1h", "put away but open · 1h"]],
+  ]);
+  const { name, root } = projectsOf(f)[1]!.quiet[0]!;
+  assert.deepEqual([name, root], ["id of newer", "/p/shop"]);
 });
 
 test("a number of days that makes no sense counts as the usual one", () => {

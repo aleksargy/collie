@@ -14,7 +14,7 @@ import { ALWAYS, CALM } from "./calm.ts";
 import { quote } from "./shell.ts";
 import { dirNameOf, notesDirOf } from "./notes.ts";
 import { defaultConfigDir } from "./projects.ts";
-import { isFromExtension } from "./transcripts.ts";
+import { isFromExtension, lastWordIn } from "./transcripts.ts";
 
 const HOME = ".collie";
 const PREFIX = "window-";
@@ -202,7 +202,7 @@ export class OneWindow {
   *chatsIn(root: string, last?: string): Generator<string> {
     const dir = this.chatsOf(root);
     const files = (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => f.endsWith(".jsonl"));
-    const time = (f: string) => (f === `${last}.jsonl` ? Infinity : (fs.statSync(path.join(dir, f), { throwIfNoEntry: false })?.mtimeMs ?? 0));
+    const time = (f: string) => (f === `${last}.jsonl` ? Infinity : (lastWordIn(path.join(dir, f)) ?? 0));
     const at = new Map(files.map((f) => [f, time(f)]));
     for (const f of files.sort((a, b) => at.get(b)! - at.get(a)!)) if (isFromExtension(path.join(dir, f))) yield f.slice(0, -".jsonl".length);
   }

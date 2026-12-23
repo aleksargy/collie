@@ -4,8 +4,7 @@
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { nameOf } from "./agents.ts";
-import { canArchive, type State } from "./ledger.ts";
+import type { Move, State } from "./ledger.ts";
 
 export interface Win {
   /** The window's extension host. Chats in the Claude Code panel are its child processes. */
@@ -44,6 +43,7 @@ export const OPENING_KEEP_MS = 3 * 60_000;
 const ARCHIVE_KEEP_MS = 365 * 24 * 60 * 60_000;
 /** The folder of the archive, from when Collie only hid chats. */
 const ARCHIVE = "hidden";
+const OUT = " out";
 
 export class Shared {
   readonly dir: string;
@@ -103,17 +103,16 @@ export class Shared {
     return readTime(path.join(this.dir, "seen", key));
   }
 
-  /** `name` is as in `nameOf`. */
-  archive(name: string, at: number): void {
-    fs.writeFileSync(path.join(this.dir, ARCHIVE, name), String(at));
+  /** Into the archive, or out of it. `name` is as in `nameOf`. */
+  move(name: string, { into, at }: Move): void {
+    fs.writeFileSync(path.join(this.dir, ARCHIVE, name), `${at}${into ? "" : OUT}`);
   }
 
-  unarchive(name: string): void {
-    fs.rmSync(path.join(this.dir, ARCHIVE, name), { force: true });
-  }
-
-  archivedAt(name: string): number | undefined {
-    return readTime(path.join(this.dir, ARCHIVE, name));
+  /** The last time that someone did that. */
+  moveOf(name: string): Move | undefined {
+    const text = read(path.join(this.dir, ARCHIVE, name));
+    const at = parseInt(text ?? "", 10);
+    return Number.isNaN(at) ? undefined : { into: !text!.endsWith(OUT), at };
   }
 
   /** True for the first window to ask. */
@@ -206,9 +205,8 @@ export class Shared {
     for (const f of list(path.join(this.dir, "seen"))) {
       if (!entries[f]) fs.rmSync(path.join(this.dir, "seen", f), { force: true });
     }
-    const active = new Set(Object.values(entries).flatMap((e) => (canArchive(e) ? [] : [nameOf(e.agent)])));
     for (const f of list(path.join(this.dir, ARCHIVE))) {
-      if (active.has(f) || now - (this.archivedAt(f) ?? 0) > ARCHIVE_KEEP_MS) this.unarchive(f);
+      if (now - (this.moveOf(f)?.at ?? 0) > ARCHIVE_KEEP_MS) fs.rmSync(path.join(this.dir, ARCHIVE, f), { force: true });
     }
     for (const f of list(path.join(this.dir, "claims"))) {
       const file = path.join(this.dir, "claims", f);

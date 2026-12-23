@@ -5,7 +5,8 @@ import * as path from "node:path";
 import { after, test } from "node:test";
 import { findClaude, listAgents, newestClaudeCode } from "../src/claude.ts";
 import { isInside, isLabelOf, projectOf, titleOf, transcriptOf } from "../src/projects.ts";
-import { titleIn } from "../src/transcripts.ts";
+import { toRow } from "../src/rows.ts";
+import { lastWordIn, titleIn } from "../src/transcripts.ts";
 import { Shared, speaker, type Win } from "../src/shared.ts";
 import { chain, whereIs } from "../src/where.ts";
 import { nameOf, type Agent } from "../src/agents.ts";
@@ -205,22 +206,41 @@ test("one window gets the click on a Mac notification", () => {
   assert.equal(a.takeClick(Date.now() + 60_000), undefined);
 });
 
-test("a chat stays in the archive while it rests, also when it has ended or its container is a new one", () => {
+test("remembers who went into the archive and who came out, for a year", () => {
   const s = new Shared(at("shared3"));
   const now = Date.now();
   const chat = agent({ sessionId: "s-1" });
   const container = { id: "c1", user: "dev", folder: "/p/shop", mount: "/workspace" };
   assert.equal(nameOf(chat), nameOf({ ...chat, container }));
-  const tidied = (days: number, bucket?: Bucket) => {
-    s.tidy(now + days * 24 * 3_600_000, bucket ? { "c1-s-1": { agent: { ...chat, container }, bucket } } : {});
-    return s.archivedAt("s-1") !== undefined;
-  };
-  s.archive(nameOf(chat), now);
-  assert.equal(tidied(0, "quiet"), true);
-  assert.equal(tidied(60), true);
-  assert.equal(tidied(0, "working"), false);
-  s.archive(nameOf(chat), now);
-  assert.equal(tidied(400), false);
+  assert.equal(s.moveOf("s-1"), undefined);
+  for (const into of [true, false]) {
+    s.move(nameOf(chat), { into, at: now });
+    assert.deepEqual(s.moveOf("s-1"), { into, at: now });
+  }
+  const day = 24 * 3_600_000;
+  s.tidy(now + 60 * day, {});
+  assert.notEqual(s.moveOf("s-1"), undefined);
+  s.tidy(now + 400 * day, {});
+  assert.equal(s.moveOf("s-1"), undefined);
+});
+
+test("the last word in a chat is what someone said, not that someone opened it", () => {
+  const file = at("words.jsonl");
+  const said = (type: string, timestamp: string, more = {}) => JSON.stringify({ type, timestamp, ...more });
+  const lines = [said("user", "2026-12-01T10:00:00Z"), said("assistant", "2026-12-01T10:01:00Z")];
+  const last = () => new Date(lastWordIn(file)!).toISOString().slice(0, 16);
+  write(file, lines.join("\n"));
+  assert.equal(last(), "2026-12-01T10:01");
+  lines.push(said("user", "2026-12-09T10:00:00Z", { isMeta: true }), said("attachment", "2026-12-09T10:00:00Z", { text: '"type":"user"'.repeat(20_000) }), '{"type":"mode"}');
+  write(file, lines.join("\n"));
+  assert.equal(last(), "2026-12-01T10:01");
+  write(file, [...lines, said("user", "2026-12-10T08:00:00Z"), ""].join("\n"));
+  assert.equal(last(), "2026-12-10T08:00");
+  assert.equal(lastWordIn(at("nowhere.jsonl")), undefined);
+
+  const opened = Date.parse("2026-12-12T12:00:00Z");
+  const timeOf = (bucket: Bucket, transcript = file) => new Date(toRow("k", { agent: agent(), bucket, since: opened }, opened, transcript).at).toISOString().slice(0, 16);
+  assert.deepEqual([timeOf("quiet"), timeOf("finished"), timeOf("quiet", at("nowhere.jsonl"))], ["2026-12-10T08:00", "2026-12-12T12:00", "2026-12-12T12:00"]);
 });
 
 test("windows that are gone don't count", () => {

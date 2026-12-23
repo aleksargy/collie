@@ -3,7 +3,7 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body {
-  margin: 0; padding: 0; display: flex; flex-direction: column;
+  margin: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden;
   background: var(--base); color: var(--text);
   font: 12.5px/20px var(--vscode-editor-font-family, ui-monospace), Menlo, monospace;
 }
@@ -11,12 +11,12 @@ h2, p { margin: 0; font: inherit; }
 button, select { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 :focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 
-nav { flex: none; display: flex; gap: 18px; padding: 2px 14px 0; border-bottom: 1px solid var(--line); color: var(--quiet); }
+nav { flex: none; display: flex; flex-wrap: wrap; gap: 0 clamp(6px, 6vw, 18px); padding: 2px clamp(6px, 5vw, 14px) 0; border-bottom: 1px solid var(--line); color: var(--quiet); }
 nav button { padding: 2px 0 4px; margin-bottom: -1px; border-bottom: 2px solid transparent; }
 nav button:hover, nav [aria-current] { color: var(--text); }
 nav [aria-current] { border-color: var(--accent); }
 
-main { flex: 1; overflow: auto; padding: 8px 10px 10px; }
+main { flex: 1; overflow: hidden auto; padding: 8px 10px 10px; }
 h2 { margin: 14px 4px 4px; color: var(--yellow); font-weight: 700; }
 main > h2:first-child { margin-top: 2px; }
 .hint { margin: 6px 4px 8px; color: var(--quiet); }

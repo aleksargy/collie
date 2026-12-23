@@ -151,10 +151,6 @@ export class Changes {
     const all = await Promise.all(files.map((f) => compare(hostFile(f, container)!, f, now.before.get(f)!.text)));
     return all.flatMap((c, i) => (c ? [{ ...c, at: edits.get(files[i]!)! }] : [])).sort(byFile);
   }
-
-  forgetAllBut(keys: Set<string>): void {
-    for (const key of this.known.keys()) if (!keys.has(key)) this.known.delete(key);
-  }
 }
 
 const byFile = (a: { file: string }, b: { file: string }) => (a.file < b.file ? -1 : 1);
