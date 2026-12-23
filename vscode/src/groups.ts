@@ -35,6 +35,12 @@ export function without(groups: Groups, name: string): Groups {
   return Object.fromEntries(Object.entries(groups).filter(([n]) => n !== name));
 }
 
+/** The list of projects, with those that leave a group. Some of them may have been on it only because of their group. */
+export function withThoseLeaving(projects: string[], before: Groups, after: Groups): string[] {
+  const leaving = Object.values(before).flat().filter((r) => groupOf(after, r) === undefined);
+  return [...new Set([...projects, ...leaving])];
+}
+
 /** People type the settings by hand too, so take what makes sense of them. */
 export function readFolders(setting: unknown, home: string): string[] {
   return (Array.isArray(setting) ? setting : [])

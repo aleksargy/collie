@@ -91,22 +91,60 @@ test("a container that fails keeps its last agents for a while, and is left alon
   const agents = new ContainerAgents((p) => problems.push(p));
   await agents.list(d.program, 0);
   d.breaks("exec");
-  assert.equal((await agents.list(d.program, 3_000)).length, 1);
-  assert.equal((await agents.list(d.program, 6_000)).length, 1);
-  assert.equal(d.asked().filter((a) => a === "exec").length, 2);
+  for (const now of [3_000, 6_000, 9_000, 12_000]) assert.equal((await agents.list(d.program, now)).length, 1);
+  assert.equal(d.asked().filter((a) => a === "exec").length, 4, "the longer it fails, the longer the breaks");
   assert.equal((await agents.list(d.program, 70_000)).length, 0);
   assert.deepEqual(problems, ["Container c1: exec is broken"]);
   d.answer("exec", JSON.stringify([session]));
   assert.equal((await agents.list(d.program, 110_000)).length, 1);
 });
 
+test("when docker doesn't answer for a moment, its containers and their agents are still there", unix, async () => {
+  const d = fakeDocker("hiccup");
+  d.answer("ps", "c1\n");
+  d.answer("inspect", JSON.stringify([details([])]));
+  d.answer("exec", JSON.stringify([session]));
+  const agents = new ContainerAgents(() => {});
+  await agents.list(d.program, 0);
+  d.breaks("ps");
+  assert.equal((await agents.list(d.program, 3_000)).length, 1);
+  assert.equal((await agents.open(d.program, 4_000)).length, 1);
+  assert.deepEqual(await agents.open(d.program, 70_000), []);
+  d.answer("ps", "c1\n");
+  assert.equal((await agents.open(d.program, 110_000)).length, 1);
+});
+
+test("asks docker once for everyone who wants to know in the same round", unix, async () => {
+  const d = fakeDocker("once");
+  d.answer("ps", "");
+  const agents = new ContainerAgents(assert.fail);
+  await Promise.all([agents.list(d.program, 5_000), agents.open(d.program, 5_500, 5_000)]);
+  await agents.open(d.program, 6_000, 4_000);
+  assert.deepEqual(d.asked(), ["ps"]);
+  await agents.open(d.program, 6_000);
+  assert.deepEqual(d.asked(), ["ps", "ps"]);
+});
+
+test("knows more of an agent in a container from what Claude Code writes down in there", unix, async () => {
+  const d = fakeDocker("details");
+  d.answer("ps", "c1\n");
+  d.answer("inspect", JSON.stringify([details([])]));
+  const running = { cwd: "/workspace", kind: "interactive", sessionId: "s1", pid: 7, startedAt: 1 };
+  // Of another container with the same ~/.claude.
+  const [theirs, ours] = [{ ...session, id: "cd34", cwd: "/workspaces/other" }, session];
+  const about = { pid: 7, sessionId: "s1", entrypoint: "claude-vscode", statusUpdatedAt: 5 };
+  d.answer("exec", `${JSON.stringify({ ...about, sessionId: "s0" })}\n${JSON.stringify(about)}\n${JSON.stringify([running, theirs, ours])}`);
+  const found = await new ContainerAgents(assert.fail).list(d.program, 0);
+  assert.deepEqual(found.map((a) => [keyOf(a), a.entrypoint, a.statusAt]), [["c1-s1", "claude-vscode", 5], ["c1-ab12", undefined, undefined]]);
+});
+
 test("without a running docker there are no containers, and one complaint", unix, async () => {
   const d = fakeDocker("closed");
   const problems: string[] = [];
   const agents = new ContainerAgents((p) => problems.push(p));
-  for (const now of [0, 3_000, 40_000]) assert.deepEqual(await agents.list(d.program, now), []);
+  for (let now = 0; now <= 120_000; now += 3_000) assert.deepEqual(await agents.list(d.program, now), []);
   assert.deepEqual(problems, ["docker: ps is broken"]);
-  assert.equal(d.asked().length, 2);
+  assert.equal(d.asked().length, 8);
   assert.equal(findDocker(path.dirname(d.program)), d.program);
   assert.equal(findDocker(tmp), undefined);
 });

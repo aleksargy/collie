@@ -18,8 +18,6 @@ export interface NotebookContent {
   notes: Note[];
   shares: Share[];
   groups: Groups;
-  /** Projects to list even if Claude has no notes for them yet. */
-  projects: string[];
   /** Projects whose dev container is running. */
   running: string[];
 }

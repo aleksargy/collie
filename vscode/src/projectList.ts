@@ -1,22 +1,43 @@
 // Which projects Collie's pane lists.
 
 import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import * as vscode from "vscode";
 import { listedProjects } from "./pane.ts";
 import type { Parts } from "./parts.ts";
 import { pickProjects } from "./pickProjects.ts";
-import { projectOf } from "./projects.ts";
+import { ProjectFolders, type Folder } from "./projectFolders.ts";
+import { projectOf, useList } from "./projects.ts";
 
 export class ProjectList {
-  private readonly collie: Pick<Parts, "settings" | "notebook" | "shared" | "chats" | "redraw">;
+  private readonly collie: Pick<Parts, "settings" | "notebook" | "shared" | "chats" | "draw" | "redraw">;
+  private readonly folders = new ProjectFolders();
 
   constructor(collie: ProjectList["collie"]) {
     this.collie = collie;
+    this.follow();
   }
 
   /** The folders of the projects on the list. */
   get roots(): string[] {
-    return listedProjects(this.collie.settings.projects, this.collie.notebook.groups);
+    const { projects, groups } = this.collie.settings;
+    return listedProjects(projects, groups);
+  }
+
+  /** Called when the list has changed, because that decides which project a folder belongs to. */
+  follow(): void {
+    useList(this.roots);
+    void this.look().then(() => this.collie.draw());
+  }
+
+  /** Finds out what is new in the folders. Nobody has to wait for it. */
+  look(): Promise<void> {
+    return this.folders.look(this.roots);
+  }
+
+  folderOf(root: string): Folder {
+    return this.folders.of(root);
   }
 
   has(root: string): boolean {
@@ -28,9 +49,8 @@ export class ProjectList {
     const { settings, notebook } = this.collie;
     const ticked = this.roots;
     const picked = await pickProjects(ticked, [...this.known(), ...notebook.content().notes.map((n) => n.root)]);
-    if (!picked) return;
+    if (!picked || !(await notebook.leaveGroups(ticked.filter((r) => !picked.includes(r))))) return;
     await settings.setProjects(picked);
-    for (const root of ticked) if (!picked.includes(root)) await notebook.leaveGroup(root);
     this.collie.redraw();
   }
 
@@ -42,9 +62,20 @@ export class ProjectList {
 
   async takeOff(root: string): Promise<void> {
     const { settings, notebook } = this.collie;
+    if (!(await notebook.leaveGroups([root]))) return;
     await settings.setProjects(settings.projects.filter((r) => r !== root));
-    await notebook.leaveGroup(root);
     this.collie.redraw();
+  }
+
+  /** Whether the project can be shown. If its folder is gone, says so. */
+  async isThere(root: string): Promise<boolean> {
+    await this.folders.look([root]);
+    if (!this.has(root) || !this.folders.of(root).isGone) return true;
+    this.collie.draw();
+    const go = "Take Off the List";
+    const text = `${projectOf(root).name} isn't in ${path.dirname(root).replace(os.homedir(), "~")} right now. Was its folder moved or renamed, or is its disk not connected?`;
+    void vscode.window.showWarningMessage(text, go).then((choice) => choice && this.takeOff(root));
+    return false;
   }
 
   /** Those that have a chat or are open in a window. */

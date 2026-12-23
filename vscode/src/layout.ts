@@ -3,6 +3,7 @@
 // all windows together, so this is done once.
 
 import * as vscode from "vscode";
+import { stepsToHalf, type Widths } from "./sizes.ts";
 
 export const CLAUDE_CODE = "anthropic.claude-code";
 /** Its setting for a program to start chats through. */
@@ -24,18 +25,17 @@ const OTHERS: View[] = [
   { view: "workbench.panel.markers.view", home: "workbench.panel.markers" },
   { view: "workbench.panel.repl.view", home: "workbench.panel.repl" },
   { view: "~remote.forwardedPorts", home: "~remote.forwardedPortsContainer" },
+  // It shows up as soon as Claude Code asks about a change.
+  { view: "workbench.panel.comments", home: "workbench.panel.comments" },
 ];
-
-/** VS Code changes the size of its panes only by this many pixels at a time. */
-const STEP = 60;
-/** How wide the files are right after they come back, before Collie gives them more. */
-const NARROW = 216;
 
 /**
  * Puts the bar under the chat too, and brings back the room for files if that was hidden: VS Code only does so when the
- * bar goes from "center" to "right". The chat is away meanwhile, or it would take some width from the left side.
+ * bar goes from "center" to "right". It gives the bar the height that it noted when it last hid the room, so hide the room
+ * first, once more: someone may have moved the line since. The chat has to be there for that, or the bar is as high as the
+ * window. Then the chat is away, or it would take some width from the left side.
  */
-const BRING_ROOM = ["toggleAuxiliaryBar", "alignPanelCenter", "alignPanelRight", "toggleAuxiliaryBar"];
+const BRING_ROOM = ["focusAuxiliaryBar", "toggleEditorVisibility", "closeAuxiliaryBar", "alignPanelCenter", "alignPanelRight", "focusAuxiliaryBar"];
 
 const run = (command: string, ...args: unknown[]) => vscode.commands.executeCommand(command, ...args);
 /** Sends them all at once, so that VS Code doesn't draw each step. It keeps the order. */
@@ -86,9 +86,15 @@ async function putFirst(): Promise<void> {
   });
 }
 
-/** Goes below the files. No chat stops for it. */
-export async function bringChanges(): Promise<void> {
+/** It goes below the files. No chat stops for it. */
+async function bringChanges(): Promise<void> {
   await move(CHANGES.view, COLLIE);
+}
+
+/** Moves nothing that is there already. */
+export async function bringBack(): Promise<void> {
+  await move(FILES.view, COLLIE);
+  await bringChanges();
 }
 
 /** Up to 0.7, Collie moved the terminal to the chat, or the chat to the middle. */
@@ -142,15 +148,17 @@ export class RoomForFiles implements vscode.Disposable {
   private isThere = true;
   private readonly tabs: vscode.Disposable;
   private timer: NodeJS.Timeout | undefined;
-  private readonly isWanted: () => boolean;
+  private readonly isInPlace: () => boolean;
+  private readonly isBusy: () => boolean;
   private readonly memory: vscode.Memento;
-  /** In pixels: the whole window, and its left side. Collie's pane says so once it is there. */
-  private widths = { window: 1440, left: 300 };
+  /** Collie's pane says so once it is there. */
+  private widths: Widths = { window: 1440, left: 300 };
 
-  /** `isWanted` says whether Collie should look after it now. */
-  constructor(memory: vscode.Memento, isWanted: () => boolean) {
+  /** `isInPlace` says whether VS Code's panes are where Collie wants them, and `isBusy` whether one project is taking the place of another. */
+  constructor(memory: vscode.Memento, isInPlace: () => boolean, isBusy: () => boolean) {
     this.memory = memory;
-    this.isWanted = isWanted;
+    this.isInPlace = isInPlace;
+    this.isBusy = isBusy;
     this.tabs = vscode.window.tabGroups.onDidChangeTabs(({ opened, closed }) => {
       if (hasTabs()) void this.settle(opened);
       else this.settleSoon(closed);
@@ -162,13 +170,13 @@ export class RoomForFiles implements vscode.Disposable {
     this.tabs.dispose();
   }
 
-  measured({ window, left }: { window: number; left: number }): void {
+  measured({ window, left }: Widths): void {
     if (window > 0 && left > 0) this.widths = { window, left };
   }
 
-  /** After the panes were put in place. */
+  /** After the panes were put in place. The room is there, but the files don't have their half of it yet. */
   isBack(): void {
-    this.isThere = true;
+    this.isThere = !hasTabs();
     void this.settle();
   }
 
@@ -186,26 +194,60 @@ export class RoomForFiles implements vscode.Disposable {
 
   /** `changed` are the tabs that someone opened or closed just now. */
   async settle(changed: readonly vscode.Tab[] = []): Promise<void> {
-    if (hasTabs() === this.isThere || !this.isWanted()) return;
-    this.isThere = !this.isThere;
-    void this.memory.update(ROOM, this.isThere);
-    if (this.isThere) await this.makeRoom();
-    else await runAll("toggleEditorVisibility");
-    // VS Code leaves the keyboard in the terminal. Someone who was asked about a change is in the chat.
+    const isRight = () => hasTabs() === this.isThere || !this.isInPlace();
+    if (!isRight() && !this.isThere) await fileIsUp();
+    if (isRight()) return;
+    if (this.isBusy()) {
+      this.settleSoon([]);
+      return;
+    }
+    if (this.isThere) await this.close();
+    else await this.open();
+    // By now the keyboard is in the terminal or beside the chat. Someone who was asked about a change is in the chat.
     if (!changed.length) return;
     if (this.isThere && !changed.some(isProposal)) await runAll("focusActiveEditorGroup");
     else await run("claude-vscode.focus").then(undefined, () => {});
   }
 
   /** The files get half of what is right of the left side. */
-  private async makeRoom(): Promise<void> {
-    const { window, left } = this.widths;
-    const steps = Math.max(0, Math.round(((window - left) / 2 - NARROW) / STEP));
-    await runAll(...BRING_ROOM, ...times(steps, "increaseViewWidth"));
+  async open(): Promise<void> {
+    if (this.isThere || !this.isInPlace()) return;
+    this.note(true);
+    await runAll(...BRING_ROOM, ...times(stepsToHalf(this.widths), "increaseViewWidth"));
+  }
+
+  private async close(): Promise<void> {
+    this.note(false);
+    await runAll("toggleEditorVisibility");
+  }
+
+  private note(isThere: boolean): void {
+    this.isThere = isThere;
+    void this.memory.update(ROOM, isThere);
   }
 }
 
 const ROOM = "room";
 const hasTabs = () => vscode.window.tabGroups.all.some((g) => g.tabs.length > 0);
+
+/**
+ * When a file comes up while its room is hidden, VS Code does something of its own. If that happens in the middle of
+ * BRING_ROOM, the bar gets as high as the window. Pictures and the like don't count as text, so don't wait forever.
+ */
+async function fileIsUp(): Promise<void> {
+  // The text in Output is one of them too, but has no column.
+  const isUp = () => vscode.window.visibleTextEditors.some((e) => e.viewColumn !== undefined);
+  if (isUp()) return;
+  await new Promise<void>((resolve) => {
+    const done = () => {
+      listener.dispose();
+      clearTimeout(timer);
+      resolve();
+    };
+    const listener = vscode.window.onDidChangeVisibleTextEditors(() => isUp() && done());
+    const timer = setTimeout(done, 250);
+  });
+}
+
 /** A change that Claude Code asks about, while the chat waits for the answer. */
 const isProposal = ({ input }: vscode.Tab) => input instanceof vscode.TabInputTextDiff && input.modified.scheme.startsWith("_claude");

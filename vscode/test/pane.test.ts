@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
-import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import type { Bucket } from "../src/ledger.ts";
 import type { NotebookContent } from "../src/noteList.ts";
 import type { Note } from "../src/notes.ts";
-import { paneOf, readDays, readNotify, type Facts } from "../src/pane.ts";
-import { branchOf } from "../src/projects.ts";
+import { paneOf, readDays, readNotify, readSeconds, type Facts } from "../src/pane.ts";
 import { isBlank, type Row } from "../src/rows.ts";
 import { shareId, type Share } from "../src/notebook.ts";
 
@@ -21,7 +18,7 @@ const row = (root: string, title: string, bucket: Bucket, minutes: number, more 
   at: 100 * MIN - minutes * MIN,
   entry: { agent: { cwd: root, kind: "interactive", startedAt: 0, ...more }, bucket, since: 100 * MIN - minutes * MIN } as Row["entry"],
 });
-const empty: NotebookContent = { notes: [], shares: [], groups: {}, projects: [], running: [] };
+const empty: NotebookContent = { notes: [], shares: [], groups: {}, running: [] };
 const facts = (rows: Row[], notebook: Partial<NotebookContent> = {}, more: Partial<Facts> = {}): Facts => ({
   rows,
   archived: [],
@@ -29,7 +26,7 @@ const facts = (rows: Row[], notebook: Partial<NotebookContent> = {}, more: Parti
   chosen: [],
   here: undefined,
   old: [],
-  branchOf: () => "main",
+  folderOf: () => ({ isGone: false, branch: "main" }),
   notifyOf: (root) => (root === "/p/blog" ? "off" : "all"),
   now: 100 * MIN,
   archiveAfter: 14,
@@ -73,6 +70,12 @@ test("chats of projects that aren't listed say where they are", () => {
   assert.deepEqual(pane.sections.flatMap((s) => s.projects.flatMap((p) => p.chats)), []);
 });
 
+test("a project whose folder is gone says so, also when its container runs", () => {
+  const folderOf = (root: string) => ({ isGone: root === "/p/disk", branch: "main" });
+  const f = facts([], { running: ["/p/disk"] }, { chosen: ["/p/shop", "/p/disk"], folderOf });
+  assert.deepEqual(projectsOf(f).map((p) => [p.name, p.place]), [["disk", "not found"], ["shop", "main"]]);
+});
+
 test("a chat that failed says so", () => {
   const failed = row("/p/shop", "x", "finished", 0, { sessionId: "s1" });
   failed.entry.failed = true;
@@ -108,22 +111,11 @@ test("only takes notification settings it knows", () => {
   assert.equal(readNotify(undefined, "all"), "all");
 });
 
-test("reads the branch without running git", () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "collie-branch-"));
-  after(() => fs.rmSync(tmp, { recursive: true }));
-  assert.equal(branchOf(tmp), "");
-  fs.mkdirSync(path.join(tmp, "real"));
-  fs.writeFileSync(path.join(tmp, "real", "HEAD"), "ref: refs/heads/feature/x\n");
-  fs.writeFileSync(path.join(tmp, ".git"), "gitdir: real\n");
-  assert.equal(branchOf(tmp), "feature/x");
-  fs.writeFileSync(path.join(tmp, "real", "HEAD"), "0123456789abcdef\n");
-  assert.equal(branchOf(tmp), "0123456");
-});
-
 test("a chat that nobody has written in is left out", () => {
   assert.equal(isBlank(row("/p/shop", "shop-4f", "quiet", 1)), true);
   assert.equal(isBlank(row("/p/shop", "Fix the cart", "quiet", 1)), false);
   assert.equal(isBlank(row("/p/shop", "shop-4f", "working", 1)), false);
+  assert.equal(isBlank({ ...row("/p/shop", "Fix the cart", "quiet", 1), isEmpty: true }), true, "after /clear");
 });
 
 test("a chat in a container that nobody has written in is blank too", () => {
@@ -153,6 +145,14 @@ test("a project lists its quiet chats by when something was last said, running o
   assert.deepEqual([name, root], ["id of newer", "/p/shop"]);
 });
 
+test("a number of seconds that makes no sense counts as the usual one, and never as no pause at all", () => {
+  assert.deepEqual([10, 1, 0, -5, "fast", null, undefined].map(readSeconds), [10, 1, 1, 1, 3, 3, 3]);
+});
+
 test("a number of days that makes no sense counts as the usual one", () => {
   assert.deepEqual([readDays(30), readDays(0), readDays(-1), readDays("7")], [30, 0, 14, 14]);
+});
+
+test("how often Collie looks is a number of seconds that makes sense", () => {
+  assert.deepEqual([5, 0.1, 1e10, "5s", NaN, undefined].map(readSeconds), [5, 1, 60, 3, 3, 3]);
 });

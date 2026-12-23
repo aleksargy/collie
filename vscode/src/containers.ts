@@ -6,7 +6,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { parseAgents, type Agent } from "./agents.ts";
 import { childEnv, isProgram, searchPath } from "./claude.ts";
+import { withDetails } from "./host.ts";
 import { isInside } from "./projects.ts";
+import { endingOf, parse, type Ending } from "./transcripts.ts";
 
 export interface Container {
   id: string;
@@ -19,7 +21,10 @@ export interface Container {
 
 const DOCKER_DIRS = [path.join(os.homedir(), ".docker", "bin"), "/Applications/Docker.app/Contents/Resources/bin"];
 export const FOLDER_LABEL = "devcontainer.local_folder";
+/** The longest break before Collie asks again what gave no answer. */
 const RETRY_MS = 30_000;
+/** For so long, the last answer counts if there is no new one. */
+const KEEP_MS = 60_000;
 
 export function findDocker(dirs = [searchPath(), ...DOCKER_DIRS].join(path.delimiter)): string | undefined {
   const exe = process.platform === "win32" ? "docker.exe" : "docker";
@@ -39,51 +44,73 @@ export function docker(program: string, args: string[], timeout = 5_000): Promis
 /** Reads the agents of every running dev container. What goes wrong here never holds up the rest of the list. */
 export class ContainerAgents {
   private readonly containers = new Map<string, Container>();
-  private readonly last = new Map<string, { agents: Agent[]; at: number }>();
-  private readonly retryAt = new Map<string, number>();
+  /** What docker and each container said last. */
+  private running: { containers: Container[]; at: number } = { containers: [], at: 0 };
+  private readonly agents = new Map<string, { list: Agent[]; at: number }>();
+  /** The last time that someone asked docker. */
+  private question: { answer: Promise<Container[] | undefined>; at: number } | undefined;
+  private readonly failing = new Map<string, { since: number; retryAt: number }>();
   private readonly report: (problem: string) => void;
 
   constructor(report: (problem: string) => void) {
     this.report = report;
   }
 
-  /** The dev containers that are running. */
-  async open(program: string, now: number): Promise<Container[]> {
-    return (await this.unlessItJustFailed("docker", now, () => this.running(program))) ?? [];
+  /** The dev containers that are running. An answer that docker gave after `since` will do. */
+  async open(program: string, now: number, since = now): Promise<Container[]> {
+    return (await this.askDocker(program, now, since)) ?? this.lastOpen(now);
   }
 
   async list(program: string, now: number): Promise<Agent[]> {
-    const lists = (await this.open(program, now)).map(async (c) => {
-      const agents = await this.unlessItJustFailed(c.id, now, () => ask(program, c));
-      if (agents) this.last.set(c.id, { agents, at: now });
-      const last = this.last.get(c.id);
-      return last && now - last.at < RETRY_MS * 2 ? last.agents : [];
+    const running = await this.askDocker(program, now, now);
+    const lists = (running ?? this.lastOpen(now)).map(async (c) => {
+      const agents = running && (await this.unlessItFails(c.id, now, () => ask(program, c)));
+      if (agents) this.agents.set(c.id, { list: agents, at: now });
+      const last = this.agents.get(c.id);
+      return last && now - last.at < KEEP_MS ? last.list : [];
     });
     return (await Promise.all(lists)).flat();
   }
 
-  /** Docker may be closed, or a container may have no claude. Asking again every few seconds would be a waste. */
-  private async unlessItJustFailed<T>(what: string, now: number, work: () => Promise<T>): Promise<T | undefined> {
-    if (now < (this.retryAt.get(what) ?? 0)) return undefined;
+  private lastOpen(now: number): Container[] {
+    return now - this.running.at < KEEP_MS ? this.running.containers : [];
+  }
+
+  /** Undefined if docker doesn't answer. */
+  private askDocker(program: string, now: number, since: number): Promise<Container[] | undefined> {
+    if (!this.question || this.question.at < since) this.question = { answer: this.unlessItFails("docker", now, () => this.ps(program, now)), at: now };
+    return this.question.answer;
+  }
+
+  /**
+   * One failure can be a hiccup, so the next round asks again. But docker may be closed, or a container may have no
+   * claude, and then asking every few seconds would be a waste. So the breaks get as long as it has been failing.
+   */
+  private async unlessItFails<T>(what: string, now: number, work: () => Promise<T>): Promise<T | undefined> {
+    const before = this.failing.get(what);
+    if (before && now < before.retryAt) return undefined;
     try {
       const result = await work();
-      this.retryAt.delete(what);
+      this.failing.delete(what);
       return result;
     } catch (e) {
-      if (!this.retryAt.has(what)) this.report(`${what === "docker" ? what : `Container ${what}`}: ${(e as Error).message}`);
-      this.retryAt.set(what, now + RETRY_MS);
+      if (!before) this.report(`${what === "docker" ? what : `Container ${what}`}: ${(e as Error).message}`);
+      const since = before?.since ?? now;
+      this.failing.set(what, { since, retryAt: now + Math.min(now - since, RETRY_MS) });
       return undefined;
     }
   }
 
-  private async running(program: string): Promise<Container[]> {
+  private async ps(program: string, now: number): Promise<Container[]> {
     const ids = (await docker(program, ["ps", "-q", "--filter", `label=${FOLDER_LABEL}`])).split(/\s+/).filter(Boolean);
     const fresh = ids.filter((id) => !this.containers.has(id));
     if (fresh.length) {
       const details = JSON.parse(await docker(program, ["inspect", ...fresh])) as unknown[];
       fresh.forEach((id, i) => this.containers.set(id, readContainer(id, details[i])));
     }
-    return ids.map((id) => this.containers.get(id)!);
+    const containers = ids.map((id) => this.containers.get(id)!);
+    this.running = { containers, at: now };
+    return containers;
   }
 }
 
@@ -126,9 +153,12 @@ function remoteUser(labels: Record<string, string>): string | undefined {
   return last("remoteUser") ?? last("containerUser");
 }
 
-// The claude command if there is one, else the copy in the Claude Code extension that VS Code put there.
+// The claude command if there is one, else the copy in the Claude Code extension that VS Code put there. What Claude
+// Code's files say about its processes comes first, a line for each, see host.ts. And before that, the time.
 const ASK = `
 PATH="$PATH:$HOME/.local/bin:/usr/local/share/nvm/current/bin"
+echo "now $(date +%s)"
+awk 1 "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/sessions/*.json 2>/dev/null
 for c in "$(command -v claude)" $(ls -t "$HOME"/.vscode-server/extensions/anthropic.claude-code-*/resources/native-binary/claude 2>/dev/null); do
   if [ -x "$c" ] && out=$("$c" agents --json --all 2>/dev/null); then printf '%s' "$out"; exit 0; fi
 done
@@ -136,14 +166,40 @@ echo "found no claude in there that can list its agents" >&2
 exit 1`;
 
 async function ask(program: string, c: Container): Promise<Agent[]> {
-  const agents = parseAgents(await docker(program, ["exec", "-u", c.user, c.id, "sh", "-c", ASK]));
-  return agents.map((a) => ({ ...a, cwd: toHost(a.cwd, c), container: c }));
+  const output = await docker(program, ["exec", "-u", c.user, c.id, "sh", "-c", ASK]);
+  const late = lateness(output, Date.now());
+  const abouts = output.split("\n").filter((line) => line.startsWith("{")).map(parse);
+  // Containers can share a ~/.claude. Then each lists the background agents of all of them, but only its own have a process.
+  const own = parseAgents(output).filter((a) => a.pid !== undefined || isInMount(a.cwd, c));
+  return own.map((a) => {
+    const about = abouts.find(({ pid, sessionId }) => pid === a.pid && sessionId === a.sessionId);
+    const { statusAt, ...agent } = withDetails({ ...a, cwd: toHost(a.cwd, c), container: c }, about ?? {});
+    return { ...agent, startedAt: a.startedAt + late, ...(statusAt === undefined ? {} : { statusAt: statusAt + late }) };
+  });
 }
+
+/** How far the container's clock is behind this computer's, in milliseconds. After a Mac has slept, that can be a lot. */
+export function lateness(output: string, now: number): number {
+  const time = Number(/^now (\d+)$/m.exec(output)?.[1]) * 1000;
+  // It says only full seconds, and the answer takes a moment.
+  return Math.abs(now - time) > 5000 ? now - time : 0;
+}
+
+const isInMount = (dir: string, c: Container) => !path.posix.relative(c.mount, dir).startsWith("..");
 
 /** A folder in the container, as this computer knows it. */
 export function toHost(dir: string, c: Container): string {
-  const rel = path.posix.relative(c.mount, dir);
-  return rel.startsWith("..") ? c.folder : path.join(c.folder, rel);
+  return isInMount(dir, c) ? path.join(c.folder, path.posix.relative(c.mount, dir)) : c.folder;
+}
+
+/** How the last turn of a chat in the container ended. */
+export async function endingInside(program: string, c: Container, session: string): Promise<Ending | undefined> {
+  const script = `tail -c 131072 "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/"$1.jsonl"`;
+  try {
+    return endingOf((await docker(program, ["exec", "-u", c.user, c.id, "sh", "-c", script, "sh", session])).split("\n"));
+  } catch {
+    return { outcome: "open", at: Date.now() }; // the container has stopped, and the chat with it
+  }
 }
 
 /** The container's processes as "pid parent" lines, like `ps`, which small images don't have. */

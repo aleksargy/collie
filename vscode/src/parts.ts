@@ -10,6 +10,7 @@ import type { RoomForFiles } from "./layout.ts";
 import type { Navigation } from "./navigation.ts";
 import type { NotebookPane } from "./notebookPane.ts";
 import type { Notifications } from "./notifications.ts";
+import type { OpenFiles } from "./openFiles.ts";
 import type { OneWindow } from "./oneWindow.ts";
 import type { ProjectList } from "./projectList.ts";
 import type { Reading } from "./reading.ts";
@@ -17,6 +18,7 @@ import type { Settings } from "./settings.ts";
 import type { SetUp } from "./setUp.ts";
 import type { Shared } from "./shared.ts";
 import type { Stage } from "./stage.ts";
+import type { Terminals } from "./terminals.ts";
 import type { Windows } from "./windows.ts";
 
 export interface Parts {
@@ -32,6 +34,8 @@ export interface Parts {
   /** Collie's window, or what it will be. */
   one: OneWindow;
   readonly stage: Stage;
+  readonly terminals: Terminals;
+  readonly openFiles: OpenFiles;
   readonly room: RoomForFiles;
   readonly chats: Chats;
   readonly chatPane: ChatPane;
@@ -54,4 +58,6 @@ export interface Parts {
   failed(e: unknown): void;
   /** From now on, Collie reads and writes nothing by itself any more. */
   stop(): void;
+  /** Takes that back. */
+  start(): void;
 }

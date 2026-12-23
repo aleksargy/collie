@@ -3,19 +3,11 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
 import type { Agent } from "./agents.ts";
+import { BEFORE, ChangeLists, isCollies, type ListTab, type Place } from "./changeLists.ts";
 import { Changes, type Change } from "./changes.ts";
 import type { Parts } from "./parts.ts";
 import { projectOf } from "./projects.ts";
 import { titleIn } from "./transcripts.ts";
-
-/** Addresses of files as they were before an agent changed them. */
-const BEFORE = "collie-before";
-
-/** A file that a chat changed. */
-interface FileNode {
-  change: Change;
-  uri: vscode.Uri;
-}
 
 /** The chat that changed some files. */
 export interface Author {
@@ -27,15 +19,17 @@ export interface Author {
 export class ChangedFiles implements vscode.Disposable {
   private readonly collie: Parts;
   private readonly changes = new Changes();
-  /** The chats whose changes are or were on show here. */
-  private readonly authors = new Map<string, Author>();
+  private readonly lists = new ChangeLists();
+  /** Says that a left side is out of date. */
+  private readonly outOfDate = new vscode.EventEmitter<vscode.Uri>();
   private readonly disposables: vscode.Disposable[];
 
   constructor(collie: Parts) {
     this.collie = collie;
-    this.disposables = [
-      vscode.workspace.registerTextDocumentContentProvider(BEFORE, { provideTextDocumentContent: (uri) => this.textBefore(uri) }),
-    ];
+    const provider = { onDidChange: this.outOfDate.event, provideTextDocumentContent: (uri: vscode.Uri) => this.lists.textBefore(String(uri)) };
+    this.disposables = [this.outOfDate, vscode.workspace.registerTextDocumentContentProvider(BEFORE, provider)];
+    // VS Code brought these back, but not what was in the files before.
+    void close(listTabs().filter((t) => isCollies(about(t))));
   }
 
   dispose(): void {
@@ -52,20 +46,10 @@ export class ChangedFiles implements vscode.Disposable {
     const agent: Agent = { cwd: root, kind: "interactive", startedAt: 0, sessionId: name };
     if (!one.isInContainer(root)) return { key: name, title, agent };
     const docker = this.collie.docker();
-    const container = docker && (await containers.open(docker, Date.now())).find((c) => c.folder === root);
+    const container = docker && (await containers.open(docker, Date.now())).find((c) => projectOf(c.folder).root === root);
     if (container) return { key: name, title, agent: { ...agent, container } };
     void vscode.window.showInformationMessage(`Collie can only tell what “${title}” changed while the dev container of ${projectOf(root).name} is running.`);
     return undefined;
-  }
-
-  private async filesOf(author: Author): Promise<FileNode[]> {
-    try {
-      const changes = await this.changes.of(author.key, author.agent);
-      return changes.map((change) => ({ change, uri: this.uriOf(author, change) }));
-    } catch (e) {
-      this.collie.log.warn(`No list of files for “${author.title}”: ${(e as Error).message}`);
-      return [];
-    }
   }
 
   /** The file as this window knows it, so that it opens like any other file of the project. */
@@ -79,17 +63,16 @@ export class ChangedFiles implements vscode.Disposable {
     return vscode.Uri.from({ scheme: BEFORE, path: vscode.Uri.file(change.file).path, query: key });
   }
 
-  private async textBefore(uri: vscode.Uri): Promise<string> {
-    const author = this.authors.get(uri.query);
-    const files = author ? await this.filesOf(author) : [];
-    return files.find((f) => this.uriBefore(author!, f.change).path === uri.path)?.change.before ?? "";
+  /** Which chat and which file an address in an open list belongs to. The right side of a list has the file's own address. */
+  placeOf(uri: vscode.Uri): Place | undefined {
+    const rank = (t: vscode.Tab) => (t.isActive ? (t.group.isActive ? 2 : 1) : 0);
+    return this.lists.find(String(uri), listTabs().sort((a, b) => rank(b) - rank(a)).map(about));
   }
 
   async show(author: Author): Promise<void> {
-    this.authors.set(author.key, author);
-    const all = await this.filesOf(author);
-    const files = all.filter((f) => f.change.before !== undefined);
-    const unknown = all.filter((f) => f.change.before === undefined).map((f) => path.basename(f.change.file));
+    const changes = await this.changes.of(author.key, author.agent);
+    const files = changes.filter((c) => c.before !== undefined).map((change) => ({ change, now: this.uriOf(author, change), before: this.uriBefore(author, change) }));
+    const unknown = changes.filter((c) => c.before === undefined).map((c) => path.basename(c.file));
     if (unknown.length) {
       void vscode.window.showInformationMessage(
         `Collie can't show what changed in ${unknown.join(", ")}, because there is no earlier version to compare with.`,
@@ -98,11 +81,40 @@ export class ChangedFiles implements vscode.Disposable {
       void vscode.window.showInformationMessage(`“${author.title}” left no changed files.`);
     }
     if (!files.length) return;
-    const list = files.map(({ change, uri }) => [
-      uri,
-      change.kind === "new" ? undefined : this.uriBefore(author, change),
-      change.kind === "deleted" ? undefined : uri,
-    ]);
-    await vscode.commands.executeCommand("vscode.changes", `Changes by “${author.title}”`, list);
+    const old = listTabs().filter((t) => this.lists.authorIn(about(t)) === author.key);
+    const name = this.lists.add(author, files.map(({ change, now, before }) => ({ change, now: String(now), before: String(before) })));
+    for (const { before } of files) this.outOfDate.fire(before);
+    await Promise.all(files.map((f) => readAgain(f.now).catch(() => {}))); // some are gone
+    const list = files.map(({ change: { kind }, now, before }) => [now, kind === "new" ? undefined : before, kind === "deleted" ? undefined : now]);
+    await vscode.commands.executeCommand("vscode.changes", name, list);
+    await close(old);
   }
+}
+
+/** The open tabs with changes in many files. */
+const listTabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => diffsIn(t));
+const about = (tab: vscode.Tab): ListTab => ({ label: tab.label, left: diffsIn(tab)!.map((d) => String(d.original)) });
+
+/** VS Code has a class for a list of changes, but doesn't say so in its types yet. */
+export function diffsIn({ input }: vscode.Tab): vscode.TabInputTextDiff[] | undefined {
+  return (input as { textDiffs?: vscode.TabInputTextDiff[] } | undefined)?.textDiffs;
+}
+
+/** Those that are still open. */
+async function close(tabs: vscode.Tab[]): Promise<void> {
+  const open = vscode.window.tabGroups.all.flatMap((g) => g.tabs);
+  await vscode.window.tabGroups.close(tabs.filter((t) => open.includes(t)), true);
+}
+
+/**
+ * VS Code only watches the files of the project on show. Of a file that Claude Code's extension had opened before a chat in
+ * another project changed it, VS Code still has the old text, and would show that in the list. It reads a file again
+ * when someone asks for it in another encoding, so ask for one that reads the same, and then for the right one.
+ */
+async function readAgain(uri: vscode.Uri): Promise<void> {
+  const known = vscode.workspace.textDocuments.find((d) => String(d.uri) === String(uri)) as (vscode.TextDocument & { encoding?: string }) | undefined;
+  if (!known?.encoding || known.isDirty) return; // before 1.100, VS Code couldn't do it
+  const { encoding } = known;
+  const read = vscode.workspace.openTextDocument as (uri: vscode.Uri, how: { encoding: string }) => Thenable<unknown>;
+  for (const e of [encoding === "utf8bom" ? "utf8" : "utf8bom", encoding]) await read(uri, { encoding: e });
 }

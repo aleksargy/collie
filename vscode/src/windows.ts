@@ -37,6 +37,7 @@ export class Windows {
 
   /** The project this window is for. A window with several projects isn't for any one of them. */
   get here(): string | undefined {
+    if (this.collie.stage.isHere) return this.collie.stage.root;
     return projectOfWindow({ folders: this.folders, ...(this.place === undefined ? {} : { place: this.place }) });
   }
 
@@ -135,13 +136,14 @@ export class Windows {
 
   /** Another window sent the person here, or they clicked a notification of the Mac. */
   checkInbox(): void {
-    const { shared, navigation } = this.collie;
+    const { shared, navigation, notifications } = this.collie;
     // Claude Code opens a chat in whichever window has the focus, so wait until that is this one.
     if (!vscode.window.state.focused || !this.isReady) return;
     const now = Date.now();
     const isDeaf = now < this.deafUntil;
-    const messages = [shared.receive(process.pid, now), !isDeaf && this.here && shared.receive(this.here, now), shared.takeClick(now)];
+    const messages = [shared.receive(process.pid, now), !isDeaf && this.here && shared.receive(this.here, now)];
     for (const m of messages) if (m) navigation.obey(m).catch((e) => this.collie.failed(e));
+    notifications.checkClick(now).catch((e) => this.collie.failed(e));
   }
 
   // Before something stops the chats in this window

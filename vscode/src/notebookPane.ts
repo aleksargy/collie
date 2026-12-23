@@ -5,11 +5,12 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import type { Container } from "./containers.ts";
-import { groupOf, mayShare, readGroups, renamed, withGroup, without, withProject, type Groups } from "./groups.ts";
+import { groupOf, mayShare, renamed, withGroup, without, withProject, withThoseLeaving, type Groups } from "./groups.ts";
 import { Notebook, type Share } from "./notebook.ts";
-import { isNearlyFull, notesDirOf, readNotes, removeNote, rootOf, type Reading } from "./notes.ts";
+import { entryOf, isNearlyFull, notesDirOf, readNotes, removeNote, rootOf, type Reading } from "./notes.ts";
 import { idOfNote, isOutOfDate, notesIn, titleOfNote, type NotebookContent, type NoteNode } from "./noteList.ts";
 import { projectOf } from "./projects.ts";
+import type { Settings } from "./settings.ts";
 
 /** Addresses of notes that this window can't open as a file, because they are in another container. */
 const NOTE = "collie-note";
@@ -21,6 +22,7 @@ export interface Surroundings {
   /** Where Collie keeps what is shared. */
   folder: string;
   log: vscode.LogOutputChannel;
+  settings: Settings;
   /** See `Win.place`. */
   place: string | undefined;
   containers: () => Promise<Container[]>;
@@ -28,8 +30,8 @@ export interface Surroundings {
   openFolders: () => string[];
   /** Is the pane in view? */
   isWatched: () => boolean;
-  /** The notes were read again. */
-  onRead: () => void;
+  /** The notes were read again, or someone gets one that didn't have it. */
+  onChange: () => void;
   /** One window looks after the notes while nobody has the pane open. */
   isSpeaker: () => boolean;
 }
@@ -49,7 +51,7 @@ export class NotebookPane implements vscode.Disposable {
 
   constructor(around: Surroundings) {
     this.around = around;
-    this.notebook = new Notebook(around.folder);
+    this.notebook = new Notebook(around.folder, (share, root) => this.sayKept(share, root));
     this.disposables = [
       this.textChanged,
       vscode.commands.registerCommand("collie.newGroup", () => this.act(() => this.newGroup([]))),
@@ -60,23 +62,26 @@ export class NotebookPane implements vscode.Disposable {
     ];
   }
 
-  /** Does what someone clicked, and reads the notes again. */
-  private async act(run: () => Promise<void>): Promise<void> {
+  /** Does what someone clicked, and reads the notes again. Undefined if it didn't work. */
+  private async act<T>(run: () => Promise<T>): Promise<T | undefined> {
+    let result: T | undefined;
     try {
-      await run();
+      result = await run();
+      this.around.onChange(); // reading takes a moment
     } catch (e) {
       this.around.log.error(e as Error);
       void vscode.window.showErrorMessage(`That didn't work: ${(e as Error).message}`);
     }
     await this.refresh();
+    return result;
   }
 
   dispose(): void {
     for (const d of this.disposables) d.dispose();
   }
 
-  get groups(): Groups {
-    return readGroups(vscode.workspace.getConfiguration("collie").get("groups"), os.homedir());
+  private get groups(): Groups {
+    return this.around.settings.groups;
   }
 
   /** How many notes are shared. */
@@ -99,35 +104,38 @@ export class NotebookPane implements vscode.Disposable {
     if (isDue) void this.refresh();
   }
 
-  /** Reads all notes, and then does what is left to do for the shared ones. */
-  refresh(): Promise<void> {
+  /** Reads all notes, and then does what is left to do for the shared ones. `anew`: also those that haven't changed. */
+  refresh(anew = false): Promise<void> {
     // A reading that has already begun may have missed what just changed, so don't settle for that one.
     this.waiting++;
-    this.reading = this.reading.then(() => this.readAll()).finally(() => void this.waiting--);
+    this.reading = this.reading.then(() => this.readAll(anew)).finally(() => void this.waiting--);
     return this.reading;
   }
 
-  private async readAll(): Promise<void> {
+  private async readAll(anew: boolean): Promise<void> {
     try {
       const before = this.notebook.all();
       this.containers = await this.around.containers();
       const sides = [undefined, ...this.containers];
-      const readings = (await Promise.all(sides.map((c) => this.readOne(c)))).filter((r) => r !== undefined);
+      const readings = (await Promise.all(sides.map((c) => this.readOne(c, anew)))).filter((r) => r !== undefined);
       for (const id of this.read.keys()) if (!sides.some((c) => (c?.id ?? "") === id)) this.read.delete(id);
       await this.notebook.noticeDeleted(before, readings, this.containers);
-      await this.notebook.catchUp(this.containers, (a, b) => mayShare(this.groups, a, b));
+      await this.notebook.catchUp(this.containers, this.allowed);
       if (readings.length === sides.length) this.lastProblem = "";
+      this.around.onChange();
     } catch (e) {
       this.problem((e as Error).message);
+    } finally {
+      this.readAt = Date.now();
     }
-    this.readAt = Date.now();
-    this.around.onRead();
   }
 
-  private async readOne(c: Container | undefined): Promise<Reading | undefined> {
+  private readonly allowed = (from: string, to: string) => mayShare(this.groups, from, to);
+
+  private async readOne(c: Container | undefined, anew: boolean): Promise<Reading | undefined> {
     const key = c?.id ?? "";
     try {
-      const fresh = await readNotes(c, this.read.get(key)?.sum);
+      const fresh = await readNotes(c, anew ? "" : this.read.get(key)?.sum);
       if (fresh) {
         this.read.set(key, fresh);
         for (const d of vscode.workspace.textDocuments) if (d.uri.scheme === NOTE) this.textChanged.fire(d.uri);
@@ -149,7 +157,6 @@ export class NotebookPane implements vscode.Disposable {
       notes: this.readings().flatMap((r) => r.notes),
       shares: this.notebook.all(),
       groups: this.groups,
-      projects: this.openProjects(),
       running: [...new Set(this.containers.map((c) => projectOf(c.folder).root))],
     };
   }
@@ -169,16 +176,16 @@ export class NotebookPane implements vscode.Disposable {
   shareWith(root: string, id: string, to: string, on: boolean): Promise<void> {
     return this.act(async () => {
       const node = this.find(root, id);
-      const { note, share } = node;
       if (!on) {
-        if (share) await this.notebook.unshare(share.id, [to], this.containers);
+        await this.notebook.unshare(id, [to], this.containers);
         this.around.log.info(`“${titleOfNote(node)}” from ${root} is no longer shared with ${to}`);
         return;
       }
-      if (!note) throw new Error("the original of this note isn't there");
-      if (!mayShare(this.groups, root, to)) throw new Error("these projects aren't in the same group");
-      await this.put(note, [...new Set([...(share?.to ?? []), to])]);
-      this.warnIfFull(note.title, [to]);
+      if (!node.note) throw new Error("the original of this note isn't there");
+      if (!this.allowed(root, to)) throw new Error("these projects aren't in the same group");
+      await this.put(node.note, [to]);
+      this.around.log.info(`“${titleOfNote(node)}” from ${root} is now shared with ${to}`);
+      this.warnIfFull(node.note.title, [to]);
     });
   }
 
@@ -194,22 +201,23 @@ export class NotebookPane implements vscode.Disposable {
   updateAll(root: string): Promise<void> {
     return this.act(async () => {
       for (const { note, share } of notesIn(this.content(), root).filter(isOutOfDate)) {
-        await this.put(note!, share!.to);
+        await this.put(note!, []);
+        this.around.log.info(`Everyone who has “${note!.title}” from ${root} has it as it is now`);
         this.warnIfFull(note!.title, share!.to);
       }
     });
   }
 
-  leaveGroup(root: string): Promise<void> {
-    return this.act(async () => {
-      if (groupOf(this.groups, root) !== undefined) await this.setGroups(withProject(this.groups, root, undefined));
-    });
+  /** False if the person would rather go on sharing a note that goes with it. */
+  async leaveGroups(roots: string[]): Promise<boolean> {
+    if (roots.every((r) => groupOf(this.groups, r) === undefined)) return true;
+    const next = roots.reduce((groups, r) => withProject(groups, r, undefined), this.groups);
+    return (await this.act(() => this.setGroups(next))) ?? false;
   }
 
-  /** What there is to do with a group. */
-  /** The projects of a removed group stay. */
-  changeGroup(group: string, how: "chooseProjects" | "renameGroup" | "removeGroup"): Promise<void> {
-    return this.act(() => {
+  /** What there is to do with a group. The projects of a removed group stay. */
+  async changeGroup(group: string, how: "chooseProjects" | "renameGroup" | "removeGroup"): Promise<void> {
+    await this.act(async () => {
       if (how === "removeGroup") return this.setGroups(without(this.groups, group));
       return how === "renameGroup" ? this.renameGroup(group) : this.chooseProjects(group, this.groups[group] ?? []);
     });
@@ -255,16 +263,23 @@ export class NotebookPane implements vscode.Disposable {
     return this.read.get(id)?.reading.notes.find((n) => n.dir === dir && n.file === file)?.text ?? "";
   }
 
-  /** Every project Claude has worked in. The ones you have open come first. */
+  /** Every project on the list, and every one that Claude has worked in. The ones you have open come first. */
   private allProjects(): string[] {
     const used = (this.read.get("")?.reading.dirs ?? []).flatMap((d) => rootOf(d) ?? []).sort((a, b) => projectOf(a).name.localeCompare(projectOf(b).name));
-    const all = [...this.openProjects(), ...Object.values(this.groups).flat(), ...used];
+    const { projects } = this.around.settings;
+    const all = [...this.openProjects(), ...projects, ...Object.values(this.groups).flat(), ...used];
     return [...new Set(all)].filter((r) => r !== os.homedir() && fs.existsSync(r));
   }
 
-  private async put(note: NonNullable<NoteNode["note"]>, to: string[]): Promise<void> {
-    await this.notebook.share(note, to, new Date().toLocaleDateString("en-CA"), this.containers);
-    this.around.log.info(`“${note.title}” from ${note.root} is now shared with: ${to.join(", ") || "nobody"}`);
+  /** Everyone who has the note gets it as it is now, and so do these projects. */
+  private put(note: NonNullable<NoteNode["note"]>, more: string[]): Promise<void> {
+    return this.notebook.share(note, more, new Date().toLocaleDateString("en-CA"), this.containers, this.allowed);
+  }
+
+  private sayKept({ title }: Share, root: string): void {
+    const { name } = projectOf(root);
+    this.around.log.info(`The copy of “${title}” in ${root} had been changed there, so it stays as a note of its own`);
+    void vscode.window.showInformationMessage(`“${title}” was changed in ${name} after you shared it. ${name} keeps that version, as “${title} (changed here)”.`);
   }
 
   private warnIfFull(title: string, to: string[]): void {
@@ -280,11 +295,12 @@ export class NotebookPane implements vscode.Disposable {
   private async delete({ root, note, share }: NoteNode): Promise<void> {
     if (!note) return;
     const copies = share ? ` The copies in ${share.to.map((r) => projectOf(r).name).join(", ")} go too.` : "";
-    const detail = `Claude won't know this in ${projectOf(root).name} any more.${copies} You can't undo this.`;
+    const detail = `Its file is ${note.file}. Claude won't know this in ${projectOf(root).name} any more.${copies} You can't undo this.`;
     const go = "Delete";
     if ((await vscode.window.showWarningMessage(`Delete the note “${note.title}”?`, { modal: true, detail }, go)) !== go) return;
     if (share) await this.notebook.unshare(share.id, share.to, this.containers);
-    await removeNote(note.container, note.dir, note.file);
+    const list = this.read.get(note.container?.id ?? "")?.reading.lists.get(note.dir) ?? "";
+    await removeNote(note.container, note.dir, note.file, entryOf(list, note.file).line);
     this.around.log.info(`Deleted “${note.title}” from ${root}`);
   }
 
@@ -295,7 +311,7 @@ export class NotebookPane implements vscode.Disposable {
     const { name } = projectOf(root);
     const now = groupOf(groups, root);
     const others = Object.keys(groups).filter((g) => g !== now);
-    const items: (vscode.QuickPickItem & { run: () => Promise<void> })[] = [
+    const items: (vscode.QuickPickItem & { run: () => Promise<unknown> })[] = [
       ...others.map((g) => ({
         label: g,
         description: groups[g]!.map((r) => projectOf(r).name).join(", "),
@@ -352,8 +368,9 @@ export class NotebookPane implements vscode.Disposable {
     return name?.trim();
   }
 
-  /** Notes that would then be shared across groups are taken back first, if the person agrees. */
-  private async setGroups(next: Groups): Promise<void> {
+  /** Notes that would then be shared across groups are taken back first, if the person agrees. False if not. */
+  private async setGroups(next: Groups): Promise<boolean> {
+    const { settings } = this.around;
     const crossing = this.notebook.all().flatMap((share) => {
       const roots = share.to.filter((r) => mayShare(this.groups, share.root, r) && !mayShare(next, share.root, r));
       return roots.length ? [{ share, roots }] : [];
@@ -364,9 +381,12 @@ export class NotebookPane implements vscode.Disposable {
         `“${share.title}”, from ${share.from} to ${roots.map((r) => projectOf(r).name).join(", ")}`;
       const detail = `Notes can't be shared between a group and projects outside it. This would no longer be shared:\n\n${crossing.map(line).join("\n")}`;
       const text = crossing.length === 1 ? "This stops sharing a note" : `This stops sharing ${crossing.length} notes`;
-      if ((await vscode.window.showWarningMessage(text, { modal: true, detail }, go)) !== go) return;
+      if ((await vscode.window.showWarningMessage(text, { modal: true, detail }, go)) !== go) return false;
       for (const { share, roots } of crossing) await this.notebook.unshare(share.id, roots, this.containers);
     }
-    await vscode.workspace.getConfiguration("collie").update("groups", next, vscode.ConfigurationTarget.Global);
+    const projects = withThoseLeaving(settings.projects, this.groups, next);
+    if (projects.length > settings.projects.length) await settings.setProjects(projects);
+    await settings.setGroups(next);
+    return true;
   }
 }

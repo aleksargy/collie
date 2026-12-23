@@ -12,9 +12,9 @@ import * as path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { ALWAYS, CALM } from "./calm.ts";
 import { quote } from "./shell.ts";
-import { dirNameOf, notesDirOf } from "./notes.ts";
-import { defaultConfigDir } from "./projects.ts";
-import { isFromExtension, lastWordIn } from "./transcripts.ts";
+import { notesDirOf } from "./notes.ts";
+import { defaultConfigDir, dirNameOf } from "./projects.ts";
+import { isFromExtension, newestFirst } from "./transcripts.ts";
 
 const HOME = ".collie";
 const PREFIX = "window-";
@@ -29,6 +29,12 @@ const COPIES = "copies";
 const TERMINAL = "Project";
 /** The mark on a project that the person trusts. */
 const TRUSTED = "trusted";
+/** While this is there, new chats wait. It holds the id of the process that put it there, in case that one is gone. */
+const WAIT = "wait";
+/** Holds the id of the old chat that has started last. The time of this file and of the next one says when. */
+const RESUMED = "resumed";
+/** Written when a new chat starts. */
+const BEGUN = "begun";
 
 const PROGRAM = `#!/bin/sh
 # Written by Collie, which has the setting claudeCode.claudeProcessWrapper point here.
@@ -36,6 +42,9 @@ const PROGRAM = `#!/bin/sh
 # In all other windows this changes nothing.
 here=$(dirname "$0")
 [ . -ef "$here/${HOME}" ] || exec "$@"
+wait_for() {
+  while [ -e "$1/${WAIT}" ] && kill -0 "$(cat "$1/${WAIT}")" 2>/dev/null; do sleep 0.1; done
+}
 project=$here/open claude=$1 before= chat= sources=
 for arg; do
   shift
@@ -51,14 +60,23 @@ for arg; do
   esac
   before=$arg
   # Claude Code adds the project on show to every chat, also to those of other projects.
-  for p in "$here"/projects/*; do
-    [ "$arg" = "--add-dir=$(readlink "$p/folder")" ] && continue 2
-  done
+  case $arg in --add-dir=*)
+    for p in "$here"/projects/*; do
+      [ "$arg" = "--add-dir=$(readlink "$p/folder")" ] && continue 2
+    done ;;
+  esac
   set -- "$@" "$arg"
 done
 if [ "$chat" ]; then
+  echo "$chat" >"$here/${RESUMED}"
   for p in "$here"/projects/*; do [ -f "$p/chats/$chat.jsonl" ] && project=$p; done
+elif [ "$project" ]; then
+  : >"$here/${BEGUN}"
+  # While another project comes on show, it isn't clear yet which one a new chat is for.
+  wait_for "$here"
 fi
+# The project's container can still be starting.
+[ "$project" ] && wait_for "$project"
 [ -x "$project/start" ] || exec "$@"
 # A project's settings can run programs, so they are only for projects that the person trusts. Asking Claude Code
 # takes a moment, so Collie leaves a mark once it has.
@@ -177,6 +195,30 @@ export class OneWindow {
     else this.show(root);
   }
 
+  /** From now on new chats wait, or with `root` all chats of this project, until it is clear where they start. */
+  hold(root?: string): void {
+    fs.writeFileSync(root === undefined ? path.join(this.dir, WAIT) : this.waitFileOf(root), String(process.pid));
+  }
+
+  release(root?: string): void {
+    fs.rmSync(root === undefined ? path.join(this.dir, WAIT) : this.waitFileOf(root), { force: true });
+  }
+
+  waitFileOf(root: string): string {
+    return path.join(this.projectDir(root), WAIT);
+  }
+
+  /** When this old chat last started, unless another one has since. */
+  resumedAt(chat: string): number | undefined {
+    const file = path.join(this.dir, RESUMED);
+    return readFile(file)?.trim() === chat ? fs.statSync(file).mtimeMs : undefined;
+  }
+
+  /** When a new chat last started in this window. */
+  get begunAt(): number {
+    return fs.statSync(path.join(this.dir, BEGUN), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  }
+
   /** The script that starts Claude Code in the project. */
   startOf(root: string): string {
     return path.join(this.projectDir(root), "start");
@@ -201,10 +243,8 @@ export class OneWindow {
   /** The chats someone had in Claude Code's extension, and not in a terminal or a script. The newest comes first, after `last`. */
   *chatsIn(root: string, last?: string): Generator<string> {
     const dir = this.chatsOf(root);
-    const files = (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => f.endsWith(".jsonl"));
-    const time = (f: string) => (f === `${last}.jsonl` ? Infinity : (lastWordIn(path.join(dir, f)) ?? 0));
-    const at = new Map(files.map((f) => [f, time(f)]));
-    for (const f of files.sort((a, b) => at.get(b)! - at.get(a)!)) if (isFromExtension(path.join(dir, f))) yield f.slice(0, -".jsonl".length);
+    const files = (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => f.endsWith(".jsonl")).map((f) => path.join(dir, f));
+    for (const f of newestFirst(files, last && path.join(dir, `${last}.jsonl`))) if (isFromExtension(f)) yield path.basename(f, ".jsonl");
   }
 
   /** Whether its chats ran in a container the last time. */
@@ -220,6 +260,11 @@ export class OneWindow {
   private projectDir(root: string): string {
     return path.join(this.dir, "projects", createHash("sha256").update(root).digest("hex").slice(0, 16));
   }
+}
+
+/** Whether this is a program of Collie's for `claudeCode.claudeProcessWrapper`, maybe one that is long gone or from another computer. */
+export function isCollies(program: string): boolean {
+  return /[\\/]aleksargy\.collie[\\/]window-[0-9a-f]+[\\/]claude$/.test(program);
 }
 
 function writeProgram(file: string, text: string): void {

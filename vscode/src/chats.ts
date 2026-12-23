@@ -1,20 +1,23 @@
 // The chats of all projects: reads the list again and again, and sorts it for the pane.
 
-import * as fs from "node:fs";
 import * as path from "node:path";
-import { nameOf, type Agent } from "./agents.ts";
+import { isInterrupted, keyOf, nameOf, type Agent } from "./agents.ts";
 import { listAgents } from "./claude.ts";
-import { canArchive, isArchived, lastOf, step } from "./ledger.ts";
+import { endingInside } from "./containers.ts";
+import { withDetails } from "./host.ts";
+import { canArchive, isArchived, lastOf, step, toLookUp, type Move } from "./ledger.ts";
 import type { OldChat } from "./pane.ts";
 import type { Parts } from "./parts.ts";
-import { projectOf } from "./projects.ts";
+import { projectOf, transcriptOf } from "./projects.ts";
 import { isBlank, toRow, type Row } from "./rows.ts";
-import { lastWordIn, titleIn } from "./transcripts.ts";
+import { endingIn, isFromExtension, lastWordIn, titleIn, type Ending } from "./transcripts.ts";
 
 /** One failed reading shouldn't empty the list. */
 const HICCUP_MS = 30_000;
 /** How many chats that aren't running any more Collie looks for in a project. */
-const MOST_OLD = 100;
+const MOST_OLD = 500;
+/** To read them all can take a second. Claude Code's chat runs in the same process, so it gets a turn after so long. */
+const TURN_MS = 15;
 const DAY_MS = 24 * 60 * 60_000;
 
 export class Chats {
@@ -30,9 +33,14 @@ export class Chats {
   status: "ok" | "noClaude" | "error" = "ok";
   /** False while nobody could read the list. */
   isKnown = true;
-  private readonly collie: Pick<Parts, "log" | "settings" | "shared" | "containers" | "claudeCode" | "one" | "projectList" | "docker" | "redraw">;
-  /** The titles of old chats, by file and time. */
-  private readonly oldTitles = new Map<string, string>();
+  private readonly collie: Pick<Parts, "log" | "settings" | "shared" | "containers" | "claudeCode" | "one" | "projectList" | "docker" | "draw" | "redraw">;
+  /** What Collie found in the folders of the projects, running or not. */
+  private readonly inFolders = new Map<string, Omit<OldChat, "isArchived">[]>();
+  private isReadingFolders = false;
+  /** Who went into the archive and came out. */
+  private moves = new Map<string, Move>();
+  /** The first time that this window read the list. */
+  private openedAt: number | undefined;
   private lastProblem = "";
 
   constructor(collie: Chats["collie"]) {
@@ -62,7 +70,11 @@ export class Chats {
       try {
         const docker = this.collie.docker();
         const [here, inside] = await Promise.all([listAgents(claude), docker ? containers.list(docker, Date.now()) : []]);
-        const state = step(shared.state(), [...here, ...inside], Date.now());
+        const before = shared.state();
+        const agents = [...here.map((a) => withDetails(a)), ...inside];
+        const endings = await this.endingsOf(toLookUp(before, agents), docker);
+        const now = Date.now();
+        const state = step(before, agents, now, endings, (this.openedAt ??= now));
         shared.writeState(state);
         shared.tidy(Date.now(), state.entries);
         if (this.lastProblem !== "") log.info("Working again.");
@@ -76,6 +88,17 @@ export class Chats {
     return status;
   }
 
+  /** By key, for those where Collie can tell. */
+  private async endingsOf(agents: Agent[], docker: string | undefined): Promise<Map<string, Ending>> {
+    const endings = new Map<string, Ending>();
+    for (const agent of agents) {
+      const { container, sessionId = "" } = agent;
+      const ending = container ? docker && (await endingInside(docker, container, sessionId)) : endingIn(transcriptOf(agent));
+      if (ending) endings.set(keyOf(agent), ending);
+    }
+    return endings;
+  }
+
   private problem(text: string): void {
     if (text !== this.lastProblem) this.collie.log.error(text);
     this.lastProblem = text;
@@ -85,14 +108,16 @@ export class Chats {
   sort(): void {
     const { shared, projectList } = this.collie;
     const entries = this.isKnown ? (shared.state()?.entries ?? {}) : {};
+    this.moves = shared.moves();
     this.all = Object.entries(entries).map(([key, e]) => {
       const row = toRow(key, e, shared.seenAt(key), this.transcriptOf(e.agent));
-      return { ...row, at: lastOf(row.at, shared.moveOf(nameOf(e.agent))) };
+      return { ...row, at: lastOf(row.at, this.moves.get(nameOf(e.agent))) };
     });
     const listed = projectList.roots;
     const started = this.all.filter((r) => !isBlank(r));
     const own = started.filter((r) => listed.includes(r.root));
-    this.elsewhere = started.filter((r) => !listed.includes(r.root));
+    // Someone closed that other window themselves.
+    this.elsewhere = started.filter((r) => !listed.includes(r.root) && !isInterrupted(r.entry.agent));
     this.archived = own.filter((r) => canArchive(r.entry) && this.isArchived(nameOf(r.entry.agent), r.at));
     this.rows = own.filter((r) => !this.archived.includes(r));
   }
@@ -122,7 +147,7 @@ export class Chats {
 
   private isArchived(name: string, at: number): boolean {
     const { archiveAfter } = this.collie.settings;
-    return isArchived(at, this.collie.shared.moveOf(name), archiveAfter ? Date.now() - archiveAfter * DAY_MS : 0);
+    return isArchived(at, this.moves.get(name), archiveAfter ? Date.now() - archiveAfter * DAY_MS : 0);
   }
 
   /** `name` is as in `nameOf`. Names that Collie doesn't know are ignored, and so is a chat that is at work. */
@@ -136,26 +161,40 @@ export class Chats {
   // Those that aren't running any more
 
   old(roots: string[]): OldChat[] {
-    const { one, shared } = this.collie;
     const running = new Set(this.shown.map((r) => r.entry.agent.sessionId));
-    return roots.flatMap((root) => {
-      const found: OldChat[] = [];
-      for (const session of one.chatsIn(root)) {
-        if (running.has(session)) continue;
-        const file = this.fileOf(root, session);
-        const key = `${file} ${fs.statSync(file, { throwIfNoEntry: false })?.size}`;
-        const title = this.oldTitles.get(key) ?? titleIn(file);
-        this.oldTitles.set(key, title);
-        const at = lastOf(lastWordIn(file) ?? 0, shared.moveOf(session));
-        if (title) found.push({ root, session, title, at, isArchived: this.isArchived(session, at) });
-        if (found.length === MOST_OLD) break;
-      }
-      return found;
+    return roots.flatMap((root) => this.inFolders.get(root) ?? []).filter((c) => !running.has(c.session)).map((c) => {
+      const at = lastOf(c.at, this.moves.get(c.session));
+      return { ...c, at, isArchived: this.isArchived(c.session, at) };
     });
   }
 
+  /** Looks for them, and draws again if that took a while. */
+  async readFolders(roots: string[]): Promise<void> {
+    if (this.isReadingFolders) return;
+    this.isReadingFolders = true;
+    let [start, isLong] = [Date.now(), false];
+    try {
+      for (const root of roots) {
+        const found: Omit<OldChat, "isArchived">[] = [];
+        for (const session of this.collie.one.chatsIn(root)) {
+          const file = this.fileOf(root, session);
+          const title = titleIn(file);
+          if (title) found.push({ root, session, title, at: lastWordIn(file) ?? 0 });
+          if (found.length === MOST_OLD) break;
+          if (Date.now() - start < TURN_MS) continue;
+          await new Promise(setImmediate);
+          [start, isLong] = [Date.now(), true];
+        }
+        this.inFolders.set(root, found);
+      }
+    } finally {
+      this.isReadingFolders = false;
+    }
+    if (isLong) this.collie.draw();
+  }
+
   has(root: string, session: string): boolean {
-    return [...this.collie.one.chatsIn(root)].includes(session);
+    return path.basename(session) === session && isFromExtension(this.fileOf(root, session));
   }
 
   /** What Claude Code writes down of a chat. */

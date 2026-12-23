@@ -18,6 +18,8 @@ export class PaneView implements vscode.Disposable, vscode.WebviewViewProvider {
   private readonly around: Surroundings;
   private readonly disposables: vscode.Disposable[];
   private view: vscode.WebviewView | undefined;
+  /** What the page has. */
+  private drawn = "";
   private needs = 0;
   private heading = "";
 
@@ -38,7 +40,12 @@ export class PaneView implements vscode.Disposable, vscode.WebviewViewProvider {
   }
 
   draw(): void {
-    if (this.visible) void this.view!.webview.postMessage(this.around.drawing());
+    if (!this.visible) return;
+    const drawing = this.around.drawing();
+    const text = JSON.stringify(drawing);
+    if (text === this.drawn) return;
+    this.drawn = text;
+    void this.view!.webview.postMessage(drawing);
   }
 
   /** The number on Collie's icon, and the words above the pane. */
@@ -56,8 +63,9 @@ export class PaneView implements vscode.Disposable, vscode.WebviewViewProvider {
     this.view = view;
     webview.options = { enableScripts: true, localResourceRoots: [media, dist] };
     webview.onDidReceiveMessage((message: Click) => {
-      if (message.do === "ready") this.draw();
-      else click(message);
+      if (message.do !== "ready") return click(message);
+      this.drawn = "";
+      this.draw();
     });
     view.onDidChangeVisibility(() => {
       if (!view.visible) return;
@@ -85,4 +93,21 @@ export class PaneView implements vscode.Disposable, vscode.WebviewViewProvider {
 </html>`;
     onShow();
   }
+}
+
+/** For a window that still has half of the old version after an update. The pane says so for as long as that is the case. */
+export function askToReload(): vscode.Disposable {
+  const text = "Collie was updated, but this window still has half of the old version. Reload it as soon as no chat in it is working.";
+  const go = "Reload Window";
+  const reload = "workbench.action.reloadWindow";
+  void vscode.window.showWarningMessage(text, go).then((choice) => choice && vscode.commands.executeCommand(reload));
+  return vscode.Disposable.from(
+    vscode.commands.registerCommand("collie.show", () => vscode.commands.executeCommand(`${VIEW}.focus`)),
+    vscode.window.registerWebviewViewProvider(VIEW, {
+      resolveWebviewView: ({ webview }) => {
+        webview.options = { enableCommandUris: [reload] };
+        webview.html = `<!doctype html><html lang="en"><body><p>${text}</p><p><a href="command:${reload}">${go}</a></p></body></html>`;
+      },
+    }),
+  );
 }

@@ -1,0 +1,188 @@
+// Where each project's chats and terminals run: on this computer, or in the project's dev container.
+
+import type { Container } from "./containers.ts";
+import { copyChats, findEntrance, nameLikeHere, startContainer, startScriptOf, wantsContainer, type Entrance } from "./entrance.ts";
+import type { OneWindow } from "./oneWindow.ts";
+import { projectOf } from "./projects.ts";
+
+const COPY_MS = 20_000;
+/** The first time, copy the chats of the last 30 days. Claude Code deletes older ones, unless someone changed that. */
+const FIRST_MINUTES = 30 * 24 * 60;
+
+/**
+ * `here`: on this computer. `ready`: in a container that is running. `stopped` and `starting`: in one that isn't yet.
+ * `gone`: its container was deleted. `unreachable`: docker doesn't answer.
+ */
+export type Way =
+  | { is: "here" }
+  | { is: "ready"; entrance: Entrance }
+  | { is: "stopped" | "starting"; entrance: Entrance }
+  /** `isOnlyWay`: its chats have been in the container until now, so they don't belong on this computer. */
+  | { is: "gone" | "unreachable"; isOnlyWay: boolean };
+
+/** Chats on their way out of a container. */
+interface Copying {
+  /** The ids of those that have arrived. */
+  arrived: Set<string>;
+  /** Called each time that one has. */
+  listeners: Set<() => void>;
+  all: Promise<void>;
+}
+
+export interface Surroundings {
+  readonly one: OneWindow;
+  /** Undefined if Collie shouldn't look into containers, or there is no docker. */
+  docker(): string | undefined;
+  readonly log: { info(text: string): void; warn(text: string): void };
+}
+
+export class Ways {
+  private readonly around: Surroundings;
+  /** What Collie found out before, so that it needn't ask docker again. Undefined for a project without a container. */
+  private readonly known = new Map<string, Entrance | undefined>();
+  /** The dev containers that were running a moment ago. */
+  private running: Container[] = [];
+  /** The projects whose container is just being started. */
+  private readonly starting = new Set<string>();
+  /** The containers that know the project's folder by its name on this computer. */
+  private readonly named = new Set<string>();
+  /** When each project's chats were last copied, and what is being copied now. */
+  private readonly copiedAt = new Map<string, number>();
+  private readonly copying = new Map<string, Copying>();
+
+  constructor(around: Surroundings) {
+    this.around = around;
+  }
+
+  /** Called every few seconds with the dev containers that are running. */
+  notice(running: Container[]): void {
+    this.running = running;
+    // A project that had no container until now.
+    for (const c of running) {
+      const { root } = projectOf(c.folder);
+      if (this.known.has(root) && !this.known.get(root)) this.known.delete(root);
+    }
+  }
+
+  containerOf(root: string): Container | undefined {
+    return this.running.find((c) => projectOf(c.folder).root === root);
+  }
+
+  async find(root: string): Promise<Way> {
+    const { log, one } = this.around;
+    const program = this.around.docker();
+    if (!program) return { is: "here" };
+    const up = this.running.filter((c) => projectOf(c.folder).root === root).map((c) => c.id);
+    const known = this.known.get(root);
+    if (known && this.starting.has(root)) return { is: "starting", entrance: known };
+    if (known && up.includes(known.container.id)) return { is: "ready", entrance: known };
+    if (this.known.has(root) && !known && !up.length) return { is: "here" };
+    try {
+      const found = await findEntrance(program, root);
+      if (!found && one.isInContainer(root) && wantsContainer(root)) return { is: "gone", isOnlyWay: true };
+      this.known.set(root, found);
+      if (!found) return { is: "here" };
+      if (!found.isRunning) return { is: "stopped", entrance: found };
+      await this.enter(root, found);
+      return { is: "ready", entrance: found };
+    } catch (e) {
+      log.warn(`The dev container of ${root}: ${(e as Error).message}`);
+      const isOnlyWay = one.isInContainer(root);
+      return isOnlyWay || wantsContainer(root) ? { is: "unreachable", isOnlyWay } : { is: "here" };
+    }
+  }
+
+  /** Starts a container that is stopped. */
+  async start(root: string, entrance: Entrance): Promise<void> {
+    this.starting.add(root);
+    try {
+      await startContainer(entrance);
+      await this.enter(root, entrance);
+    } finally {
+      this.starting.delete(root);
+    }
+  }
+
+  /** The project's container is gone, and the person doesn't want another one. */
+  stayHere(root: string): void {
+    this.known.set(root, undefined);
+  }
+
+  private async enter(root: string, entrance: Entrance): Promise<void> {
+    const { log } = this.around;
+    const { id, user, mount, folder } = entrance.container;
+    log.info(`${projectOf(root).name} works in the container ${id}, as ${user} in ${mount}.`);
+    if (this.named.has(id)) return;
+    this.named.add(id);
+    await nameLikeHere(entrance).catch((e: Error) => log.warn(`No second name for ${folder} in its container: ${e.message}`));
+  }
+
+  /** Finds out now what showing the project will need. False if that has to wait until someone wants to see it. */
+  async prepare(root: string): Promise<boolean> {
+    const { one } = this.around;
+    const program = this.around.docker();
+    const found = program ? await findEntrance(program, root) : undefined;
+    if (this.known.has(root)) return true;
+    if (found ? !found.isRunning : one.isInContainer(root) && wantsContainer(root)) return false;
+    if (found) await this.enter(root, found);
+    one.know(root, found && startScriptOf(found));
+    this.known.set(root, found);
+    this.copyChats(root);
+    return true;
+  }
+
+  // Chats in containers
+
+  /** Copies the project's chats out of its container, unless that was just done. Nobody waits for it. */
+  copyChats(root: string): void {
+    const { one, log } = this.around;
+    const entrance = this.known.get(root);
+    const [now, last] = [Date.now(), this.copiedAt.get(root)];
+    if (!entrance || this.copying.has(root) || (last !== undefined && now - last < COPY_MS)) return;
+    const minutes = last === undefined ? FIRST_MINUTES : Math.ceil((now - last) / 60_000) + 1;
+    const arrived = new Set<string>();
+    const listeners = new Set<() => void>();
+    const copy = async () => {
+      try {
+        for await (const id of copyChats(entrance, one.chatsOf(root), minutes)) {
+          arrived.add(id);
+          for (const tell of listeners) tell();
+        }
+        this.copiedAt.set(root, now);
+      } catch (e) {
+        log.warn(`Couldn't copy all chats of ${root} out of its container: ${(e as Error).message}`);
+      } finally {
+        this.copying.delete(root);
+      }
+    };
+    this.copying.set(root, { arrived, listeners, all: copy() });
+  }
+
+  /** Resolves when all of them have arrived. */
+  async copied(root: string): Promise<void> {
+    await this.copying.get(root)?.all;
+  }
+
+  /**
+   * Waits for a chat that is on its way out of the project's container. Without `id`, for the newest one from Claude
+   * Code's extension. But not longer than `patience`, in milliseconds.
+   */
+  async waitForChat(root: string, id: string | undefined, patience: number): Promise<void> {
+    const copying = this.copying.get(root);
+    if (!copying) return;
+    const { arrived, listeners, all } = copying;
+    // The newest come first, so whichever is there first is the one.
+    const isThere = () => (id === undefined ? arrived.size > 0 && !this.around.one.chatsIn(root).next().done : arrived.has(id));
+    if (isThere()) return;
+    let tell = () => {};
+    let timer: NodeJS.Timeout | undefined;
+    const enough = new Promise<void>((resolve) => {
+      tell = () => isThere() && resolve();
+      timer = setTimeout(resolve, patience);
+    });
+    listeners.add(tell);
+    await Promise.race([enough, all]);
+    listeners.delete(tell);
+    clearTimeout(timer);
+  }
+}

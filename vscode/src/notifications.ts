@@ -4,7 +4,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { waitingText } from "./agents.ts";
 import type { EventKind } from "./ledger.ts";
-import { appOf, MacNotifier, showPlain } from "./macNotifier.ts";
+import { appOf, clickedOn, MacNotifier, showPlain } from "./macNotifier.ts";
 import type { Parts } from "./parts.ts";
 import { isLabelOf } from "./projects.ts";
 import type { Row } from "./rows.ts";
@@ -59,6 +59,16 @@ export class Notifications {
     await this.sayOnMac(row.project, `${row.title} ${what}`);
   }
 
+  /** Goes to the chat of the Mac notification that was just clicked, if there is one. */
+  async checkClick(now: number): Promise<void> {
+    const { chats, navigation, setUp, shared } = this.collie;
+    const notified = shared.takeClick(now);
+    if (!notified) return;
+    const row = clickedOn(notified, chats.shown);
+    // Whoever has something to say comes first there.
+    await (row ? navigation.open(row) : setUp.showPane());
+  }
+
   /** False if it isn't from Collie's own app, so that a click on it doesn't lead back here. */
   private async sayOnMac(title: string, text: string): Promise<boolean> {
     if (process.platform !== "darwin") return false;
@@ -85,16 +95,17 @@ export class Notifications {
   private async isInFront(row: Row): Promise<boolean> {
     const { navigation, windows } = this.collie;
     const terminal = vscode.window.activeTerminal;
-    if (terminal && navigation.tabOf(row.key) === terminal) return true;
+    // That is still the one when another tab is in front of it.
+    if (terminal && navigation.tabOf(row.key) === terminal) return isTabInSight(terminal);
     if (this.isOpenTab(row)) return true;
     const where = whereIs(row.entry.agent, await ancestorsOf(row.entry.agent), await windows.me(), []);
     return where.in === "terminal" && (await terminal?.processId) === where.shell;
   }
 
-  /** Claude Code doesn't say which chat a tab holds, but the tab carries the chat's title. The side bar has none. */
+  /** Claude Code doesn't say which chat a tab holds, but the tab carries the chat's title, as the one for reading does. The side bar has none. */
   private isOpenTab(row: Row): boolean {
     const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
-    if (!(tab?.input instanceof vscode.TabInputWebview) || !/claude/i.test(tab.input.viewType)) return false;
+    if (!(tab?.input instanceof vscode.TabInputWebview) || !/claude|collie\.reading/i.test(tab.input.viewType)) return false;
     const { container, name } = row.entry.agent;
     return container?.folder === this.collie.windows.place && [row.title, name ?? row.title].some((t) => isLabelOf(tab.label, t));
   }
@@ -106,4 +117,8 @@ export class Notifications {
     const open = chats.rows.filter((r) => r.bucket === "finished" && this.isOpenTab(r));
     if (open.length) chats.see(open);
   }
+}
+
+function isTabInSight({ name }: vscode.Terminal): boolean {
+  return vscode.window.tabGroups.all.some(({ activeTab }) => activeTab?.input instanceof vscode.TabInputTerminal && activeTab.label === name);
 }

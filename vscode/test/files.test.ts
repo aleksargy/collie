@@ -4,16 +4,16 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, test } from "node:test";
 import { findClaude, listAgents, newestClaudeCode } from "../src/claude.ts";
-import { hostOf } from "../src/host.ts";
-import { isInside, isLabelOf, projectOf, repositoriesIn, titleOf, transcriptOf } from "../src/projects.ts";
+import { hostOf, withDetails } from "../src/host.ts";
+import { dirNameOf, isInside, isLabelOf, keeperOfNotes, listedAs, projectOf, repositoriesIn, titleOf, transcriptOf, useList } from "../src/projects.ts";
 import { toRow } from "../src/rows.ts";
-import { conversationIn, lastWordIn, titleIn } from "../src/transcripts.ts";
+import { conversationIn, endingIn, isFromExtension, lastWordIn, newestFirst, titleIn } from "../src/transcripts.ts";
 import { Shared, speaker, type Win } from "../src/shared.ts";
 import { chain, whereIs } from "../src/where.ts";
 import { nameOf, type Agent } from "../src/agents.ts";
 import type { Bucket } from "../src/ledger.ts";
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "collie-test-"));
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "collie-test-")));
 after(() => fs.rmSync(tmp, { recursive: true }));
 const at = (...p: string[]) => path.join(tmp, ...p);
 const write = (file: string, text: string, mode?: number) => {
@@ -37,6 +37,65 @@ test("a submodule is its own project, and so is a folder without git", () => {
   write(at("shop/lib/.git"), "gitdir: ../.git/modules/lib\n");
   assert.equal(projectOf(at("shop/lib")).root, at("shop/lib"));
   assert.equal(projectOf("/nowhere/plain").name, "plain");
+});
+
+test("a folder on the list is a project of its own, with all that is in it", () => {
+  for (const dir of ["all/.git", "all/kid/src", "all/shop/.git", "plain/sub"]) fs.mkdirSync(at("list", dir), { recursive: true });
+  const [all, kid, plain] = ["all", "kid", "plain"].map((n) => at("list", n === "kid" ? "all/kid" : n)) as [string, string, string];
+  const rootsOf = (...dirs: string[]) => dirs.map((d) => projectOf(d).root);
+  assert.deepEqual(rootsOf(kid, path.join(kid, "src"), path.join(plain, "sub")), [all, all, path.join(plain, "sub")]);
+  useList([all, kid, plain]);
+  assert.deepEqual(rootsOf(kid, path.join(kid, "src"), path.join(plain, "sub"), all, path.join(all, "shop")), [kid, kid, plain, all, path.join(all, "shop")]);
+  assert.equal(keeperOfNotes(kid).root, all, "Claude Code only goes by git");
+  assert.deepEqual([all, plain].map((r) => keeperOfNotes(r).root), [all, plain]);
+  useList([all]);
+  assert.deepEqual(rootsOf(kid), [all], "taken off the list again");
+  useList([]);
+});
+
+test("a project on the list by a link has the chats of the real folder, which is where Claude Code says they are", () => {
+  fs.mkdirSync(at("real/store/.git/worktrees/fix"), { recursive: true });
+  fs.symlinkSync(at("real/store"), at("linked"));
+  write(at("store-fix/.git"), `gitdir: ${at("real/store/.git/worktrees/fix")}\n`);
+  useList([at("linked")]);
+  assert.deepEqual(projectOf(at("real/store/src")), { root: at("linked"), name: "linked" });
+  assert.deepEqual(projectOf(at("linked")), { root: at("linked"), name: "linked" });
+  assert.deepEqual(projectOf(at("store-fix")), { root: at("linked"), name: "linked", worktree: "store-fix" });
+  assert.deepEqual(projectOf(at("real/store/.claude/worktrees/blue-fox")), { root: at("linked"), name: "linked", worktree: "blue-fox" });
+  assert.equal(listedAs(dirNameOf(at("real/store"))), at("linked"));
+  useList([]);
+});
+
+test("projects with the same name also have that of the folder around them, as far up as it takes", () => {
+  const namesFor = (...roots: string[]) => {
+    useList(roots);
+    return roots.map((r) => projectOf(r).name);
+  };
+  assert.deepEqual(namesFor("/p/shop", "/old/shop", "/p/api"), ["p/shop", "old/shop", "api"]);
+  assert.deepEqual(namesFor("/a/x/shop", "/b/x/shop", "/c/shop"), ["a/x/shop", "b/x/shop", "c/shop"]);
+  assert.deepEqual(namesFor("/shop", "/p/shop"), ["shop", "p/shop"]);
+  assert.deepEqual(namesFor("/p/shop"), ["shop"]);
+  useList([]);
+});
+
+test("a folder that can't be read doesn't stop anything", () => {
+  fs.symlinkSync(at("loop"), at("loop"));
+  assert.equal(projectOf(at("loop")).root, at("loop"));
+  useList([at("loop")]);
+  assert.equal(projectOf(at("loop")).root, at("loop"));
+  useList([]);
+});
+
+test("on a Mac, an umlaut is the same whichever way it is written", (t) => {
+  const [one, two] = [at("Übung").normalize("NFC"), at("Übung").normalize("NFD")];
+  assert.notEqual(dirNameOf(one), dirNameOf(two), "elsewhere, these are two folders");
+  const real = Object.getOwnPropertyDescriptor(process, "platform")!;
+  t.after(() => Object.defineProperty(process, "platform", real));
+  Object.defineProperty(process, "platform", { ...real, value: "darwin" });
+  assert.equal(dirNameOf(one), dirNameOf(two));
+  useList([two]);
+  assert.equal(projectOf(one).root, two);
+  useList([]);
 });
 
 test("a folder is inside itself, but not inside one whose name starts the same", () => {
@@ -69,6 +128,56 @@ test("a chat without a title is called by what was asked", () => {
   assert.equal(titled(`@"/tmp/a b.png" <system-note>Hidden</system-note>\n<chat from="phone">\n <message id="1">Tidy up\nplease</message></chat>`), "Tidy up");
   assert.equal(titled("<command-name>/clear</command-name>"), "");
   assert.equal(titled("<ide_opened_file>x</ide_opened_file>"), "");
+});
+
+test("a chat that is only a command is called by it, once Claude has done something with it", () => {
+  const said = (name: string, args: string) => JSON.stringify({ type: "user", message: { content: `<command-message>x</command-message>\n<command-name>${name}</command-name>\n<command-args>${args}</command-args>` } });
+  const answer = JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Fine." }] } });
+  const titled = (...lines: string[]) => titleIn(write(at("command.jsonl"), lines.join("\n")));
+  assert.equal(titled(said("/checkup", "the prices"), answer), "/checkup the prices");
+  assert.equal(titled(said("/checkup", ""), answer, "{}"), "/checkup");
+  assert.equal(titled(said("/model", "")), "");
+  assert.equal(titled(said("/clear", ""), JSON.stringify({ type: "user", message: { content: "Fix it" } }), answer), "Fix it");
+});
+
+test("finds out about a chat that begins with a big picture", () => {
+  const from = (entrypoint: string, content: unknown = "Go on") => JSON.stringify({ type: "user", timestamp: "2026-01-02T03:04:05Z", message: { content }, entrypoint });
+  const picture = [{ type: "image", source: { data: "x".repeat(600_000) } }, { type: "text", text: "What is wrong here?" }];
+  const other = JSON.stringify({ type: "mode", text: "x".repeat(200_000) });
+  const file = (name: string, ...lines: string[]) => write(at("pictures", name), lines.join("\n"));
+  assert.equal(isFromExtension(file("a.jsonl", from("claude-vscode", picture))), true);
+  assert.equal(isFromExtension(file("b.jsonl", from("claude-vscode", picture), other)), true);
+  assert.equal(titleIn(at("pictures/b.jsonl")), "What is wrong here?");
+  assert.equal(isFromExtension(file("c.jsonl", from("cli", picture), other)), false);
+  assert.equal(isFromExtension(file("d.jsonl", from("cli"), other, from("claude-vscode"))), true, "it went on there");
+  assert.equal(isFromExtension(file("e.jsonl", from("claude-vscode"), other, from("cli"))), true, "it began there");
+  assert.equal(isFromExtension(at("nowhere.jsonl")), false);
+});
+
+test("the last line that someone said tells how the last turn ended", () => {
+  const line = (type: string, message: object, more = {}) => JSON.stringify({ type, timestamp: "2026-01-02T03:04:05Z", message, ...more });
+  const text = (t: string) => ({ content: [{ type: "text", text: t }] });
+  const outcome = (...lines: string[]) => endingIn(write(at("ending.jsonl"), [line("user", text("Fix it")), ...lines, line("user", text("Go on"), { isMeta: true }), '{"type":"mode"}', ""].join("\n")))?.outcome;
+  assert.equal(outcome(), "open");
+  assert.equal(outcome(line("assistant", { ...text("Done."), stop_reason: "end_turn" })), "done");
+  assert.equal(outcome(line("assistant", { ...text("Let me look."), stop_reason: "tool_use" })), "open");
+  assert.equal(outcome(line("assistant", { stop_reason: "tool_use" }), line("user", { content: [{ type: "tool_result", content: "ok" }] })), "open");
+  assert.equal(outcome(line("assistant", { ...text("API Error"), stop_reason: "stop_sequence" }, { isApiErrorMessage: true })), "failed");
+  for (const how of ["", " for tool use"]) assert.equal(outcome(line("user", text(`[Request interrupted by user${how}]`))), "stopped");
+  assert.equal(endingIn(at("nowhere.jsonl")), undefined);
+});
+
+test("the chat in which something was said last comes first, not the one that was opened last", () => {
+  const day = (n: number) => new Date(Date.UTC(2026, 0, n));
+  const chat = (name: string, said: number, written: number) => {
+    const file = write(at("order", name), JSON.stringify({ type: "user", timestamp: day(said).toISOString(), message: {} }));
+    fs.utimesSync(file, day(written), day(written));
+    return file;
+  };
+  const [a, b, c, d] = [chat("a", 3, 3), chat("b", 1, 9), chat("c", 5, 6), chat("d", 2, 2)] as const;
+  assert.deepEqual([...newestFirst([a, b, c, d])], [c, a, d, b]);
+  assert.deepEqual([...newestFirst([a, b, c, d], b)], [b, c, a, d]);
+  assert.deepEqual([...newestFirst([a, b], d)], [a, b]);
 });
 
 test("a conversation is what was said, and what Claude did right after", () => {
@@ -108,6 +217,8 @@ test("knows which program runs a chat outside VS Code, and where it is on claude
   // Another process had this number before.
   assert.deepEqual(host({ entrypoint: "cli", sessionId: "s2" }), { kind: "other" });
   assert.deepEqual(hostOf(agent({ pid: 41 }), at("cfg")), { kind: "other" });
+  assert.deepEqual(withDetails(agent(), { entrypoint: "cli", statusUpdatedAt: 5 }), agent({ entrypoint: "cli", statusAt: 5 }));
+  assert.deepEqual(withDetails(agent(), { entrypoint: 1 }), agent());
 });
 
 test("an old chat has the last title it got, and one that the person gave it comes first", () => {
@@ -221,6 +332,11 @@ test("windows share one list, and one of them speaks", async () => {
   });
   await b.locked(async () => void ran++);
   assert.equal(ran, 2);
+  for (const [pid, count] of [[process.pid, 2], [9_999_999, 3]] as const) {
+    fs.writeFileSync(at("shared", "poll.lock"), String(pid));
+    await b.locked(async () => void ran++);
+    assert.equal(ran, count, "a window that is gone doesn't hold up the others");
+  }
 
   a.send(5, "k");
   assert.equal(b.receive(5, Date.now()), "k");
@@ -250,10 +366,9 @@ test("windows share one list, and one of them speaks", async () => {
 test("one window gets the click on a Mac notification", () => {
   const [a, b] = [new Shared(at("shared4")), new Shared(at("shared4"))];
   assert.equal(a.takeClick(Date.now()), undefined);
-  a.notified("first");
-  a.notified("second");
+  for (const key of ["first", "second", "first"]) a.notified(key);
   fs.writeFileSync(a.clicked, "");
-  assert.equal(b.takeClick(Date.now()), "second");
+  assert.deepEqual(b.takeClick(Date.now()), ["second", "first"]);
   assert.equal(a.takeClick(Date.now()), undefined);
   fs.writeFileSync(a.clicked, "");
   assert.equal(a.takeClick(Date.now() + 60_000), undefined);

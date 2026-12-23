@@ -6,80 +6,106 @@ import { hostOf } from "./host.ts";
 import type { Parts } from "./parts.ts";
 import { projectOf, transcriptOf } from "./projects.ts";
 import type { Row } from "./rows.ts";
-import { ancestorsOf, whereIs } from "./where.ts";
+import { Turns } from "./turns.ts";
+import { ancestorsOf, whereIs, type Where } from "./where.ts";
 import { OLD, RESET, SET_UP, SHOW, START } from "./windows.ts";
 
 export class Navigation {
   private readonly collie: Parts;
-  /** Changing the project takes a moment. Of several clicks in that time, only the last one counts. */
-  private turn = Promise.resolve();
-  private turns = 0;
-  /** The project that is about to come on show. */
-  going: string | undefined;
+  private readonly turns: Turns;
+  /** How often the person asked for something. What took a while to find doesn't come on top of a later click. */
+  private asked = 0;
   /** The tabs in which background chats are open. */
   private readonly tabs = new Map<string, vscode.Terminal>();
 
   constructor(collie: Parts) {
     this.collie = collie;
-  }
-
-  /** Shows the project in Collie's window. Then that window does what the message says. */
-  async go(root: string, message?: string): Promise<void> {
-    const { chatPane, stage, windows } = this.collie;
-    if (root === windows.here) {
-      const isNew = stage.isHere && (await stage.askForTrust(root));
-      if (message) await this.obey(message);
-      else if (isNew) await chatPane.showLast();
-    } else if (process.platform === "win32") await windows.openAlone(root, message); // Collie's window needs a Unix shell
-    else if (stage.isHere) await this.change(root, message);
-    else if (await windows.mayLeave()) await windows.toCollies(root, message);
-  }
-
-  /** In Collie's window: puts another project in the place of the one on show. */
-  private change(root: string, message?: string): Promise<void> {
-    const { chatPane, log, reading, room, setUp, stage } = this.collie;
-    const mine = ++this.turns;
-    this.going = root;
-    this.collie.draw();
-    this.turn = this.turn.then(async () => {
-      if (mine !== this.turns) return;
-      const start = Date.now();
-      try {
-        reading.dispose();
-        await chatPane.remember();
-        const isThere = await stage.show(root);
-        if (mine === this.turns) this.going = undefined;
-        if (!isThere) return;
-        void room.settle();
-        void setUp.nameWindow(root);
-        this.collie.redraw();
-        if (message) await this.obey(message);
-        else await chatPane.showLast();
-        log.info(`${projectOf(root).name} is on show after ${Date.now() - start} ms.`);
-      } catch (e) {
-        log.error(e as Error);
+    this.turns = new Turns({
+      show: async (root, isWanted, act) => (await collie.projectList.isThere(root)) && this.show(root, isWanted, act),
+      failed: (root, e) => {
+        collie.log.error(e as Error);
         void vscode.window.showErrorMessage(`Collie couldn't change to ${projectOf(root).name}: ${(e as Error).message}`);
-      } finally {
-        if (mine === this.turns) this.going = undefined;
-        this.collie.draw();
-      }
+      },
+      onChange: () => collie.draw(),
     });
-    return this.turn;
   }
 
-  /** What another window, or a click on a Mac notification, asked for. */
-  async obey(message: string): Promise<void> {
-    const { chatPane, chats, setUp, shared } = this.collie;
+  /** The project that is about to come on show. */
+  get going(): string | undefined {
+    return this.turns.going;
+  }
+
+  /** Shows the project in Collie's window. Then that window does what the message says. True if that was here, and the person didn't want something else meanwhile. */
+  async go(root: string, message?: string): Promise<boolean> {
+    const { projectList, stage, windows } = this.collie;
+    this.asked++;
+    if (stage.isHere) return this.turns.want(root, () => this.act(root, message));
+    if (!(await projectList.isThere(root))) return false;
+    if (root === windows.here) {
+      await this.act(root, message);
+      return true;
+    }
+    if (process.platform === "win32") await windows.openAlone(root, message); // Collie's window needs a Unix shell
+    else if (await windows.mayLeave()) await windows.toCollies(root, message);
+    return false;
+  }
+
+  private async show(root: string, isWanted: () => boolean, act: () => Promise<void>, isAsked?: boolean): Promise<boolean> {
+    const { log, room, stage } = this.collie;
+    const [start, isNew] = [Date.now(), root !== stage.root];
+    const isThere = await stage.show(root, isWanted, act, isAsked);
+    if (!isThere || !isNew || !isWanted()) return isThere;
+    void room.settle();
+    log.info(`${projectOf(root).name} is on show after ${Date.now() - start} ms.`);
+    return true;
+  }
+
+  /** Once the project is on show here. */
+  private async act(root: string, message: string | undefined): Promise<void> {
+    const { chatPane } = this.collie;
     if (message === START) await chatPane.startNew();
-    else if (message === SET_UP) await setUp.start();
-    else if (message === RESET) await setUp.startOver();
-    else if (message.startsWith(SHOW)) {
-      const root = message.slice(SHOW.length);
-      await this.go(root, shared.receive(root, Date.now()));
-    } else if (message.startsWith(OLD)) await chatPane.showOld(message.slice(OLD.length));
-    else {
+    else if (message?.startsWith(OLD)) await chatPane.showOld(message.slice(OLD.length));
+    else await this.showChat(root);
+  }
+
+  /** The project's last chat, unless there is one of its chats already. */
+  private async showChat(root: string): Promise<void> {
+    const { chatPane, stage } = this.collie;
+    if (stage.isHere && (chatPane.root !== root || chatPane.hasStopped)) await chatPane.showLast();
+  }
+
+  /** Does what is still missing of the project on show: when the window opens, and when something has changed. Then Collie asks nothing that gets in the way. */
+  async refresh(root: string | undefined, isAsked = false): Promise<void> {
+    if (root === undefined) return;
+    await this.turns.between(async (isWanted) => {
+      if (this.collie.stage.root === root) await this.show(root, isWanted, () => this.showChat(root), isAsked);
+    });
+  }
+
+  async newChat(): Promise<void> {
+    const { chatPane, stage, windows } = this.collie;
+    const root = this.going ?? windows.here;
+    if (stage.isHere && root !== undefined) await this.go(root, START);
+    else await chatPane.startNew();
+  }
+
+  /** What another window, or a click on a Mac notification, asked for. `root` is the project that it is about. */
+  async obey(message: string, root = this.collie.windows.here): Promise<void> {
+    const { chats, setUp, shared, stage } = this.collie;
+    if (message.startsWith(SHOW)) {
+      const other = message.slice(SHOW.length);
+      const next = shared.receive(other, Date.now());
+      if (next === undefined) await this.go(other);
+      else await this.obey(next, other);
+    } else if (message === RESET) await setUp.startOver();
+    else if (message === SET_UP) {
+      if (!stage.isHere || root === undefined || (await this.go(root))) await setUp.start();
+    } else if (message === START || message.startsWith(OLD)) {
+      if (root !== undefined) await this.go(root, message);
+    } else {
       const row = chats.shown.find((r) => r.key === message);
       if (row) await this.open(row);
+      else if (root !== undefined) await this.go(root);
     }
   }
 
@@ -94,47 +120,58 @@ export class Navigation {
   }
 
   async open(row: Row): Promise<void> {
-    const { chatPane, chats, log, projectList, stage, windows } = this.collie;
-    if (row.bucket === "finished") chats.see([row]);
+    const { chats, log, projectList, stage, windows } = this.collie;
     const { agent } = row.entry;
+    const mine = ++this.asked;
+    if (row.bucket === "finished") chats.see([row]);
+    // It has stopped, so Claude Code has to open it again.
+    if (agent.kind === "interactive" && agent.pid === undefined) return void (await this.go(row.root, OLD + agent.sessionId));
     const where = whereIs(agent, await ancestorsOf(agent), await windows.me(), windows.all());
+    if (mine !== this.asked) return;
     log.info(`Going to “${row.title}” (${row.key}), found in: ${where.in}`);
-    // A background chat can be opened anywhere, so open it with the rest of its project.
-    if (row.root !== windows.here && (where.in === "background" || (stage.isHere && (where.in === "chat" || where.in === "terminal")))) {
-      await projectList.add(row.root); // this window only shows projects on the list
-      await this.go(row.root, row.key);
+    if (where.in === "background" || where.in === "terminal" || where.in === "chat") {
+      if (stage.isHere) {
+        await projectList.add(row.root); // this window only shows projects on the list
+        if (mine === this.asked) await this.turns.want(row.root, () => this.showRow(row, where));
+      } else if (where.in === "background" && row.root !== windows.here) {
+        // It can be opened anywhere, so open it with the rest of its project.
+        await projectList.add(row.root);
+        await this.go(row.root, row.key);
+      } else await this.showRow(row, where);
       return;
     }
 
     switch (where.in) {
-      case "background":
-        this.attach(row, where.id);
-        break;
-      case "terminal":
-        for (const t of vscode.window.terminals) if ((await t.processId) === where.shell) t.show();
-        break;
-      case "chat":
-        if (!(await chatPane.showRunning(row.key, agent.sessionId ?? ""))) void vscode.window.showErrorMessage("Collie needs the Claude Code extension to show this chat.");
-        break;
       case "window":
         if (!(await windows.goTo(where.window, row.key))) {
           void vscode.window.showInformationMessage(`“${row.title}” is in another VS Code window that has no folder open.`);
         }
         return;
       case "container":
-        await this.go(row.root);
+        if (!(await this.go(row.root)) && stage.isHere) return;
         void vscode.window.showInformationMessage(`“${row.title}” runs in the dev container of ${row.project}, in a terminal or a window that Collie can't find.`);
         return;
-      case "outside": {
+      case "outside":
         if (agent.kind === "background") {
           void vscode.window.showInformationMessage(`“${row.title}” runs in the background, outside this container. Open a normal VS Code window to see it.`);
           return;
         }
-        if (stage.isHere && row.root !== windows.here && projectList.has(row.root)) await this.go(row.root);
+        if (stage.isHere && projectList.has(row.root) && !(await this.go(row.root))) return;
         await this.read(row);
-        break;
-      }
     }
+  }
+
+  /** One that this window can show. In Collie's window, its project is on show by now. */
+  private async showRow(row: Row, where: Where & { in: "background" | "terminal" | "chat" }): Promise<void> {
+    const { chatPane, terminals } = this.collie;
+    if (where.in === "chat") {
+      if (!(await chatPane.showRunning(row.key, row.entry.agent.sessionId ?? ""))) void vscode.window.showErrorMessage("Collie needs the Claude Code extension to show this chat.");
+      return;
+    }
+    // Otherwise what someone writes in the chat beside it would go to another project.
+    await this.showChat(row.root);
+    if (where.in === "background") this.attach(row, where.id);
+    else await terminals.bringUp(where.shell);
   }
 
   /** Shows a chat that this window can't open: what was said in it, and where it is. */

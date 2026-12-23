@@ -44,6 +44,8 @@ const ARCHIVE_KEEP_MS = 365 * 24 * 60 * 60_000;
 /** The folder of the archive, from when Collie only hid chats. */
 const ARCHIVE = "hidden";
 const OUT = " out";
+/** Of so many chats, Collie remembers that a Mac notification was about them. */
+const MOST_NOTIFIED = 20;
 
 export class Shared {
   readonly dir: string;
@@ -68,8 +70,10 @@ export class Shared {
   async locked(work: () => Promise<void>): Promise<void> {
     const lock = path.join(this.dir, "poll.lock");
     const age = Date.now() - (fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-    if (age > LOCK_STALE_MS) fs.rmSync(lock, { force: true }); // that window crashed
-    if (!createNew(lock)) return;
+    const owner = readNumber(lock);
+    // That window crashed, or was closed right then.
+    if (age > LOCK_STALE_MS || (owner && !isAlive(owner))) fs.rmSync(lock, { force: true });
+    if (!createNew(lock, String(process.pid))) return;
     try {
       await work();
     } finally {
@@ -100,7 +104,7 @@ export class Shared {
   }
 
   seenAt(key: string): number | undefined {
-    return readTime(path.join(this.dir, "seen", key));
+    return readNumber(path.join(this.dir, "seen", key));
   }
 
   /** Into the archive, or out of it. `name` is as in `nameOf`. */
@@ -108,7 +112,14 @@ export class Shared {
     fs.writeFileSync(path.join(this.dir, ARCHIVE, name), `${at}${into ? "" : OUT}`);
   }
 
-  /** The last time that someone did that. */
+  /** The last time that someone did that, for all chats with which someone did. */
+  moves(): Map<string, Move> {
+    return new Map(list(path.join(this.dir, ARCHIVE)).flatMap((name): [string, Move][] => {
+      const move = this.moveOf(name);
+      return move ? [[name, move]] : [];
+    }));
+  }
+
   moveOf(name: string): Move | undefined {
     const text = read(path.join(this.dir, ARCHIVE, name));
     const at = parseInt(text ?? "", 10);
@@ -184,13 +195,18 @@ export class Shared {
     return path.join(this.inbox, "clicked");
   }
 
-  /** Which chat the last Mac notification was about. */
+  /** Which chats the last Mac notifications were about, the newest one at the end. */
   notified(key: string): void {
-    fs.writeFileSync(path.join(this.dir, "notified"), key);
+    const others = this.lastNotified().filter((k) => k !== key);
+    fs.writeFileSync(path.join(this.dir, "notified"), [...others, key].slice(-MOST_NOTIFIED).join("\n"));
   }
 
-  /** The chat of the notification that was just clicked. Only the first window to ask gets it. */
-  takeClick(now: number): string | undefined {
+  private lastNotified(): string[] {
+    return (read(path.join(this.dir, "notified")) ?? "").split("\n").filter(Boolean);
+  }
+
+  /** Someone just clicked a notification: that of one of these chats. Only the first window to ask gets it. */
+  takeClick(now: number): string[] | undefined {
     const at = fs.statSync(this.clicked, { throwIfNoEntry: false })?.mtimeMs;
     if (at === undefined) return undefined;
     try {
@@ -198,7 +214,7 @@ export class Shared {
     } catch {
       return undefined;
     }
-    return now - at < MESSAGE_KEEP_MS ? read(path.join(this.dir, "notified")) : undefined;
+    return now - at < MESSAGE_KEEP_MS ? this.lastNotified() : undefined;
   }
 
   tidy(now: number, entries: State["entries"]): void {
@@ -235,9 +251,9 @@ function list(dir: string): string[] {
   return fs.readdirSync(dir).filter((f) => !f.endsWith(".tmp"));
 }
 
-function createNew(file: string): boolean {
+function createNew(file: string, text = ""): boolean {
   try {
-    fs.closeSync(fs.openSync(file, "wx"));
+    fs.writeFileSync(file, text, { flag: "wx" });
     return true;
   } catch {
     return false;
@@ -256,9 +272,9 @@ function read(file: string): string | undefined {
   }
 }
 
-function readTime(file: string): number | undefined {
-  const time = read(file);
-  return time === undefined ? undefined : Number(time);
+function readNumber(file: string): number | undefined {
+  const text = read(file);
+  return text === undefined ? undefined : Number(text);
 }
 
 function readJson<T>(file: string): T | undefined {

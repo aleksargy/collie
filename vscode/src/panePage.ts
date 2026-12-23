@@ -1,6 +1,7 @@
 // Runs inside Collie's pane. It draws what Collie sends, and sends back what was clicked.
 
 import type { Chat, Click, Drawing, NoteLine, Notify, PageName, Pane, Project, Section } from "./pane.ts";
+import { zoomOf, type Widths } from "./sizes.ts";
 import { THEMES, type Theme } from "./themes.ts";
 
 interface Kept {
@@ -21,6 +22,8 @@ const send = (click: Click) => vscode.postMessage(click);
 let kept: Kept = { page: "Projects", unfolded: [], ...vscode.getState() };
 let drawing: Drawing | undefined;
 let drawn = "";
+/** True from when a mouse button goes down until the click has come. */
+let isPressed = false;
 
 function keep(change: Partial<Kept>): void {
   kept = { ...kept, ...change };
@@ -34,7 +37,8 @@ type Child = Node | string | false | undefined;
 function el(tag: string, props: Record<string, string | (() => void)> = {}, ...children: Child[]): HTMLElement {
   const e = document.createElement(tag);
   for (const [name, value] of Object.entries(props)) {
-    if (typeof value === "function") e.addEventListener("click", value);
+    // The second click of a double click can land on something else, because the first one moved the list.
+    if (typeof value === "function") e.addEventListener("click", ({ detail }) => detail > 1 || value());
     else e.setAttribute(name, value);
   }
   e.append(...children.filter((c): c is Node | string => Boolean(c)));
@@ -56,23 +60,24 @@ const NOTIFY: [Notify, string][] = [
 
 function draw(): void {
   if (!drawing) return;
-  // Drawing again would close a menu that is open.
-  if (document.activeElement instanceof HTMLSelectElement || document.querySelector(".menu")) return;
+  // Drawing again would close a menu that is open, and take away what is just being clicked.
+  if (isPressed || document.activeElement instanceof HTMLSelectElement || document.querySelector(".menu")) return;
   const now = JSON.stringify([drawing, kept]);
   if (now === drawn) return;
   drawn = now;
   const focused = document.activeElement?.getAttribute("data-id");
   const main = document.querySelector("main");
   const scrolled = main?.dataset.page === kept.page ? main.scrollTop : 0;
-  const { pane, problem, theme } = drawing;
+  const { pane, theme } = drawing;
   document.body.dataset.theme = theme;
-  if (pane) {
-    const page = el("main", { "data-page": kept.page }, ...PAGES[kept.page](pane));
-    document.body.replaceChildren(tabs(pane), page);
-  }
-  else document.body.replaceChildren(el("main", {}, el("p", { class: "empty" }, problem ?? "Looking for chats…")));
-  document.querySelector("main")!.scrollTop = scrolled;
-  if (focused) document.querySelector<HTMLElement>(`[data-id="${CSS.escape(focused)}"]`)?.focus();
+  const page = el("main", { "data-page": kept.page }, ...PAGES[kept.page](pane));
+  document.body.replaceChildren(tabs(pane), page);
+  page.scrollTop = scrolled;
+  if (focused) focus(focused);
+}
+
+function focus(id: string): void {
+  document.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
 }
 
 const tabs = ({ waiting }: Pane) => el("nav", {}, tab("Projects", kept.page !== "Projects" && waiting.length > 0 && el("span", { class: "needs" }, ` ${MARKS.needs}`)), tab("Notes"), tab("Settings"));
@@ -116,7 +121,7 @@ function openMenu(x: number, y: number, items: Item[]): void {
     const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[event.key];
     if (event.key === "Escape") {
       closeMenu();
-      if (before) document.querySelector<HTMLElement>(`[data-id="${CSS.escape(before)}"]`)?.focus();
+      if (before) focus(before);
     } else if (event.key === "Tab") closeMenu();
     else if (to !== undefined) all.at(to % all.length)!.focus();
     else return;
@@ -134,10 +139,20 @@ function closeMenu(): void {
   setTimeout(draw);
 }
 
+// Letting go of a menu's own list doesn't count as letting go here.
+document.addEventListener("pointerdown", (e) => (isPressed = !(e.target instanceof HTMLSelectElement)), true);
+document.addEventListener("pointerup", () => setTimeout(letGo), true);
+document.addEventListener("pointercancel", letGo, true);
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 document.addEventListener("pointerdown", (e) => (e.target as Element).closest(".menu") || closeMenu(), true);
 document.addEventListener("scroll", closeMenu, true);
+window.addEventListener("blur", letGo);
 window.addEventListener("blur", closeMenu);
+
+function letGo(): void {
+  isPressed = false;
+  draw();
+}
 
 // Projects
 
@@ -145,6 +160,7 @@ function projectsPage(pane: Pane): Child[] {
   const { sections, waiting } = pane;
   const isGrouped = sections.some((s) => s.group !== undefined);
   return [
+    drawing!.problem && el("p", { class: "card" }, drawing!.problem),
     pane.isRestricted ? trustCard() : pane.panes === "untouched" ? setUpCard() : pane.panes === "old" && moveCard(),
     ...waiting.map(waitingRow),
     ...sections.flatMap((s) => [isGrouped && heading(s), ...s.projects.map(projectRow)]),
@@ -308,7 +324,8 @@ function notesPage({ sections }: Pane): Child[] {
     outOfDate > 0 &&
       el("p", { class: "card" }, `${plural(outOfDate, "note")} changed since you shared ${outOfDate === 1 ? "it" : "them"}. `, button("updateNotes", "act", () => send({ do: "updateNotes", root: p.root }), "Update the copies")),
     ...p.notes.map((n) => noteRow(p, n)),
-    !p.notes.length && el("p", { class: "empty" }, `Claude hasn't written anything down in ${p.name} yet.`),
+    p.notesWith !== undefined && el("p", { class: "hint" }, `${p.name} has no git of its own, but is inside ${p.notesWith}, which has. So Claude keeps what it writes down here with the notes of ${p.notesWith}.`),
+    !p.notes.length && p.notesWith === undefined && el("p", { class: "empty" }, `Claude hasn't written anything down in ${p.name} yet.`),
     p.notes.length > 0 && !p.notes.some((n) => n.to.length) && el("p", { class: "hint" }, "There is no other project to share these with. Notes stay inside a group."),
   ];
 }
@@ -395,9 +412,18 @@ function menu(id: string, label: string, options: [string, string][], now: strin
 window.addEventListener("message", (e: MessageEvent<Drawing>) => {
   drawing = e.data;
   draw();
+  measure(); // the window can get wider or narrower without this page
 });
+let measured: Widths | undefined;
+
 /** VS Code tells extensions nothing about sizes. This page is as wide as the left side. */
-const measure = () => send({ do: "size", window: window.outerWidth, left: window.innerWidth });
+function measure(): void {
+  // Only the outer width doesn't grow and shrink with the zoom.
+  const now = { window: Math.round(window.outerWidth / zoomOf(window.devicePixelRatio)), left: window.innerWidth };
+  if (JSON.stringify(now) === JSON.stringify(measured)) return;
+  measured = now;
+  send({ do: "size", ...now });
+}
 window.addEventListener("resize", measure);
 measure();
 send({ do: "ready" });

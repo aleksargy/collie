@@ -6,8 +6,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { childEnv } from "./claude.ts";
 import { docker, FOLDER_LABEL, metadataOf, readContainer, type Container } from "./containers.ts";
-import { dirNameOf } from "./notes.ts";
-import { projectOf } from "./projects.ts";
+import { startScript } from "./oneWindow.ts";
+import { dirNameOf, projectOf } from "./projects.ts";
 
 export interface Entrance {
   docker: string;
@@ -74,7 +74,7 @@ for c in $(ls -t "$HOME"/.vscode-server/extensions/anthropic.claude-code-*/resou
 done
 echo "There is no Claude Code in this container." >&2
 exit 127'
-if command -v bash; then exec bash -lc "$go" claude "$@"; fi
+if command -v bash >/dev/null; then exec bash -lc "$go" claude "$@"; fi
 exec sh -lc "$go" claude "$@"`;
 
 /** Starts Claude Code in there. Its arguments come after this. */
@@ -82,12 +82,18 @@ export function claudeIn(e: Entrance, flags: "-i" | "-it"): string[] {
   return [...execIn(e, flags), "sh", "-c", CLAUDE, "claude"];
 }
 
+/** What `OneWindow.show` needs. */
+export function startScriptOf(e: Entrance): string {
+  return startScript(claudeIn(e, "-i"));
+}
+
 // Without any settings of its own, zsh starts with a page of questions. It asks when the folder that ZDOTDIR names
 // has no settings either. So it gets one with a file in it, which cleans up after itself.
 const SHELL = `
 shell=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7)
 case $shell in
-  "" | /bin/sh) shell=$(command -v bash || echo /bin/sh) ;;
+  # The last two are for users that nobody is meant to sign in as.
+  "" | /bin/sh | */nologin | */false) shell=$(command -v bash || echo /bin/sh) ;;
   */zsh)
     if [ -z "$ZDOTDIR" ] && ! ls ~/.zshenv ~/.zprofile ~/.zshrc ~/.zlogin 2>/dev/null | grep -q . && ZDOTDIR=$(mktemp -d); then
       echo 'rm -r "$ZDOTDIR"; unset ZDOTDIR' >"$ZDOTDIR/.zshenv"
@@ -125,6 +131,8 @@ cd "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$1" || exit 1
 tail -c "+$(($3 + 1))" "$2" | head -c "$4"`;
 /** How many bytes tell whether a copy is the start of the chat as it is now. */
 const PROOF = 4096;
+/** A copy that doesn't get any further for so long won't. */
+const STUCK_MS = 20_000;
 
 interface ChatFile {
   name: string;
@@ -166,16 +174,23 @@ async function copyChat(e: Entrance, slug: string, { name, size, time }: ChatFil
 }
 
 /** Adds what comes after `from` to the file `to`. False if what is there isn't the start of the chat. */
-function copyPart({ docker: program, container: c }: Entrance, slug: string, name: string, from: number, size: number, to: string): Promise<boolean> {
+export function copyPart({ docker: program, container: c }: Entrance, slug: string, name: string, from: number, size: number, to: string, stuck = STUCK_MS): Promise<boolean> {
   const proof = Math.min(from, PROOF);
   const args = [slug, name, from, size - from, proof, proof ? hashBefore(to, from, proof) : ""].map(String);
   const out = fs.openSync(to, "a", 0o600);
   return new Promise<boolean>((resolve, reject) => {
     const child = spawn(program, ["exec", "-u", c.user, c.id, "sh", "-c", PART, "sh", ...args], { env: childEnv(), stdio: ["ignore", out, "pipe"] });
     let problem = "";
+    let last = from;
+    const watch = setInterval(() => {
+      const now = fs.fstatSync(out).size;
+      if (now === last) child.kill();
+      last = now;
+    }, stuck);
     child.stderr!.on("data", (d: Buffer) => (problem += d));
-    child.on("error", reject);
+    child.on("error", reject); // "close" comes after it
     child.on("close", (code) => {
+      clearInterval(watch);
       if (code === OTHER) resolve(false);
       else if (code === 0 && fs.fstatSync(out).size === size) resolve(true);
       else reject(new Error(problem.trim() || `Only a part of ${name} arrived`));

@@ -1,72 +1,144 @@
 // What Claude Code writes down of a chat. Claude Code documents where these files are, but not what is in them
-// (looked up in 2.1.355). Where Collie finds nothing it knows, it does without.
+// (looked up in 2.1.357). Where Collie finds nothing it knows, it does without.
 
 import * as fs from "node:fs";
 
-const START = 512 * 1024;
-const END = 64 * 1024;
+const END = 128 * 1024;
+/** Enough for the first message, unless there is a picture in it. */
+const START = 16 * 1024;
 const FAR_ENOUGH = 4 * 1024 * 1024;
+/** Which program a line is from. */
+const PROGRAM = /"entrypoint":"[^"]*"/;
+const FROM_EXTENSION = '"entrypoint":"claude-vscode"';
+
+/** How the last turn of a chat ended. `stopped`: the person did it. `open`: it is still going on, or was cut off. */
+export type Outcome = "done" | "failed" | "stopped" | "open";
+
+export interface Ending {
+  /** When the person or Claude last said something. The time of the file is no help: opening a chat is enough to change it. */
+  at: number;
+  outcome: Outcome;
+}
+
+interface Known extends Ending {
+  size: number;
+  /** These two are missing if the end doesn't say. */
+  title?: string;
+  isFromExtension?: boolean;
+}
+
+/** What the end of a file says. Files only grow, so one that is as big as before needn't be read again. */
+function endOf(file: string): Known | undefined {
+  const { size, mtimeMs } = fs.statSync(file, { throwIfNoEntry: false }) ?? {};
+  if (size === undefined) return undefined;
+  const before = ends.get(file);
+  if (before?.size === size) return before;
+  let lines: string[] = [];
+  let ending: Ending | undefined;
+  for (let limit = END; !ending; limit *= 8) {
+    lines = readEnd(file, limit).split("\n");
+    ending = endingOf(lines);
+    if (limit >= size || limit >= FAR_ENOUGH) break;
+  }
+  const now: Known = { ...(ending ?? { at: mtimeMs!, outcome: "open" }), size };
+  const title = titleOf(lines);
+  if (title) now.title = title;
+  if (lines.some((line) => line.includes(FROM_EXTENSION))) now.isFromExtension = true;
+  ends.set(file, now);
+  return now;
+}
+
+const ends = new Map<string, Known>();
+
+export function endingOf(lines: string[]): Ending | undefined {
+  for (const line of lines.toReversed()) {
+    if (!/"type":"(user|assistant)"/.test(line)) continue;
+    const { type, isMeta, isSidechain, isApiErrorMessage, message, timestamp } = parse(line);
+    const at = Date.parse(String(timestamp));
+    if ((type !== "user" && type !== "assistant") || isMeta || isSidechain || !at) continue;
+    if (type === "user") return { at, outcome: blocksIn(message).some((b) => b.text?.startsWith("[Request interrupted by user")) ? "stopped" : "open" };
+    if (isApiErrorMessage) return { at, outcome: "failed" };
+    const reason = (message as { stop_reason?: string } | undefined)?.stop_reason;
+    return { at, outcome: reason && reason !== "tool_use" ? "done" : "open" };
+  }
+  return undefined;
+}
+
+/** Undefined when there is no such file. */
+export function endingIn(file: string): Ending | undefined {
+  return endOf(file);
+}
+
+/** When the person or Claude last said something. */
+export function lastWordIn(file: string): number | undefined {
+  return endOf(file)?.at;
+}
 
 /** Whether someone had the chat in Claude Code's extension, and not in a terminal or a script. */
 export function isFromExtension(file: string): boolean {
-  const size = Math.min(fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0, START);
-  const before = looked.get(file);
-  if (before && (before.isIt || before.size === size)) return before.isIt;
-  const isIt = readStart(file, START).split("\n").some((line) => line.includes('"type":"user"') && line.includes('"entrypoint":"claude-vscode"'));
-  looked.set(file, { size, isIt });
-  return isIt;
+  const end = endOf(file);
+  // Most often, the end says it already. If not, the chat may have begun there and gone on in a terminal.
+  return end ? (end.isFromExtension ??= firstIn(file, (line) => PROGRAM.exec(line)?.[0]) === FROM_EXTENSION) : false;
 }
 
-/** Files only grow, so the same start needn't be read twice. */
-const looked = new Map<string, { size: number; isIt: boolean }>();
-
-/** When the person or Claude last said something. The time of the file is no help: opening a chat is enough to change it. */
-export function lastWordIn(file: string): number | undefined {
-  const { size, mtimeMs } = fs.statSync(file, { throwIfNoEntry: false }) ?? {};
-  if (size === undefined) return undefined;
-  const before = words.get(file);
-  if (before?.size === size) return before.at;
-  let at: number | undefined;
-  for (let limit = END; at === undefined; limit *= 8) {
-    at = readEnd(file, limit).split("\n").reverse().map(timeOf).find((t) => t !== undefined);
-    if (limit >= size || limit >= FAR_ENOUGH) break;
+/** These files, the one in which something was said last comes first, after `first`. Reads only as many of them as it has to. */
+export function* newestFirst(files: string[], first?: string): Generator<string> {
+  if (first && files.includes(first)) yield first;
+  // Nothing was said in a file after it was last written. Copies from a container only have full seconds.
+  const latest = (file: string) => (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) + 1000;
+  const unread = files.filter((f) => f !== first).map((file) => ({ file, at: latest(file) })).sort((a, b) => b.at - a.at);
+  const read: typeof unread = [];
+  for (const { file, at: latest } of unread) {
+    while (read[0] && read[0].at >= latest) yield read.shift()!.file;
+    const at = lastWordIn(file) ?? 0;
+    const next = read.findIndex((r) => r.at < at);
+    read.splice(next < 0 ? read.length : next, 0, { file, at });
   }
-  at ??= mtimeMs!;
-  words.set(file, { size, at });
-  return at;
+  for (const { file } of read) yield file;
 }
 
-const words = new Map<string, { size: number; at: number }>();
-
-function timeOf(line: string): number | undefined {
-  if (!/"type":"(user|assistant)"/.test(line)) return undefined;
-  const { type, isMeta, timestamp } = parse(line);
-  if ((type !== "user" && type !== "assistant") || isMeta) return undefined;
-  return Date.parse(String(timestamp)) || undefined;
-}
-
-/** The chat's title. Claude Code writes it again whenever it has written a lot, so it is near the end. */
+/** The chat's title. Empty if nobody has asked anything in it yet. */
 export function titleIn(file: string): string {
+  const end = endOf(file);
+  return end ? (end.title ??= firstPromptIn(file)) : "";
+}
+
+/** Claude Code writes the title again whenever it has written a lot, so it is near the end. */
+function titleOf(lines: string[]): string {
   const titles = { "custom-title": "", "ai-title": "" };
-  for (const line of readEnd(file, 128 * 1024).split("\n")) {
+  for (const line of lines) {
     if (!line.includes('-title"')) continue;
     const { type, customTitle, aiTitle } = parse(line);
     if (type === "custom-title" && typeof customTitle === "string") titles[type] = customTitle;
     if (type === "ai-title" && typeof aiTitle === "string") titles[type] = aiTitle;
   }
-  return titles["custom-title"] || titles["ai-title"] || firstPromptIn(file);
+  return titles["custom-title"] || titles["ai-title"];
 }
 
-/** The first thing that the person asked. */
+/** The first thing that the person asked. A command of theirs counts if Claude did something with it, unlike /clear. */
 export function firstPromptIn(file: string): string {
-  for (const line of readStart(file, START).split("\n")) {
-    if (!line.includes('"user"')) continue;
+  let command = "";
+  const prompt = firstIn(file, (line) => {
+    if (command && line.includes('"type":"assistant"')) return command;
+    if (!line.includes('"user"')) return undefined;
     const { type, isMeta, isSidechain, message } = parse(line);
-    if (type !== "user" || isMeta || isSidechain) continue;
-    const own = wordsIn(message);
-    if (own) return shorten(own.split("\n")[0]!);
+    if (type !== "user" || isMeta || isSidechain) return undefined;
+    command ||= commandIn(message);
+    return wordsIn(message).split("\n")[0] || undefined;
+  });
+  return shorten(prompt ?? "");
+}
+
+/** What `find` makes of the first line that it can use. A picture in the first message can be big, so this reads on for as long as it has to. */
+function firstIn(file: string, find: (line: string) => string | undefined): string | undefined {
+  const size = fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+  for (let limit = START; ; limit *= 8) {
+    for (const line of readStart(file, limit).split("\n")) {
+      const found = find(line);
+      if (found !== undefined) return found;
+    }
+    if (limit >= size || limit >= FAR_ENOUGH) return undefined;
   }
-  return "";
 }
 
 interface Block {
@@ -89,6 +161,13 @@ function wordsIn(message: unknown): string {
   // A program that passes on what someone said elsewhere can put all of it in tags.
   const passedOn = texts.find((t) => !/^<(ide|system|command|local-command)[-_]/.test(t)) ?? "";
   return passedOn.replace(ATTACHED, "").replace(/<((?:ide|system)[-_][\w-]*)\b[^]*?<\/\1>/gi, "").replace(/<\/?[a-z][^<>]*>/gi, "").replace(/\s*\n\s*/g, "\n").trim();
+}
+
+/** A command like "/review the prices". */
+function commandIn(message: unknown): string {
+  const text = blocksIn(message).map((b) => b.text ?? "").join("");
+  const [name, args] = ["name", "args"].map((part) => new RegExp(`<command-${part}>([^<]*)</`).exec(text)?.[1]?.trim());
+  return [name, args].filter(Boolean).join(" ");
 }
 
 /** Files that come before the words, like @"/tmp/picture.png". */

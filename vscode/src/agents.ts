@@ -19,12 +19,21 @@ export interface Agent {
   name?: string;
   /** Set by Collie when the agent runs in a dev container. Its pid then only means something in there. */
   container?: Container;
+  /** Set by Collie, see host.ts: which program runs it, and when its status last changed. Missing where Collie can't tell. */
+  entrypoint?: string;
+  statusAt?: number;
 }
+
+/** What Claude Code calls its extension for VS Code, as the program that runs a chat. */
+export const EXTENSION = "claude-vscode";
+/** Collie's own reason to wait: the chat was at work when its program ended. */
+const INTERRUPTED = "interrupted";
 
 export type Activity = "needs" | "working" | "resting" | "failed" | "stopped";
 
+/** Warnings may come first. */
 export function parseAgents(output: string): Agent[] {
-  const data: unknown = JSON.parse(output);
+  const data: unknown = JSON.parse(output.slice(Math.max(0, output.search(/^\[\s*[{\]]/m))));
   if (!Array.isArray(data)) throw new Error("expected a JSON array");
   return data.filter(
     (a): a is Agent => typeof a === "object" && a !== null && typeof (a as Agent).cwd === "string",
@@ -43,6 +52,15 @@ export function nameOf(a: Agent): string {
   return a.sessionId?.replace(/[^\w-]/g, "_") ?? keyOf(a);
 }
 
+/** A chat that isn't running any more, and hadn't come to an end. Someone has to open it, and tell Claude to go on. */
+export function interrupted(a: Agent): Agent {
+  return { ...a, pid: undefined, status: "waiting", waitingFor: INTERRUPTED };
+}
+
+export function isInterrupted(a: Agent): boolean {
+  return a.waitingFor === INTERRUPTED;
+}
+
 export function activityOf(a: Agent): Activity {
   // An open prompt wins: a background session can be "working" and still ask for something.
   if (a.status === "waiting" || a.state === "blocked") return "needs";
@@ -59,6 +77,7 @@ const WAITING: Record<string, { short: string; sentence: string }> = {
   "sandbox request": { short: "sandbox", sentence: "asks to leave the sandbox" },
   "worker request": { short: "helper", sentence: "has a helper asking for something" },
   "dialog open": { short: "dialog", sentence: "has a dialog open" },
+  [INTERRUPTED]: { short: "interrupted", sentence: "was interrupted" },
 };
 
 export function waitingText(a: Agent): string {

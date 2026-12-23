@@ -20,8 +20,8 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
     }
     case "chatChanges": {
       const author = await changedFiles.authorOf(click.root, click.name);
-      if (author && stage.isHere && click.root !== windows.here && projectList.has(click.root)) await navigation.go(click.root);
-      return author && changedFiles.show(author);
+      if (!author || (stage.isHere && projectList.has(click.root) && !(await navigation.go(click.root)))) return;
+      return changedFiles.show(author);
     }
     case "archive":
       return chats.archive(click.root, click.name, click.on);
@@ -30,11 +30,11 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
     case "add":
       return projectList.add(click.root);
     case "go":
-      return navigation.go(click.root);
+      return void (await navigation.go(click.root));
     case "newChat":
-      return navigation.go(click.root, START);
+      return void (await navigation.go(click.root, START));
     case "openAlone":
-      return windows.openAlone(click.root);
+      return (await projectList.isThere(click.root)) ? windows.openAlone(click.root) : undefined;
     case "takeOff":
       return projectList.takeOff(click.root);
     case "moveToGroup":

@@ -1,72 +1,61 @@
-// The open files of a project: puts them away when another project comes on show, and brings them back.
+// Which open tabs go with their project, and how they come back. The work itself is in openFiles.ts.
 
-import * as vscode from "vscode";
+import { isInside } from "./projects.ts";
 
-interface Tab {
+export interface Tab {
   uri: string;
   /** For a comparison: the left side, and the tab's title. */
   original?: string;
   label: string;
   /** For files that have an editor of their own, like pictures and notebooks. */
   viewType?: string;
-  column: vscode.ViewColumn;
+  /** Counted from 1. */
+  column: number;
   isPinned: boolean;
   isActive: boolean;
+  /** Its title is in italics, and the next file takes its place. Collie 0.9 didn't write it down. */
+  isPreview?: boolean;
+}
+
+/** How the space for files is split. VS Code's own format. */
+export interface Layout {
+  orientation?: number;
+  size?: number;
+  groups?: Layout[];
 }
 
 export interface Tabs {
-  /** How the space is split. VS Code's own format. */
-  layout: unknown;
+  layout: Layout | undefined;
   tabs: Tab[];
 }
 
-/** Undefined for what can't be opened again from outside, like Claude Code's chats and web pages. */
-function read(tab: vscode.Tab): Tab | undefined {
-  const { input, label } = tab;
-  const about = { label, column: tab.group.viewColumn, isPinned: tab.isPinned, isActive: tab.isActive };
-  if (input instanceof vscode.TabInputText) return { ...about, uri: String(input.uri) };
-  if (input instanceof vscode.TabInputTextDiff) return { ...about, uri: String(input.modified), original: String(input.original) };
-  if (input instanceof vscode.TabInputCustom || input instanceof vscode.TabInputNotebook) {
-    const viewType = input instanceof vscode.TabInputCustom ? input.viewType : (input as vscode.TabInputNotebook).notebookType;
-    return { ...about, uri: String(input.uri), viewType };
-  }
-  return undefined;
+/** New files without a name, and changes that Claude Code asks about. They can't come back once they are closed. */
+const PASSING = /^(untitled|_claude\w*):/;
+
+/** What to write down of a project that someone leaves. `guests` are files of other projects that are still open because they weren't saved. */
+export function ownTabs(tabs: Tab[], guests: string[]): Tab[] {
+  return tabs.filter((t) => !guests.includes(t.uri) && !PASSING.test(t.uri));
 }
 
-/** A list of changes in many files at once. VS Code has a class for it, but doesn't say so in its types yet. */
-const isListOfChanges = (tab: vscode.Tab) => Array.isArray((tab.input as { textDiffs?: unknown } | undefined)?.textDiffs);
-
-/** Closes the tabs. Files with changes that aren't saved stay open. Lists of changes go too, but don't come back later. */
-export async function putAway(): Promise<Tabs> {
-  const layout = await vscode.commands.executeCommand("vscode.getEditorLayout");
-  const found = vscode.window.tabGroups.all.flatMap((g) => g.tabs).flatMap((tab) => {
-    const saved = read(tab);
-    return saved ? [{ tab, saved }] : [];
-  });
-  const lists = vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter(isListOfChanges);
-  await vscode.window.tabGroups.close([...found.map((f) => f.tab), ...lists].filter((t) => !t.isDirty), true);
-  return { layout, tabs: found.map((f) => f.saved) };
+/**
+ * Leaves out the columns that would come back empty. They can also belong to a window that someone made for a file, and
+ * the files in it come back in the big one. VS Code doesn't say which columns those are, but the layout doesn't have them.
+ */
+export function withoutGaps(layout: Layout | undefined, tabs: Tab[]): Tabs {
+  const columns = [...new Set(tabs.map((t) => t.column))].sort((a, b) => a - b);
+  const isWhole = layout !== undefined && columns.length === columnsIn(layout);
+  return {
+    layout: isWhole ? layout : { groups: columns.map(() => ({})) },
+    tabs: tabs.map((t) => ({ ...t, column: columns.indexOf(t.column) + 1 })),
+  };
 }
 
-export async function bringBack({ layout, tabs }: Tabs): Promise<void> {
-  if (!tabs.length) return;
-  if (new Set(tabs.map((t) => t.column)).size > 1) await vscode.commands.executeCommand("vscode.setEditorLayout", layout);
-  for (const t of tabs) {
-    await open(t);
-    if (t.isPinned) await vscode.commands.executeCommand("workbench.action.pinEditor");
-  }
-  // Each one that opened came to the front.
-  for (const t of tabs.filter((t) => t.isActive).reverse()) await open(t);
-}
+const columnsIn = ({ groups }: Layout): number => (groups ? groups.reduce((sum, g) => sum + columnsIn(g), 0) : 1);
 
-async function open(t: Tab): Promise<void> {
-  const uri = vscode.Uri.parse(t.uri);
-  const how = { viewColumn: t.column, preview: false, preserveFocus: true };
-  try {
-    if (t.original !== undefined) await vscode.commands.executeCommand("vscode.diff", vscode.Uri.parse(t.original), uri, t.label, how);
-    else if (t.viewType !== undefined) await vscode.commands.executeCommand("vscode.openWith", uri, t.viewType, how);
-    else await vscode.window.showTextDocument(uri, how);
-  } catch {
-    // The file is gone.
-  }
+/** Whether the open files are those of another project, and none is of this one. */
+export function areFromElsewhere(files: string[], root: string, listed: string[]): boolean {
+  // A project can be inside another one.
+  const roots = [root, ...listed].sort((a, b) => b.length - a.length);
+  const owners = files.map((f) => roots.find((r) => isInside(f, r)));
+  return !owners.includes(root) && owners.some((o) => o !== undefined);
 }

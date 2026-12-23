@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { activityOf, keyOf, parseAgents, waitingShort, waitingText, type Agent } from "../src/agents.ts";
-import { canArchive, GAP_MS, isArchived, lastOf, shownBucket, step, type Move } from "../src/ledger.ts";
+import { canArchive, GAP_MS, isArchived, lastOf, shownBucket, step, toLookUp, type Move, type State } from "../src/ledger.ts";
+import type { Ending, Outcome } from "../src/transcripts.ts";
 
 const T = 1_800_000_000_000;
 const chat = (over: Partial<Agent> = {}): Agent => ({
@@ -22,6 +23,7 @@ test("reads the documented output and skips entries it can't place", () => {
   assert.deepEqual(parseAgents("[]\n"), []);
   assert.throws(() => parseAgents('{"error":"x"}'));
   assert.throws(() => parseAgents("unknown option --json"));
+  assert.equal(parseAgents(`[warn] an old setting\n${JSON.stringify([chat()], null, 2)}`).length, 1);
 });
 
 test("activity follows status and state", () => {
@@ -141,4 +143,96 @@ test("only a chat that rests can go to the archive", () => {
   const states = [chat(), chat({ status: "busy" }), chat({ status: "waiting" })];
   assert.deepEqual(states.map((s) => canArchive(follow(s))), [true, false, false]);
   assert.equal(canArchive(follow(chat({ status: "busy" }), chat())), true);
+});
+
+/** Three seconds later: these agents, and how the last turns of those ended that Collie looks up. */
+const next = (state: State, agents: Agent[], outcome?: Outcome, at = state.polledAt, openedAt = 0) => {
+  const endings = toLookUp(state, agents).flatMap((a): [string, Ending][] => (outcome ? [[keyOf(a), { outcome, at }]] : []));
+  return step(state, agents, state.polledAt + 3000, new Map(endings), openedAt);
+};
+const inPane = (over: Partial<Agent> = {}) => chat({ entrypoint: "claude-vscode", statusAt: T, ...over });
+const busy = step(step(undefined, [], T - 3000), [inPane({ status: "busy" })], T);
+
+test("the next question is news, also if it looks like the last one", () => {
+  const asks = (statusAt: number, waitingFor = "permission prompt") => inPane({ status: "waiting", waitingFor, statusAt });
+  const first = next(busy, [asks(T + 1)]);
+  assert.equal(next(first, [asks(T + 1)]).entries.s1!.event!.at, T + 3000, "it still waits for the same thing");
+  assert.equal(next(first, [asks(T + 5000)]).entries.s1!.event!.at, T + 6000, "someone answered, and it asks again");
+  assert.equal(next(first, [asks(T + 1, "input needed")]).entries.s1!.since, T + 6000);
+});
+
+test("a chat that ended with an error failed, and one that someone stopped is no news", () => {
+  const { s1: failed } = next(busy, [inPane()], "failed").entries;
+  assert.deepEqual([failed!.bucket, failed!.failed, failed!.event!.kind], ["finished", true, "failed"]);
+  const { s1: stopped } = next(busy, [inPane()], "stopped").entries;
+  assert.deepEqual([stopped!.bucket, stopped!.event], ["quiet", undefined]);
+  assert.equal(next(busy, [inPane()]).entries.s1!.event!.kind, "finished", "also if Collie can't tell how it ended");
+});
+
+test("a turn that began and ended between two readings is news", () => {
+  const resting = next(busy, [inPane({ statusAt: T + 1000 })], "done");
+  const [again, later] = [[inPane({ statusAt: T + 5000 })], T + 4900];
+  assert.equal(next(resting, again, "done", later).entries.s1!.event!.at, T + 6000);
+  assert.equal(next(resting, again, "failed", later).entries.s1!.failed, true);
+  // A command like /model, or another program that opened the chat.
+  assert.equal(next(resting, again, "done", T + 900).entries.s1!.event!.at, T + 3000);
+  assert.equal(next(resting, again, "open", later).entries.s1!.event!.at, T + 3000);
+});
+
+test("of two programs that have the same chat, the one that has something to say counts", () => {
+  const terminal = (over: Partial<Agent> = {}) => chat({ pid: 20, entrypoint: "cli", ...over });
+  const pidOf = (...agents: Agent[]) => {
+    const pids = [agents, agents.toReversed()].map((a) => next(busy, a).entries.s1!.agent.pid);
+    assert.equal(pids[0], pids[1]);
+    return pids[0];
+  };
+  assert.equal(pidOf(inPane({ status: "busy" }), terminal()), 10);
+  assert.equal(pidOf(inPane(), terminal({ status: "busy" })), 20);
+  assert.equal(pidOf(inPane({ status: "busy" }), terminal({ status: "waiting" })), 20);
+  assert.equal(pidOf(inPane(), terminal()), 10, "a click can show that one");
+});
+
+test("a chat that was at work when its program ended was interrupted, and needs someone", () => {
+  let state = next(busy, [], "open", T - 1000);
+  assert.deepEqual([state.entries.s1!.bucket, state.entries.s1!.agent.pid], ["working", undefined], "it can come right back");
+  const soon = state;
+  for (let i = 0; i < 5; i++) state = next(state, [], "open", T - 1000);
+  const { s1: gone } = state.entries;
+  assert.deepEqual([gone!.bucket, waitingText(gone!.agent), gone!.since, gone!.event!.kind], ["needs", "was interrupted", T - 1000, "needs"]);
+  assert.deepEqual(next(state, [], "open").entries.s1, gone, "it stays like that");
+
+  const opened = inPane({ pid: 30 });
+  for (const before of [soon, state]) {
+    assert.deepEqual([next(before, [opened], "open").entries.s1!.bucket, next(before, [opened], "open").entries.s1!.event], ["quiet", undefined]);
+    assert.equal(next(before, [{ ...opened, status: "busy" }]).entries.s1!.bucket, "working");
+  }
+  assert.equal(next(soon, [opened], "done").entries.s1!.event!.kind, "finished", "it went on by itself");
+});
+
+test("a question that nobody could answer any more counts as interrupted, whatever Claude Code made of it", () => {
+  for (const outcome of ["done", "stopped", "open"] as const) {
+    let state = step(busy, [inPane({ status: "waiting" })], T + 3000);
+    for (let i = 0; i < 6; i++) state = next(state, [], outcome, T + 4000);
+    assert.equal(waitingText(state.entries.s1!.agent), "was interrupted");
+    assert.equal(next(state, [inPane({ pid: 30 })], outcome, T + 4000).entries.s1!.bucket, "quiet", "someone looks at it");
+  }
+});
+
+test("a chat that is gone is forgotten if it had come to an end, or was in a terminal", () => {
+  const long = (state: State, outcome?: Outcome) => {
+    for (let i = 0; i < 6; i++) state = next(state, [], outcome);
+    return state.entries.s1;
+  };
+  for (const outcome of ["done", "stopped", "failed", undefined] as const) assert.equal(long(busy, outcome), undefined);
+  assert.equal(long(step(undefined, [chat({ status: "busy", entrypoint: "cli" })], T), "open"), undefined);
+  assert.equal(long(step(undefined, [inPane()], T), "open"), undefined, "it rested");
+});
+
+test("what stopped together with VS Code is on the list, but no news", () => {
+  let state = busy;
+  // It can take the programs a few seconds to end.
+  for (let i = 0; i < 6; i++) state = next(state, [], "open", T, T - 5000);
+  assert.deepEqual([state.entries.s1!.bucket, state.entries.s1!.event], ["needs", undefined]);
+  const days = (n: number) => step(state, [], T + n * 24 * 3_600_000).entries.s1;
+  assert.deepEqual([days(1)?.bucket, days(3)], ["needs", undefined]);
 });

@@ -12,7 +12,28 @@ export interface Project {
   worktree?: string;
 }
 
+/** The folders on the list, also by the address that Claude Code has for them: there can be a link on the way. */
+let listed = new Map<string, string>();
+/** What to call those that would have the same name. */
+let longNames = new Map<string, string>();
 const cache = new Map<string, Project>();
+const keepers = new Map<string, Project>();
+
+/** A folder on the list is a project of its own, whatever is around it. */
+export function useList(roots: string[]): void {
+  listed = new Map([...roots.map((r) => [realPath(r), r] as const), ...roots.map((r) => [r, r] as const)]);
+  longNames = new Map(roots.flatMap((r) => (roots.some((o) => o !== r && path.basename(o) === path.basename(r)) ? [[r, longName(r, roots)] as const] : [])));
+  cache.clear();
+  keepers.clear();
+}
+
+/** With as many of the folders around it as it takes to tell it from the others, for example "old/shop". */
+function longName(root: string, roots: string[]): string {
+  const end = (r: string, length: number) => r.split(path.sep).filter(Boolean).slice(-length).join("/");
+  let length = 2;
+  while (length < root.length && roots.some((o) => o !== root && end(o, length) === end(root, length))) length++;
+  return end(root, length);
+}
 
 export function projectOf(cwd: string): Project {
   let p = cache.get(cwd);
@@ -21,43 +42,84 @@ export function projectOf(cwd: string): Project {
 }
 
 function find(cwd: string): Project {
+  const place = realPath(cwd);
   // Claude Code keeps its own worktrees here: https://code.claude.com/docs/en/worktrees
-  const own = /^(.+?)[\\/]\.claude[\\/]worktrees[\\/]([^\\/]+)/.exec(cwd);
-  if (own) return { root: own[1]!, name: path.basename(own[1]!), worktree: own[2]! };
-
-  for (let dir = cwd; ; dir = path.dirname(dir)) {
-    const git = path.join(dir, ".git");
-    const stat = fs.statSync(git, { throwIfNoEntry: false });
-    if (stat?.isDirectory()) return { root: dir, name: path.basename(dir) };
-    if (stat?.isFile()) {
-      // A worktree's .git is a file that points into the main checkout.
-      const main = /^gitdir: (.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/\n]+/m.exec(readStart(git));
-      if (main) return { root: main[1]!, name: path.basename(main[1]!), worktree: path.basename(dir) };
-      return { root: dir, name: path.basename(dir) };
-    }
-    if (path.dirname(dir) === dir) return { root: cwd, name: path.basename(cwd) || cwd };
+  const own = /^(.+?)[\\/]\.claude[\\/]worktrees[\\/]([^\\/]+)/.exec(place);
+  if (own && !listed.has(place)) return projectAt(own[1]!, own[2]!);
+  for (const dir of upFrom(place)) {
+    const found = listed.has(dir) ? projectAt(dir) : repositoryAt(dir);
+    if (found) return found;
   }
+  return projectAt(place);
 }
 
-/** The branch a project is on, or the start of the commit when it is on none. Empty without git. */
-export function branchOf(root: string): string {
+function projectAt(dir: string, worktree?: string): Project {
+  const root = listed.get(dir) ?? dir;
+  return { root, name: longNames.get(root) ?? (path.basename(root) || root), ...(worktree === undefined ? {} : { worktree }) };
+}
+
+/** The project of the repository that starts in this folder. */
+function repositoryAt(dir: string): Project | undefined {
+  const git = path.join(dir, ".git");
+  let stat: fs.Stats | undefined;
   try {
-    const head = fs.readFileSync(path.join(gitDirOf(root), "HEAD"), "utf8").trim();
-    return /^ref: refs\/heads\/(.+)$/.exec(head)?.[1] ?? head.slice(0, 7);
+    stat = fs.statSync(git, { throwIfNoEntry: false });
   } catch {
-    return "";
+    // Collie may not look in there, for example.
+  }
+  if (stat?.isDirectory()) return projectAt(dir);
+  if (!stat?.isFile()) return undefined;
+  // A worktree's .git is a file that points into the main checkout.
+  const main = /^gitdir: (.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/\n]+/m.exec(readStart(git));
+  return main ? projectAt(realPath(main[1]!), path.basename(dir)) : projectAt(dir);
+}
+
+/** The folder itself, the one around it, and so on. */
+function* upFrom(dir: string): Generator<string> {
+  for (; ; dir = path.dirname(dir)) {
+    yield dir;
+    if (path.dirname(dir) === dir) return;
   }
 }
 
-/** A submodule has a file there, which says where the folder is. */
-function gitDirOf(root: string): string {
-  const git = path.join(root, ".git");
-  if (fs.statSync(git).isDirectory()) return git;
-  return path.resolve(root, /^gitdir: (.+)$/m.exec(fs.readFileSync(git, "utf8"))?.[1] ?? ".git");
+/** The project that has the notes of this one. Claude Code only goes by git there, and not by Collie's list. */
+export function keeperOfNotes(root: string): Project {
+  const known = keepers.get(root);
+  const keeper = known ?? [...upFrom(realPath(root))].map(repositoryAt).find(Boolean) ?? projectOf(root);
+  keepers.set(root, keeper);
+  return keeper;
+}
+
+/** The project on the list whose folder Claude Code calls this. */
+export function listedAs(dirName: string): string | undefined {
+  return [...listed].find(([address]) => dirNameOf(address) === dirName)?.[1];
+}
+
+/**
+ * A folder's address the way Claude Code writes it: without links, and on a Mac with upper and lower case as on the disk
+ * and with each umlaut as one letter. The Finder writes them as two.
+ */
+export function realPath(folder: string): string {
+  try {
+    return inOneLetter(fs.realpathSync.native(folder));
+  } catch {
+    return inOneLetter(folder); // it isn't there
+  }
+}
+
+/** On Linux, the two ways to write an umlaut are two different folders. */
+function inOneLetter(folder: string): string {
+  return process.platform === "darwin" ? folder.normalize("NFC") : folder;
+}
+
+/** What Claude Code calls a folder under ~/.claude/projects. */
+export function dirNameOf(folder: string): string {
+  return inOneLetter(folder).replace(/[^a-zA-Z0-9]/g, "-");
 }
 
 /** The project's own repository, and those of the folders right in it. That is as far as VS Code looks when it opens a folder. */
 export function repositoriesIn(root: string): string[] {
+  if (!fs.existsSync(root)) return [];
   const inside = fs.readdirSync(root, { withFileTypes: true }).filter((f) => f.isDirectory() && f.name !== "node_modules");
   return [root, ...inside.map((f) => path.join(root, f.name))].filter((dir) => fs.existsSync(path.join(dir, ".git")));
 }
@@ -93,7 +155,7 @@ export function ownFolder({ cwd, container: c }: Agent): string {
 }
 
 export function transcriptOf(a: Agent, configDir = defaultConfigDir()): string {
-  return path.join(configDir, "projects", a.cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${a.sessionId}.jsonl`);
+  return path.join(configDir, "projects", dirNameOf(a.cwd), `${a.sessionId}.jsonl`);
 }
 
 /** Whether a tab with this label shows the chat with this title. Long labels end in "…". */

@@ -13,6 +13,12 @@ after(() => fs.rmSync(tmp, { recursive: true }));
 // The shapes that Claude Code 2.1.355 wrote.
 const use = (id: string, name: string, input: object, second = 0) =>
   JSON.stringify({ type: "assistant", timestamp: `2026-12-22T10:46:0${second}.000Z`, message: { content: [{ type: "tool_use", id, name, input }] } });
+/** What FIND prints for tools that are done. */
+const done = (...ids: string[]) => ids.map((id) => JSON.stringify({ tool_use_id: id }));
+const wrote = (id: string, kind: "create" | "update") => [...done(id), JSON.stringify({ toolResultWriteKind: kind })];
+/** The whole line that these come from. */
+const result = (id: string, more: object = {}) =>
+  JSON.stringify({ type: "user", message: { content: [{ tool_use_id: id, type: "tool_result", content: 'It says "tool_use_id":"t9".' }] }, ...more });
 const refused = (id: string) =>
   JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: true }] } });
 const copy = (trackingPath: string, backupFileName: string | null, realParentDir?: string) =>
@@ -26,6 +32,7 @@ test("finds the files a chat edited, and the first copy of each", () => {
       use("t3", "NotebookEdit", { notebook_path: "/p/n.ipynb" }, 3),
       use("t4", "Write", { file_path: "/p/secret.txt" }, 4),
       use("t5", "Read", { file_path: "/p/read.txt" }, 4),
+      ...done("t1", "t2", "t3", "t4", "t5"),
       refused("t4"),
       copy("a.txt", "aa@v1"),
       JSON.stringify({ type: "file-history-snapshot", snapshot: { trackedFileBackups: { "a.txt": { backupFileName: "bb@v2" }, "n.ipynb": { backupFileName: null } } } }),
@@ -34,8 +41,35 @@ test("finds the files a chat edited, and the first copy of each", () => {
     ],
     "/p",
   );
-  assert.deepEqual([...edits], [["/p/a.txt", "2026-12-22T10:46:02.000Z"], ["/p/n.ipynb", "2026-12-22T10:46:03.000Z"]]);
+  assert.deepEqual([...edits], [
+    ["/p/a.txt", { at: "2026-12-22T10:46:02.000Z", isNew: false }],
+    ["/p/n.ipynb", { at: "2026-12-22T10:46:03.000Z", isNew: false }],
+  ]);
   assert.deepEqual([...copies], [["/p/a.txt", "aa@v1"], ["/p/n.ipynb", null]]);
+});
+
+test("an edit that still waits for the person's OK doesn't count", () => {
+  const files = (lines: string[]) => [...readTranscript(lines, "/p").edits.keys()];
+  const asked = use("t1", "Edit", { file_path: "/p/a.txt" });
+  assert.deepEqual(files([asked]), []);
+  assert.deepEqual(files([asked, ...done("t1")]), ["/p/a.txt"]);
+  assert.deepEqual(files([asked, ...done("t1"), refused("t1")]), []);
+});
+
+test("knows whether an edit made the file", () => {
+  const isNew = (name: string, input: object, end: string[]) => readTranscript([use("t1", name, { file_path: "/p/a", ...input }), ...end], "/p").edits.get("/p/a")!.isNew;
+  assert.equal(isNew("Write", {}, wrote("t1", "create")), true);
+  assert.equal(isNew("Write", {}, wrote("t1", "update")), false);
+  assert.equal(isNew("Write", {}, [...done("t1"), ...wrote("t2", "create")]), undefined);
+  assert.equal(isNew("Edit", { old_string: "x" }, done("t1")), false);
+  assert.equal(isNew("Edit", { old_string: "" }, done("t1")), undefined);
+});
+
+test("two names of one file count as one", () => {
+  const lines = [use("t1", "Edit", { file_path: "/Users/me/shop/a.txt" }, 1), use("t2", "Edit", { file_path: "a.txt" }, 2), ...done("t1", "t2"), copy("/Users/me/shop/a.txt", "aa@v1")];
+  const { edits, copies } = readTranscript(lines, "/workspaces/shop", (f) => f.replace("/Users/me/shop", "/workspaces/shop"));
+  assert.deepEqual([...edits.keys()], ["/workspaces/shop/a.txt"]);
+  assert.deepEqual([...copies], [["/workspaces/shop/a.txt", "aa@v1"]]);
 });
 
 test("a copy is found again when the folder is reached another way", () => {
@@ -45,6 +79,9 @@ test("a copy is found again when the folder is reached another way", () => {
 test("splits file contents by their size", () => {
   assert.deepEqual(splitContents(Buffer.from("4\nné\nnone\n0\nunknown\n5\nnone\n")), ["né\n", null, "", undefined, "none\n"]);
   assert.deepEqual(splitContents(Buffer.from("")), []);
+  const wide = Buffer.from("\ufeffné\n", "utf16le");
+  const sized = (b: Buffer) => Buffer.concat([Buffer.from(`${b.length}\n`), b]);
+  assert.deepEqual(splitContents(Buffer.concat([sized(wide), sized(Buffer.from(wide).swap16()), Buffer.from("none\n")])), ["né\n", "né\n", null]);
 });
 
 test("shows what is different from before the chat", { skip: process.platform === "win32" }, async () => {
@@ -60,18 +97,29 @@ test("shows what is different from before the chat", { skip: process.platform ==
       env: { ...process.env, GIT_COMMITTER_DATE: "2026-12-22T09:00:00Z" },
     });
   put(file("by helper.txt"), "old\n");
+  put(file("made again.txt"), "from long ago\n");
   git("init", "-q");
   git("add", "-A");
   git("commit", "-qm", "x");
 
   const transcript = path.join(config, "projects", "-shop", "s1.jsonl");
   put(path.join(config, "file-history", "s1", "aa@v1"), "one\r\n");
-  put(transcript, [use("t1", "Edit", { file_path: file("a.txt") }), use("t2", "Write", { file_path: file("new.txt") }), use("t3", "Edit", { file_path: file("gone.txt") }), copy("a.txt", "aa@v1"), copy("new.txt", null), copy("gone.txt", "aa@v1"), ""].join("\n"));
-  put(path.join(config, "projects", "-shop", "s1", "subagents", "agent-1.jsonl"), [use("t4", "Edit", { file_path: file("by helper.txt") }), use("t5", "Write", { file_path: file("helper new.txt") })].join("\n"));
+  put(transcript, [use("t1", "Edit", { file_path: file("a.txt") }), use("t2", "Write", { file_path: file("new.txt") }), use("t3", "Edit", { file_path: file("gone.txt") }), ...["t1", "t2", "t3"].map((id) => result(id)), copy("a.txt", "aa@v1"), copy("new.txt", null), copy("gone.txt", "aa@v1"), ""].join("\n"));
+  const helper = [
+    use("h1", "Edit", { file_path: file("by helper.txt") }),
+    use("h2", "Write", { file_path: file("helper new.txt") }),
+    use("h3", "Edit", { file_path: file("not in git.txt") }),
+    use("h4", "Write", { file_path: file("made again.txt") }),
+    ...["h1", "h2", "h3"].map((id) => result(id)),
+    result("h4", { toolResultWriteKind: "create" }),
+  ];
+  put(path.join(config, "projects", "-shop", "s1", "subagents", "agent-1.jsonl"), helper.join("\n"));
   put(file("a.txt"), "two\n");
   put(file("new.txt"), "n\n");
   put(file("by helper.txt"), "changed\n");
   put(file("helper new.txt"), "h\n");
+  put(file("not in git.txt"), "changed\n");
+  put(file("made again.txt"), "made\n");
 
   process.env.CLAUDE_CONFIG_DIR = config;
   const agent: Agent = { cwd: project, kind: "interactive", startedAt: 1, sessionId: "s1" };
@@ -82,22 +130,29 @@ test("shows what is different from before the chat", { skip: process.platform ==
     ["by helper.txt", "edited", "old\n"],
     ["gone.txt", "deleted", "one\r\n"],
     ["helper new.txt", "new", ""],
+    ["made again.txt", "new", ""],
     ["new.txt", "new", ""],
+    ["not in git.txt", "edited", undefined],
   ]);
 
+  const names = async () => (await short()).map(([name]) => name);
+  const later = (...lines: string[]) => fs.appendFileSync(transcript, `${lines.join("\n")}\n`);
   put(file("a.txt"), "one\n");
   fs.rmSync(file("new.txt"));
-  fs.appendFileSync(transcript, `${use("t6", "Write", { file_path: file("later.txt") })}\n${copy("later.txt", null)}\n`);
+  later(use("t6", "Write", { file_path: file("later.txt") }), result("t6"), copy("later.txt", null));
   put(file("later.txt"), "l\n");
-  assert.deepEqual((await short()).map(([name]) => name), ["by helper.txt", "gone.txt", "helper new.txt", "later.txt"]);
+  assert.deepEqual(await names(), ["by helper.txt", "gone.txt", "helper new.txt", "later.txt", "made again.txt", "not in git.txt"]);
 
-  // While an edit waits for the person's OK, there is no copy yet.
-  put(file("asked.txt"), "one\r\n");
-  fs.appendFileSync(transcript, `${use("t7", "Edit", { file_path: file("asked.txt") })}\n`);
-  await short();
-  fs.appendFileSync(transcript, `${copy("asked.txt", "aa@v1")}\n`);
-  put(file("asked.txt"), "two\n");
-  assert.deepEqual((await short()).find(([name]) => name === "asked.txt"), ["asked.txt", "edited", "one\r\n"]);
+  // While an edit waits for the person's OK, the person may have changes of their own in the file.
+  put(file("asked.txt"), "one\r\nmine\n");
+  later(use("t7", "Edit", { file_path: file("asked.txt") }));
+  assert.ok(!(await names()).includes("asked.txt"));
+  later(copy("asked.txt", "aa@v1"), result("t7"));
+  assert.deepEqual((await short())[0], ["asked.txt", "edited", "one\r\n"]);
+
+  // From here on, the chat has a copy of its own of a file that only a subagent had edited.
+  later(use("t8", "Edit", { file_path: file("not in git.txt") }), copy("not in git.txt", "aa@v1"), result("t8"));
+  assert.deepEqual((await short()).at(-1), ["not in git.txt", "edited", "one\r\n"]);
 
   assert.deepEqual(await short({ ...agent, sessionId: "other" }), []);
   assert.deepEqual(await short({ ...agent, sessionId: "../s1" }), []);

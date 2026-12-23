@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { after, test } from "node:test";
+import { promisify } from "node:util";
 import { claudeIn, copyChats, remoteEnv, type Entrance } from "../src/entrance.ts";
-import { OneWindow, startScript } from "../src/oneWindow.ts";
-import { dirNameOf } from "../src/notes.ts";
+import { isCollies, OneWindow, startScript } from "../src/oneWindow.ts";
+import { dirNameOf } from "../src/projects.ts";
 import { quote } from "../src/shell.ts";
 
 const unix = { skip: process.platform === "win32" };
@@ -88,6 +89,55 @@ test("a project that isn't trusted gets no chats", unix, () => {
   // What Claude Code's extension asks for the window is about the empty folder.
   fs.writeFileSync(path.join(one.home, "trusted"), "");
   assert.equal(start("--setting-sources", "user", "workspace-trust", "--json"), '{"trusted":true}');
+});
+
+test("new chats wait until it is clear where they start, and all chats of a project whose container isn't up yet", unix, async () => {
+  const { shop, api, one, claude, start, addChat } = setting("waits");
+  one.write(shop, false);
+  for (const p of [api, shop]) one.show(p);
+  addChat(shop, "old");
+  /** Where a chat starts, and whether it did before `meanwhile` had happened. */
+  const startWhile = async (meanwhile: () => void, ...args: string[]) => {
+    let isDone = false;
+    const chat = promisify(execFile)(one.program, [claude, ...args], { cwd: one.home });
+    void chat.then(() => (isDone = true));
+    await new Promise((done) => setTimeout(done, 300));
+    const isEarly = isDone;
+    meanwhile();
+    return { where: (await chat).stdout.split("\n")[0], isEarly };
+  };
+  one.hold();
+  assert.deepEqual(await startWhile(() => {}, "--resume", "old"), { where: shop, isEarly: true });
+  assert.deepEqual(await startWhile(() => (one.show(api), one.release())), { where: api, isEarly: false });
+  one.hold(shop);
+  assert.deepEqual(await startWhile(() => {}), { where: api, isEarly: true });
+  assert.deepEqual(await startWhile(() => one.release(shop), "--resume=old"), { where: shop, isEarly: false });
+  // A Collie that has ended can't say that it is done.
+  fs.writeFileSync(one.waitFileOf(api), String(spawnSync("true").pid));
+  assert.deepEqual(start(one.home), [api]);
+});
+
+test("Collie can tell when a chat has started", unix, () => {
+  const { shop, one, start, addChat } = setting("started");
+  one.write(shop, false);
+  one.show(shop);
+  addChat(shop, "old");
+  const before = Date.now() - 1000;
+  assert.equal(one.resumedAt("old"), undefined);
+  assert.equal(one.begunAt, 0);
+  start(one.home, "--resume", "old");
+  assert.ok(one.resumedAt("old")! > before);
+  assert.equal(one.resumedAt("other"), undefined);
+  assert.equal(one.begunAt, 0);
+  start(one.home);
+  assert.ok(one.begunAt > before);
+});
+
+test("knows its own program, also one from another computer or a window that is gone", () => {
+  const { one } = setting("own");
+  assert.equal(isCollies("/Users/me/Library/Application Support/Code/User/globalStorage/aleksargy.collie/window-0a1b2c3d/claude"), true);
+  assert.equal(isCollies(one.program), false); // this one isn't in Collie's folder
+  assert.equal(isCollies("/usr/local/bin/claude-wrapper"), false);
 });
 
 test("in all other windows nothing changes", unix, () => {

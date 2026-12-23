@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { groupOf, mayShare, readGroups, renamed, withGroup, without, withProject } from "../src/groups.ts";
+import { groupOf, mayShare, readGroups, renamed, withGroup, without, withProject, withThoseLeaving } from "../src/groups.ts";
 
 const groups = { Work: ["/p/shop", "/p/api"], Client: ["/p/secret"] };
 
@@ -24,6 +24,15 @@ test("a project is in one group at a time, and an empty group goes", () => {
 test("a group can be renamed or removed", () => {
   assert.equal(groupOf(renamed(groups, "Work", "Shop"), "/p/api"), "Shop");
   assert.deepEqual(without(groups, "Work"), { Client: ["/p/secret"] });
+});
+
+test("whoever leaves a group stays on the list", () => {
+  const after = (next: typeof groups | Record<string, string[]>) => withThoseLeaving(["/p/blog"], groups, next);
+  assert.deepEqual(after(without(groups, "Work")), ["/p/blog", "/p/shop", "/p/api"]);
+  assert.deepEqual(after(withProject(groups, "/p/secret", undefined)), ["/p/blog", "/p/secret"]);
+  assert.deepEqual(after(withGroup(groups, "Work", ["/p/api"])), ["/p/blog", "/p/shop"]);
+  assert.deepEqual(after(withProject(groups, "/p/shop", "Client")), ["/p/blog"], "it is still in a group");
+  assert.deepEqual(after(renamed(groups, "Work", "Shop")), ["/p/blog"]);
 });
 
 test("reads the setting as people type it", () => {

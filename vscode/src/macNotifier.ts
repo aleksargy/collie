@@ -9,6 +9,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import type { Row } from "./rows.ts";
 
 const APP = "Collie.app";
 const ID = "io.github.aleksargy.collie.notifier";
@@ -46,6 +47,17 @@ on run
 end run`;
 }
 
+/**
+ * The app can't tell which of its notifications was clicked. `notified` are the keys of the chats they were about. If
+ * only one of these has something to say, it is that one. Undefined if it could be several, or none.
+ */
+export function clickedOn(notified: string[], rows: Row[]): Row | undefined {
+  const about = rows.filter((r) => notified.includes(r.key));
+  const open = about.filter((r) => r.bucket === "needs" || r.bucket === "finished");
+  if (open.length) return open.length === 1 ? open[0] : undefined;
+  return notified.length === 1 ? about[0] : undefined;
+}
+
 /** The app that VS Code runs from, for example /Applications/Visual Studio Code.app. */
 export function appOf(appRoot: string): string | undefined {
   return /^.+?\.app(?=\/)/.exec(appRoot)?.[0];
@@ -64,7 +76,10 @@ export class MacNotifier {
   }
 
   async show(title: string, text: string): Promise<void> {
-    this.built ??= this.build();
+    this.built ??= this.build().catch((e) => {
+      this.built = undefined; // the next time may go better
+      throw e;
+    });
     // A new instance each time, because one that is still running wouldn't get the text.
     await run("/usr/bin/open", ["-g", "-n", await this.built, "--args", "--show", title, text]);
   }

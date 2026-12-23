@@ -2,8 +2,8 @@
 
 import * as os from "node:os";
 import * as vscode from "vscode";
-import { readFolders } from "./groups.ts";
-import { readDays, readNotify, type Notify } from "./pane.ts";
+import { readFolders, readGroups, type Groups } from "./groups.ts";
+import { readDays, readNotify, readSeconds, type Notify } from "./pane.ts";
 import { readTheme, type Theme } from "./themes.ts";
 
 export class Settings {
@@ -20,7 +20,7 @@ export class Settings {
 
   /** How often Collie looks for what is new, in milliseconds. */
   get every(): number {
-    return Math.max(1, this.all.get<number>("refreshSeconds", 3)) * 1000;
+    return readSeconds(this.all.get("refreshSeconds")) * 1000;
   }
 
   get claudePath(): string {
@@ -38,6 +38,14 @@ export class Settings {
 
   setProjects(roots: string[]): Promise<void> {
     return this.set("projects", roots);
+  }
+
+  get groups(): Groups {
+    return readGroups(this.all.get("groups"), os.homedir());
+  }
+
+  setGroups(groups: Groups): Promise<void> {
+    return this.set("groups", groups);
   }
 
   get theme(): Theme {
@@ -81,12 +89,17 @@ export class Settings {
 
   /** What the person chose for this project, or else for all of them. */
   notifyOf(root: string): Notify {
-    return readNotify(this.all.get<Record<string, unknown>>("projectNotifications", {})[root], this.notifyForAll);
+    return readNotify(this.notifications[root], this.notifyForAll);
   }
 
   async setNotify(root: string, value: Notify): Promise<void> {
-    const { [root]: _, ...others } = this.all.get<Record<string, unknown>>("projectNotifications", {});
+    const { [root]: _, ...others } = this.notifications;
     await this.set("projectNotifications", value === this.notifyForAll ? others : { ...others, [root]: value });
+  }
+
+  /** Those of single projects. */
+  private get notifications(): Record<string, unknown> {
+    return this.all.get<Record<string, unknown> | null>("projectNotifications") ?? {};
   }
 
   private get notifyForAll(): Notify {

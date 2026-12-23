@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { changesFor } from "./calm.ts";
-import { WRAPPER, bringChanges, openChatBar, putBack, putInPlace } from "./layout.ts";
+import { bringBack, openChatBar, putBack, putInPlace } from "./layout.ts";
 import { OneWindow, TITLE } from "./oneWindow.ts";
 import type { Parts } from "./parts.ts";
 import { projectOf } from "./projects.ts";
@@ -22,7 +22,7 @@ export class SetUp {
 
   /** "Set Up the Window". */
   async start(): Promise<void> {
-    const { chatPane, one, projectList, room, shared, stage, windows } = this.collie;
+    const { chatPane, one, projectList, room, shared, stage, terminals, windows } = this.collie;
     if (!projectList.roots.length) await projectList.pick();
     const listed = projectList.roots;
     const root = windows.here && listed.includes(windows.here) ? windows.here : listed[0];
@@ -44,7 +44,7 @@ export class SetUp {
     shared.panes = "inPlace";
     await this.calmDown();
     this.collie.redraw();
-    await stage.showTerminal(root);
+    await terminals.show(root);
     await this.arrange();
     room.isBack();
     if (isMoving) await chatPane.showLast();
@@ -55,7 +55,7 @@ export class SetUp {
     await putBack();
     this.collie.shared.panes = "untouched";
     this.collie.redraw();
-    await this.calmDown(false); // the icon bar is the way back to Collie
+    await this.calmDown();
     await this.showPane();
     this.collie.draw();
   }
@@ -70,8 +70,8 @@ export class SetUp {
     return stage.isHere && shared.isSetUp && settings.isCalm;
   }
 
-  /** Hides what VS Code shows around the work, or brings it back. Only in Collie's window. */
-  async calmDown(isCalm = this.collie.settings.isCalm): Promise<void> {
+  /** Hides what VS Code shows around the work, or brings it back. Only in Collie's window. Without Collie's panes in place, the icon bar is the way to them. */
+  async calmDown(isCalm = this.collie.settings.isCalm && this.collie.shared.isSetUp): Promise<void> {
     if (!this.collie.stage.isHere) return;
     const settings = vscode.workspace.getConfiguration();
     for (const [name, value] of changesFor(isCalm, (n) => settings.inspect(n)?.workspaceValue)) {
@@ -97,39 +97,44 @@ export class SetUp {
 
   /** A window that VS Code opens or restores may show other panes, or none. */
   async prepareWindow(): Promise<void> {
-    const { chatPane, claudeCode, room, shared, stage, windows } = this.collie;
-    if (stage.isHere && !vscode.workspace.isTrusted) await this.showPane();
-    else if (shared.isSetUp) await this.arrange();
-    else if (shared.welcome() || stage.isHere) await this.showPane();
-    const { here } = windows;
-    if (!stage.isHere || !here) return;
-    if (!vscode.workspace.isTrusted) {
+    const { claudeCode, navigation, room, shared, stage, windows } = this.collie;
+    const isCollies = stage.isHere && windows.here !== undefined;
+    const connect = () => claudeCode.connect().catch((e: Error) => void vscode.window.showErrorMessage(e.message));
+    if (isCollies && !vscode.workspace.isTrusted) {
+      await this.showPane();
       await isTrusted();
+      // Before any chat starts, or it starts in the empty folder.
+      await claudeCode.arrives();
+      await connect();
       if (shared.isSetUp) await this.arrange();
+    } else {
+      if (shared.isSetUp) await this.arrange();
+      else if (shared.welcome() || stage.isHere) await this.showPane();
+      if (!isCollies) return;
+      await connect();
     }
-    await claudeCode.connect().catch((e: Error) => void vscode.window.showErrorMessage(e.message));
-    if (shared.isSetUp) await this.calmDown(); // a window from an older Collie doesn't have these settings yet
+    await this.calmDown(); // a window from an older Collie doesn't have these settings yet
+    if (shared.isSetUp) await bringBack(); // VS Code forgets where they were once it has run without Collie
     if (shared.panes === "withoutChanges") {
-      await bringChanges();
       shared.panes = "inPlace";
       await this.showPane();
     }
-    await this.nameWindow(here);
-    const { isUnsettled } = stage;
-    const hadToWait = await stage.point(here);
-    if (isUnsettled) await stage.bringTabs(here);
-    await stage.showTerminal(here);
-    // Otherwise Claude Code has brought back the last chat by itself.
-    if (isUnsettled || hadToWait) await chatPane.showLast();
+    if (windows.here) await this.nameWindow(windows.here);
+    await navigation.refresh(windows.here, true);
     room.resume();
   }
 
   /** "Start Over…". */
   async startOver(): Promise<void> {
-    const { memory, notebook, shared, stage, storage, windows } = this.collie;
+    const { claudeCode, memory, notebook, shared, stage, storage, windows } = this.collie;
     const collies = windows.all().find((w) => w.isCollies && w.pid !== process.pid);
     if (collies) {
       await windows.goTo(collies, RESET);
+      return;
+    }
+    const unsaved = vscode.workspace.textDocuments.filter((d) => d.isDirty).map((d) => path.basename(d.fileName));
+    if (stage.isHere && unsaved.length) {
+      void vscode.window.showWarningMessage(`${unsaved.join(", ")} ${unsaved.length === 1 ? "isn't" : "aren't"} saved yet, and starting over closes this window's files. Save first, and then start over.`);
       return;
     }
     const go = "Reset Everything";
@@ -144,19 +149,23 @@ export class SetUp {
     if ((await vscode.window.showWarningMessage("Start over with Collie, as if it were new?", { modal: true, detail }, go)) !== go) return;
 
     this.collie.stop();
-    this.collie.one = OneWindow.in(storage);
-    await notebook.clear();
-    const update = (name: string) => vscode.workspace.getConfiguration().update(name, undefined, vscode.ConfigurationTarget.Global);
-    for (const name of this.settings) await update(name);
-    const valueOf = (name: string) => vscode.workspace.getConfiguration().inspect(name)?.globalValue;
-    if (valueOf(`claudeCode.${WRAPPER}`) === this.collie.one.program) await update(`claudeCode.${WRAPPER}`);
-    // Collie 0.5 set this.
-    if (valueOf("window.newWindowDimensions") === "inherit") await update("window.newWindowDimensions");
-    if (shared.isSetUp) await putBack();
-    for (const key of memory.keys()) await memory.update(key, undefined);
-    shared.clear();
-    for (const old of ["1", "2"]) fs.rmSync(path.join(storage, old), { recursive: true, force: true });
-    this.collie.one.remove();
+    try {
+      this.collie.one = OneWindow.in(storage);
+      await notebook.clear();
+      const update = (name: string) => vscode.workspace.getConfiguration().update(name, undefined, vscode.ConfigurationTarget.Global);
+      for (const name of this.settings) await update(name);
+      await claudeCode.disconnect();
+      // Collie 0.5 set this.
+      if (vscode.workspace.getConfiguration().inspect("window.newWindowDimensions")?.globalValue === "inherit") await update("window.newWindowDimensions");
+      if (shared.isSetUp) await putBack();
+      for (const key of memory.keys()) await memory.update(key, undefined);
+      shared.clear();
+      for (const old of ["1", "2"]) fs.rmSync(path.join(storage, old), { recursive: true, force: true });
+      this.collie.one.remove();
+    } catch (e) {
+      this.collie.start();
+      throw e;
+    }
     await vscode.commands.executeCommand(stage.isHere ? "workbench.action.closeFolder" : "workbench.action.reloadWindow");
   }
 }

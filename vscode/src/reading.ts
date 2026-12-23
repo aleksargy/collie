@@ -84,7 +84,7 @@ export class Reading implements vscode.Disposable {
 
   private open(title: string): vscode.WebviewPanel {
     const [media, dist] = ["media", "dist"].map((dir) => vscode.Uri.joinPath(this.around.extension, dir)) as [vscode.Uri, vscode.Uri];
-    const tab = vscode.window.createWebviewPanel("collie.reading", title, { viewColumn: vscode.ViewColumn.One, preserveFocus: true }, { enableScripts: true, enableFindWidget: true, localResourceRoots: [media, dist] });
+    const tab = vscode.window.createWebviewPanel("collie.reading", title, { viewColumn: vscode.ViewColumn.One, preserveFocus: true }, { enableScripts: true, enableFindWidget: true, retainContextWhenHidden: true, localResourceRoots: [media, dist] });
     const { webview } = tab;
     webview.onDidReceiveMessage(() => this.draw());
     tab.onDidDispose(() => {

@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { waitingText } from "./agents.ts";
+import { isInterrupted, waitingText } from "./agents.ts";
 import { ChangedFiles } from "./changedFiles.ts";
 import { ChatPane } from "./chatPane.ts";
 import { Chats } from "./chats.ts";
@@ -13,24 +13,26 @@ import { Navigation } from "./navigation.ts";
 import { NotebookPane } from "./notebookPane.ts";
 import { Notifications } from "./notifications.ts";
 import { OneWindow } from "./oneWindow.ts";
+import { OpenFiles } from "./openFiles.ts";
 import { paneOf, type Click, type Drawing } from "./pane.ts";
-import { PaneView } from "./paneView.ts";
+import { askToReload, PaneView } from "./paneView.ts";
 import type { Parts } from "./parts.ts";
 import { ProjectList } from "./projectList.ts";
-import { branchOf } from "./projects.ts";
 import { Reading } from "./reading.ts";
 import type { Row } from "./rows.ts";
 import { Settings } from "./settings.ts";
 import { SetUp } from "./setUp.ts";
 import { Shared, speaker } from "./shared.ts";
 import { Stage } from "./stage.ts";
+import { Terminals } from "./terminals.ts";
 import { Windows } from "./windows.ts";
+
+/** How often Collie looks for what is new while nobody looks at VS Code, and no chat is at work or waits. */
+const CALM_MS = 15_000;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   if (isHalfUpdated(context)) {
-    const go = "Reload Window";
-    const text = "Collie was updated, but this window still has half of the old version. Reload it as soon as no chat in it is working.";
-    if ((await vscode.window.showWarningMessage(text, go)) === go) await vscode.commands.executeCommand("workbench.action.reloadWindow");
+    context.subscriptions.push(askToReload());
     return;
   }
   const collie = new Collie(context);
@@ -62,6 +64,8 @@ class Collie implements vscode.Disposable, Parts {
   readonly storage: string;
   one: OneWindow;
   readonly stage: Stage;
+  readonly terminals: Terminals;
+  readonly openFiles: OpenFiles;
   readonly room: RoomForFiles;
   readonly chats: Chats;
   readonly chatPane: ChatPane;
@@ -91,9 +95,11 @@ class Collie implements vscode.Disposable, Parts {
     this.one = OneWindow.in(this.storage);
     this.windows = new Windows(this);
     this.claudeCode = new ClaudeCode(this, path.dirname(context.extensionPath));
-    this.room = new RoomForFiles(this.memory, () => this.stage.isHere && !this.stage.isBusy && this.shared.panes === "inPlace");
+    this.room = new RoomForFiles(this.memory, () => this.stage.isHere && this.shared.panes === "inPlace", () => this.stage.isBusy);
     this.stage = new Stage(this);
     this.windows.isReady = !this.stage.isHere;
+    this.terminals = new Terminals(this);
+    this.openFiles = new OpenFiles(this);
     this.chats = new Chats(this);
     this.chatPane = new ChatPane(this);
     this.projectList = new ProjectList(this);
@@ -106,14 +112,16 @@ class Collie implements vscode.Disposable, Parts {
     this.notebook = new NotebookPane({
       folder: path.join(this.storage, "notebook"),
       log: this.log,
+      settings: this.settings,
       place,
       containers: async () => {
         const docker = this.docker();
-        return docker ? this.containers.open(docker, Date.now()) : [];
+        const now = Date.now();
+        return docker ? this.containers.open(docker, now, now - this.settings.every) : [];
       },
       openFolders: () => this.projectList.known(),
       isWatched: () => this.pane.visible,
-      onRead: () => this.draw(),
+      onChange: () => this.draw(),
       isSpeaker: () => speaker(this.windows.all())?.pid === process.pid,
     });
     this.pane = new PaneView({
@@ -145,36 +153,51 @@ class Collie implements vscode.Disposable, Parts {
       this.pane,
       this.reading,
       this.changedFiles,
-      this.stage,
+      this.terminals,
       this.bar,
       on("collie.show", () => this.setUp.showPane()),
-      on("collie.newChat", () => this.chatPane.startNew()),
+      on("collie.newChat", () => this.navigation.newChat()),
       on("collie.pickProjects", () => this.projectList.pick()),
       on("collie.setUp", () => this.setUp.start()),
       on("collie.undoSetUp", () => this.setUp.undo()),
       on("collie.startOver", () => this.setUp.startOver()),
       on("collie.refresh", () => Promise.all([this.tick(true), this.notebook.refresh()])),
       on("collie.showLog", () => this.log.show()),
-      vscode.window.onDidChangeWindowState(() => {
+      vscode.window.onDidChangeWindowState(({ focused }) => {
         void this.windows.write();
         this.notifications.seeOpenTab();
         this.windows.checkInbox();
+        if (focused) void this.tick(); // the last look may be a while ago
       }),
       vscode.window.tabGroups.onDidChangeTabs(() => this.notifications.seeOpenTab()),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration("collie")) this.draw();
-        if (e.affectsConfiguration("collie.calm") && this.shared.isSetUp) void this.setUp.calmDown().catch((e: Error) => this.log.error(e));
+        if (e.affectsConfiguration("collie.projects") || e.affectsConfiguration("collie.groups")) this.followList();
+        else if (e.affectsConfiguration("collie")) this.draw();
+        if (e.affectsConfiguration("collie.calm")) void this.setUp.calmDown().catch((e: Error) => this.log.error(e));
+      }),
+      // Someone installed Claude Code only now, for example.
+      vscode.extensions.onDidChange(() => {
+        if (this.stage.isHere && !this.claudeCode.isConnected) void this.claudeCode.connect().catch((e: Error) => this.log.warn(e.message));
       }),
       vscode.window.onDidOpenTerminal(() => void this.windows.write()),
       vscode.window.onDidCloseTerminal(() => void this.windows.write()),
     );
-    const inbox = fs.watch(this.shared.inbox, () => this.windows.checkInbox());
-    this.disposables.push({ dispose: () => inbox.close() });
+    try {
+      const inbox = fs.watch(this.shared.inbox, () => this.windows.checkInbox());
+      this.disposables.push({ dispose: () => inbox.close() });
+    } catch (e) {
+      this.log.warn(`Messages from other windows take a few seconds: ${(e as Error).message}`); // Linux only lets one watch so many folders
+    }
   }
 
   stop(): void {
     this.isGone = true;
     clearTimeout(this.timer);
+  }
+
+  start(): void {
+    this.isGone = false;
+    void this.tick();
   }
 
   dispose(): void {
@@ -187,8 +210,10 @@ class Collie implements vscode.Disposable, Parts {
     if (this.isTicking || this.isGone) return;
     this.isTicking = true;
     clearTimeout(this.timer);
+    const start = Date.now();
     const { every } = this.settings;
     try {
+      void this.projectList.look();
       await this.windows.write();
       await this.chats.read(now ? 0 : every * 0.8);
       this.showSums();
@@ -197,17 +222,28 @@ class Collie implements vscode.Disposable, Parts {
       this.windows.checkInbox();
       if (this.stage.isHere) await this.chatPane.remember();
       this.notebook.tick();
+      if (this.stage.isHere) this.chats.readFolders(this.projectList.roots).catch((e: Error) => this.log.error(e));
       this.draw();
       await this.reading.draw();
       const docker = this.stage.isHere && this.docker();
-      if (docker) await this.stage.look(await this.containers.open(docker, Date.now()));
+      if (docker) {
+        const running = await this.containers.open(docker, Date.now(), start);
+        // It can take a while, and the list goes on meanwhile.
+        this.stage.look(running).catch((e: Error) => this.log.error(e));
+      }
       if (this.stage.isHere && this.windows.isReady) void this.stage.prepare(this.projectList.roots);
     } catch (e) {
       this.log.error(e as Error);
     } finally {
       this.isTicking = false;
-      if (!this.isGone) this.timer = setTimeout(() => void this.tick(), every);
+      if (!this.isGone) this.timer = setTimeout(() => void this.tick(), this.isAwaited ? every : Math.max(every, CALM_MS));
     }
+  }
+
+  /** Whether someone looks at VS Code, or waits for something to happen. */
+  private get isAwaited(): boolean {
+    const isActive = ({ bucket, entry }: Row) => bucket === "working" || (bucket === "needs" && !isInterrupted(entry.agent));
+    return this.windows.all().some((w) => w.focused) || this.chats.all.some(isActive);
   }
 
   async welcome(): Promise<void> {
@@ -250,38 +286,49 @@ class Collie implements vscode.Disposable, Parts {
     this.draw();
   }
 
-  /** How many chats need the person, have finished and are at work: above the pane, on Collie's icon and in the status bar. */
+  /** Someone put a project on the list, or took one off it. */
+  private followList(): void {
+    this.projectList.follow();
+    void this.notebook.refresh(true);
+    this.redraw();
+  }
+
+  /** How many chats need the person, have failed or finished and are at work: above the pane, on Collie's icon and in the status bar. */
   private showSums(): void {
     this.chatPane.follow();
-    const count = (bucket: Row["bucket"]) => this.chats.rows.filter((r) => r.bucket === bucket).length;
-    const [needs, finished, working] = [count("needs"), count("finished"), count("working")];
+    const { rows, elsewhere, isKnown } = this.chats;
+    const count = (among: Row[], bucket: Row["bucket"]) => among.filter((r) => r.bucket === bucket).length;
+    const [needs, working] = (["needs", "working"] as const).map((b) => count([...rows, ...elsewhere], b)) as [number, number];
+    const failed = count(rows.filter((r) => r.entry.failed), "finished");
+    const finished = count(rows, "finished") - failed;
     void vscode.commands.executeCommand("setContext", "collie.isSetUp", this.shared.isSetUp);
     void vscode.commands.executeCommand("setContext", "collie.isBare", this.setUp.isBare);
 
     const parts = [
       [needs, "bell-dot", `${needs} ${needs === 1 ? "needs" : "need"} you`],
+      [failed, "error", `${failed} failed`],
       [finished, "pass", `${finished} finished`],
       [working, "sync", `${working} working`],
     ].filter(([n]) => n);
-    if (!parts.length) parts.push([0, "circle-outline", "No chats working"]);
+    if (!parts.length) parts.push([0, "circle-outline", isKnown ? "No chats working" : "Can't read the list of chats"]);
     this.pane.sayHowMany(needs, parts.map(([, , text]) => text).join(" · "));
     this.bar.text = parts.map(([, icon, text]) => `$(${icon}) ${text}`).join("  ");
     this.bar.backgroundColor = needs ? new vscode.ThemeColor("statusBarItem.warningBackground") : undefined;
-    if (this.chats.isKnown) this.bar.show();
+    if (isKnown) this.bar.show();
     else this.bar.hide();
   }
 
   private drawing(): Drawing {
     const { chats, projectList, settings, stage, windows } = this;
     const { theme } = settings;
-    if (chats.status === "noClaude") {
-      return { theme, problem: "Collie can't find Claude Code on this computer. Install the Claude Code extension or the claude command. If you have it, put its path in the setting “Collie: Claude Path”." };
-    }
-    if (chats.status === "error") {
-      return { theme, problem: "Collie found Claude Code, but couldn't read its list of chats. Updating Claude Code often fixes this. “Show Log”, under the three dots above, says what went wrong." };
-    }
+    const problem = {
+      ok: undefined,
+      noClaude: "Collie can't find Claude Code on this computer. Install the Claude Code extension or the claude command. If you have it, put its path in the setting “Collie: Claude Path”.",
+      error: "Collie found Claude Code, but couldn't read its list of chats. Updating Claude Code often fixes this. “Show Log”, under the three dots above, says what went wrong.",
+    }[chats.status];
     return {
       theme,
+      ...(problem ? { problem } : {}),
       pane: paneOf({
         rows: chats.rows,
         archived: chats.archived,
@@ -289,7 +336,7 @@ class Collie implements vscode.Disposable, Parts {
         chosen: settings.projects,
         here: this.navigation.going ?? windows.here,
         old: stage.isHere ? chats.old(projectList.roots) : [],
-        branchOf,
+        folderOf: (root) => projectList.folderOf(root),
         notifyOf: (root) => settings.notifyOf(root),
         now: Date.now(),
         archiveAfter: settings.archiveAfter,

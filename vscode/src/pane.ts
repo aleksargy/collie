@@ -6,7 +6,8 @@ import { groupOf, mayShare, type Groups } from "./groups.ts";
 import type { Panes } from "./shared.ts";
 import type { Bucket } from "./ledger.ts";
 import { idOfNote, isOutOfDate, notesIn, titleOfNote, type NotebookContent } from "./noteList.ts";
-import { projectOf } from "./projects.ts";
+import type { Folder } from "./projectFolders.ts";
+import { keeperOfNotes, projectOf } from "./projects.ts";
 import { ago, sortRows, type Row } from "./rows.ts";
 import type { Theme } from "./themes.ts";
 
@@ -47,7 +48,7 @@ export interface NoteLine {
 export interface Project {
   root: string;
   name: string;
-  /** The branch, or that it is in a dev container. */
+  /** The branch, that it is in a dev container, or that its folder is gone. */
   place: string;
   /** The one this window is for. */
   here: boolean;
@@ -57,6 +58,8 @@ export interface Project {
   quiet: Chat[];
   archive: Chat[];
   notes: NoteLine[];
+  /** The name of the project that has this one's notes, if that is another one. */
+  notesWith?: string;
   notify: Notify;
 }
 
@@ -98,10 +101,11 @@ export type Click =
   | { do: "size"; window: number; left: number }
   | { do: "systemNotifications"; value: boolean };
 
-/** What Collie tells the page. Without a pane, `problem` says why. */
+/** What Collie tells the page. */
 export interface Drawing {
   theme: Theme;
-  pane?: Pane;
+  pane: Pane;
+  /** Why no chats are there. */
   problem?: string;
 }
 
@@ -117,7 +121,7 @@ export interface Facts extends Omit<Pane, "waiting" | "sections" | "elsewhere"> 
   /** The project this window is for. */
   here: string | undefined;
   old: OldChat[];
-  branchOf: (root: string) => string;
+  folderOf: (root: string) => Folder;
   notifyOf: (root: string) => Notify;
   now: number;
 }
@@ -146,7 +150,9 @@ export function paneOf(facts: Facts): Pane {
 }
 
 function projectFor(facts: Facts, rows: Row[], roots: string[], root: string): Project {
-  const { notebook, here, archived, branchOf, notifyOf, now } = facts;
+  const { notebook, here, archived, folderOf, notifyOf, now } = facts;
+  const { isGone, branch } = folderOf(root);
+  const keeper = keeperOfNotes(root);
   const { name } = projectOf(root);
   const chats = rows.filter((r) => r.root === root);
   const old = facts.old.filter((o) => o.root === root);
@@ -155,12 +161,13 @@ function projectFor(facts: Facts, rows: Row[], roots: string[], root: string): P
   return {
     root,
     name,
-    place: notebook.running.includes(root) ? "dev container" : branchOf(root),
+    place: isGone ? "not found" : notebook.running.includes(root) ? "dev container" : branch,
     here: root === here,
     chats: [...inBucket("needs"), ...inBucket("finished"), ...inBucket("working")],
     quiet: resting(chats.filter((r) => r.bucket === "quiet"), old.filter((o) => !o.isArchived)),
     archive: resting(archived.filter((r) => r.root === root), old.filter((o) => o.isArchived)),
     notes: notesFor(notebook, roots, root),
+    ...(keeper.root === root ? {} : { notesWith: keeper.name }),
     notify: notifyOf(root),
   };
 }
@@ -171,7 +178,7 @@ function notesFor(notebook: NotebookContent, roots: string[], root: string): Not
     const line = { id: idOfNote(node), title: titleOfNote(node), outOfDate: isOutOfDate(node) };
     if (isCopy) return { ...line, from: share!.from, to: [] };
     const shared = share?.to ?? [];
-    const others = note ? roots.filter((r) => r !== root && mayShare(notebook.groups, root, r)) : [];
+    const others = note ? roots.filter((r) => r !== root && keeperOfNotes(r).root === r && mayShare(notebook.groups, root, r)) : [];
     const to = [...new Set([...shared, ...others])].map((r) => ({ root: r, name: projectOf(r).name, on: shared.includes(r) }));
     return { ...line, to: to.sort((a, b) => a.name.localeCompare(b.name)) };
   });
@@ -191,6 +198,11 @@ function oldChatOf({ root, session, title, at }: OldChat, project: string, now: 
 /** The settings are typed by hand too, so only take what they can be. */
 export function readNotify(value: unknown, fallback: Notify): Notify {
   return value === "all" || value === "needsYou" || value === "off" ? value : fallback;
+}
+
+/** How often to look for what is new. With longer breaks than a minute, Collie would take what it finds for old news. */
+export function readSeconds(value: unknown): number {
+  return typeof value === "number" && !isNaN(value) ? Math.min(Math.max(1, value), 60) : 3;
 }
 
 export const ARCHIVE_AFTER = 14;
