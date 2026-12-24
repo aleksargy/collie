@@ -77,15 +77,28 @@
   --yellow: #825900; --green: #1d6489; --red: #bb2f2c;
 }
 
-/* Whatever the VS Code theme says. Its own border and description colours can be as strong as its accent, so
-   lines and quiet text are a mix of text and background instead. */
+/* Whatever the VS Code theme says. Its border and description colours can be as strong as its accent, so lines and quiet
+   text are a mix of text and background instead. What needs you, is done or failed has the colours of the terminal, because
+   every theme has those. The accent is only for the first moment: accent.ts knows better. */
 [data-theme="vscode"] {
-  --base: var(--vscode-editor-background); --surface: var(--vscode-dropdown-background);
-  --line: color-mix(in srgb, var(--text) 40%, var(--base)); --rule: color-mix(in srgb, var(--text) 18%, var(--base));
-  --text: var(--vscode-foreground); --quiet: color-mix(in srgb, var(--text) 72%, var(--base));
-  --accent: var(--vscode-textLink-foreground);
-  --highlight: var(--vscode-button-background); --on-accent: var(--vscode-button-foreground);
-  --yellow: var(--vscode-list-warningForeground); --green: var(--vscode-charts-green); --red: var(--vscode-errorForeground);
+  --base: var(--vscode-sideBar-background); --surface: var(--vscode-quickInput-background, var(--vscode-dropdown-background));
+  --text: var(--vscode-foreground); --quiet: color-mix(in srgb, var(--text) 66%, var(--base)); --line: color-mix(in srgb, var(--text) 40%, var(--base));
+  --accent: var(--vscode-activityBarBadge-background); --on-accent: var(--vscode-activityBarBadge-foreground);
+  --yellow: var(--vscode-terminal-ansiYellow); --green: var(--vscode-terminal-ansiGreen); --red: var(--vscode-terminal-ansiRed);
+  --blue: var(--vscode-terminal-ansiBlue); --magenta: var(--vscode-terminal-ansiMagenta); --cyan: var(--vscode-terminal-ansiCyan);
+  --link: var(--vscode-textLink-foreground); --guide: var(--vscode-tree-indentGuidesStroke, var(--edge));
+  --on-show: var(--vscode-list-inactiveSelectionBackground, var(--hover));
 }
 
-body.vscode-high-contrast[data-theme] { --line: var(--text); --quiet: var(--text); }
+/* What follows from those, in every look. */
+body, .look {
+  --hair: color-mix(in srgb, var(--text) 9%, transparent); --edge: color-mix(in srgb, var(--text) 18%, transparent);
+  --track: color-mix(in srgb, var(--text) 15%, transparent); --hover: color-mix(in srgb, var(--text) 6%, transparent);
+  --faint: color-mix(in srgb, var(--quiet) 72%, var(--base));
+}
+body:not([data-theme="vscode"]) {
+  --blue: color-mix(in srgb, var(--accent) 45%, var(--text)); --magenta: var(--yellow); --cyan: var(--green);
+  --link: var(--accent); --guide: var(--edge); --on-show: var(--surface);
+}
+
+body.vscode-high-contrast[data-theme] { --line: var(--text); --edge: var(--text); --hair: var(--text); --quiet: var(--text); --faint: var(--text); }

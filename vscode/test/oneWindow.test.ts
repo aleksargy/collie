@@ -5,6 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, test } from "node:test";
 import { promisify } from "node:util";
+import { HOOK_SETTINGS } from "../src/asks.ts";
 import { remoteEnv } from "../src/containers.ts";
 import { claudeIn, copyChats, type Entrance } from "../src/entrance.ts";
 import { isCollies, OneWindow, startScript } from "../src/oneWindow.ts";
@@ -29,11 +30,21 @@ function setting(name: string) {
   for (const p of [shop, api]) fs.mkdirSync(p, { recursive: true });
   const config = path.join(dir, "config");
   const one = new OneWindow(path.join(dir, "Application Support"), config);
-  const claude = program(path.join(dir, "bin", "claude"), 'pwd; for a; do echo "[$a]"; done');
+  const claude = program(path.join(dir, "bin", "claude"), 'pwd; for a; do printf "[%s]\\n" "$a"; done');
   const start = (cwd: string, ...args: string[]) => execFileSync(one.program, [claude, ...args], { cwd, encoding: "utf8" }).trim().split("\n");
   const addChat = (root: string, id: string) => fs.writeFileSync(path.join(config, "projects", dirNameOf(root), `${id}.jsonl`), "{}\n");
   return { dir, shop, api, config, one, claude, start, addChat };
 }
+
+test("a chat also gets the hook through which Collie answers, and other uses of claude don't", unix, () => {
+  const { shop, one, start } = setting("asks");
+  one.write(shop, false);
+  one.show(shop);
+  const [cwd, first, second, name, value, ...more] = start(one.home, "--permission-prompt-tool=stdio", "x");
+  assert.deepEqual([cwd, first, second, name, more], [shop, "[--permission-prompt-tool=stdio]", "[x]", "[--settings]", []]);
+  assert.deepEqual(JSON.parse(value!.slice(1, -1)), JSON.parse(HOOK_SETTINGS));
+  assert.deepEqual(start(one.home, "agents", "--json"), [shop, "[agents]", "[--json]"]);
+});
 
 test("a new chat starts in the project on show, and an old one where it belongs", unix, () => {
   const { shop, api, one, start, addChat } = setting("chats");

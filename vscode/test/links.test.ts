@@ -13,6 +13,7 @@ test("a name can't put a link into a message", () => {
 
 test("every message goes through the file that takes links out", () => {
   const src = path.resolve("src");
-  const direct = fs.readdirSync(src).filter((f) => /window\s*\.(show(Information|Warning|Error)Message|withProgress)\b/.test(fs.readFileSync(path.join(src, f), "utf8")));
+  const files = fs.readdirSync(src, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
+  const direct = files.filter((f) => /window\s*\.(show(Information|Warning|Error)Message|withProgress)\b/.test(fs.readFileSync(path.join(src, f), "utf8")));
   assert.deepEqual(direct, ["messages.ts"]);
 });

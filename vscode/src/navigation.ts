@@ -146,6 +146,10 @@ export class Navigation {
     const { agent } = row.entry;
     const mine = ++this.asked;
     if (row.bucket === "finished") chats.see([row]);
+    if (this.collie.runs.isAtWork(agent.sessionId)) {
+      if ((await this.go(row.root)) || !stage.isHere) await this.read(row);
+      return;
+    }
     // It has stopped, so Claude Code has to open it again.
     if (agent.kind === "interactive" && agent.pid === undefined) return this.openOld(row.root, agent.sessionId ?? "");
     const others = windows.all();
@@ -231,7 +235,8 @@ export class Navigation {
   /** Shows a chat that this window can't open: what was said in it, and where it is. */
   private async read({ key, title, entry: { agent } }: Row): Promise<void> {
     const { kind, url } = hostOf(agent);
-    const where = {
+    const isOwn = this.collie.runs.isAtWork(agent.sessionId);
+    const where = isOwn ? "Collie started this chat. You can read along here. Once Claude is done, a click on it in Collie opens it in the chat." : {
       claudeApp: "This chat runs in the Claude app, not in VS Code. You can read along here.",
       terminal: `This chat runs in a terminal outside VS Code, in ${agent.cwd.replace(os.homedir(), "~")}. You can read along here.`,
       other: "Another program runs this chat, outside VS Code. You can read along here.",

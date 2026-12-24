@@ -3,6 +3,7 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { waitingText } from "./agents.ts";
+import { sentenceOf } from "./asks.ts";
 import type { EventKind } from "./ledger.ts";
 import { appOf, clickedOn, MacNotifier, showPlain } from "./macNotifier.ts";
 import { inform, warn } from "./messages.ts";
@@ -48,11 +49,24 @@ export class Notifications {
     }
   }
 
+  /** A fresh chat has looked at its work. By now, that it finished is no longer news by itself. */
+  async sayReviewed(row: Row): Promise<void> {
+    const { chatPane, settings, shared, windows } = this.collie;
+    const isOnShow = vscode.window.state.focused && row.key === chatPane.onShow.key;
+    if (settings.notifyOf(row.root) !== "all" || isOnShow) return;
+    if (row.entry.event) shared.claim(row.key, row.entry.event.at); // or it would be said twice
+    await this.say(row, "finished", windows.all().some((w) => w.focused));
+  }
+
   private async say(row: Row, kind: EventKind, vscodeInFront: boolean): Promise<void> {
-    const { chats, navigation, settings, shared } = this.collie;
-    const what = { needs: waitingText(row.entry.agent), finished: "has finished", failed: "stopped with an error" }[kind];
-    void inform(`${row.project}: “${row.title}” ${what}.`, "Show Me").then((choice) => {
-      if (choice) void navigation.open(chats.rows.find((r) => r.key === row.key) ?? row);
+    const { answers, asks, chats, navigation, settings, shared } = this.collie;
+    const ask = kind === "needs" ? asks.of(row.entry.agent.sessionId)?.ask : undefined;
+    const what = { needs: ask ? sentenceOf(ask) : waitingText(row.entry.agent), finished: "has finished", failed: "stopped with an error" }[kind];
+    const [allow, deny, show] = ["Allow", "Deny", "Show Me"];
+    void inform(`${row.project}: “${row.title}” ${what}.`, ...(ask?.isWhole ? [allow, deny] : []), show).then((choice) => {
+      if (choice === show) void navigation.open(chats.rows.find((r) => r.key === row.key) ?? row);
+      // By now it can be another question.
+      else if (choice && ask) void answers.reply(ask, choice === allow);
     });
     if (vscodeInFront || !settings.systemNotifications) return;
     shared.notified(row.key);

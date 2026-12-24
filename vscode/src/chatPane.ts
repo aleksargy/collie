@@ -81,7 +81,7 @@ export class ChatPane {
 
   /** The chat that was on show when the person was last in this project, or else the newest one, or a new one. */
   async showLast(): Promise<void> {
-    const { chats, one, shared, stage, windows } = this.collie;
+    const { chats, one, runs, shared, stage, windows } = this.collie;
     const { here: root } = windows;
     if (!root || !(await openChatBar())) return;
     const last = await this.lastIn(root);
@@ -93,7 +93,7 @@ export class ChatPane {
     };
     const known = last === undefined ? undefined : { session: last, isHere: await isHere(last) };
     // Claude Code still has the chats that run in this window. Of others, it reads what is in the file.
-    if (!known?.isHere) await stage.ways.waitForChat(root, last, PATIENCE_MS);
+    if (!known?.isHere) await stage.ways.waitForChat(root, last, PATIENCE_MS, runs.get(last)?.endedAt);
     for (const session of chatsToTry(known, one.chatsIn(root, last), (s) => this.isInTab(root, s))) {
       const move = shared.moveOf(session);
       if (move?.into && move.at >= (lastWordIn(chats.fileOf(root, session)) ?? 0)) continue;
@@ -124,9 +124,10 @@ export class ChatPane {
 
   /** One that isn't running any more. */
   async showOld(session: string): Promise<void> {
-    const { here } = this.collie.windows;
+    const { runs, stage, windows } = this.collie;
+    const { here } = windows;
     if (!here || !(await openChatBar())) return;
-    if (!this.opened.has(session)) await this.collie.stage.ways.waitForChat(here, session, PATIENCE_MS);
+    if (!this.opened.has(session)) await stage.ways.waitForChat(here, session, PATIENCE_MS, runs.get(session)?.endedAt);
     await this.open(here, session);
   }
 

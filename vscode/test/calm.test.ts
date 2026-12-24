@@ -28,7 +28,7 @@ test("the window's settings come and go, and whoever changed one keeps it", () =
 
 test("Collie's keys work in the terminal, and so do those that the person has chosen", () => {
   const keys = terminalKeys(["my.command", "-other.command"])!;
-  assert.deepEqual(keys, ["my.command", "-other.command", "collie.show", "collie.next"]);
+  assert.deepEqual(keys, ["my.command", "-other.command", "collie.show", "collie.next", "collie.popOut"]);
   assert.equal(terminalKeys(["my.command"], keys), undefined);
   assert.deepEqual(terminalKeys(["new.command"], keys), [...keys, "new.command"]);
 });

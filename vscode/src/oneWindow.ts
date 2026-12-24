@@ -10,6 +10,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
+import { HOOK_SETTINGS } from "./asks.ts";
 import { ALWAYS, CALM } from "./calm.ts";
 import { quote } from "./shell.ts";
 import { notesDirOf } from "./notes.ts";
@@ -35,6 +36,8 @@ const WAIT = "wait";
 const RESUMED = "resumed";
 /** Written when a new chat starts. */
 const BEGUN = "begun";
+/** More settings for every chat, so that Collie can answer what it asks. See asks.ts. */
+const HOOK = "asks.json";
 
 const PROGRAM = `#!/bin/sh
 # Written by Collie, which has the setting claudeCode.claudeProcessWrapper point here.
@@ -45,12 +48,13 @@ here=$(dirname "$0")
 wait_for() {
   while [ -e "$1/${WAIT}" ] && kill -0 "$(cat "$1/${WAIT}")" 2>/dev/null; do sleep 0.1; done
 }
-project=$here/open claude=$1 before= chat= sources=
+project=$here/open claude=$1 before= chat= sources= asks=
 for arg; do
   shift
   case $arg in
     --resume=*) chat=\${arg#--resume=} ;;
     --setting-sources=*) sources=\${arg#--setting-sources=} ;;
+    --permission-prompt-tool*) asks=yes ;;
     # Whether the empty folder is trusted. Collie asks for each project instead, see trust.ts.
     workspace-trust) project= ;;
   esac
@@ -67,6 +71,7 @@ for arg; do
   esac
   set -- "$@" "$arg"
 done
+[ "$asks" ] && [ -s "$here/${HOOK}" ] && set -- "$@" --settings "$(cat "$here/${HOOK}")"
 if [ "$chat" ]; then
   echo "$chat" >"$here/${RESUMED}"
   for p in "$here"/projects/*; do [ -f "$p/chats/$chat.jsonl" ] && project=$p; done
@@ -85,7 +90,7 @@ fi
 if [ "$sources" != user ] && [ ! -e "$project/${TRUSTED}" ]; then
   case $("$project/start" "$claude" --setting-sources user workspace-trust --json 2>/dev/null </dev/null) in
     *'"trusted":false'*)
-      echo "Claude Code doesn't work in this project until you say that you trust it. To be asked again, choose “+ New chat” in Collie." >&2
+      echo "Claude Code doesn't work in this project until you say that you trust it. To be asked again, click the + beside it in Collie." >&2
       exit 1 ;;
   esac
 fi
@@ -105,6 +110,8 @@ export class OneWindow {
   readonly home: string;
   /** What Claude Code starts its chats through. */
   readonly program: string;
+  /** Whether the person started this chat through Collie. Claude Code takes those for the chats of a script. */
+  isOwn = (_session: string): boolean => false;
   private readonly transcripts: string;
 
   /**
@@ -134,6 +141,7 @@ export class OneWindow {
   prepare(): void {
     fs.mkdirSync(this.home, { recursive: true });
     fs.mkdirSync(path.join(this.dir, "projects"), { recursive: true });
+    fs.writeFileSync(path.join(this.dir, HOOK), HOOK_SETTINGS);
     writeProgram(this.program, PROGRAM);
     const history = path.join(this.transcripts, dirNameOf(fs.realpathSync(this.home)));
     fs.mkdirSync(this.transcripts, { recursive: true });
@@ -248,11 +256,14 @@ export class OneWindow {
     return path.join(this.projectDir(root), "chats");
   }
 
-  /** The chats someone had in Claude Code's extension, and not in a terminal or a script. The newest comes first, after `last`. */
+  /** The chats someone had in Claude Code's extension or through Collie, and not in a terminal or a script. The newest comes first, after `last`. */
   *chatsIn(root: string, last?: string): Generator<string> {
     const dir = this.chatsOf(root);
     const files = (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => f.endsWith(".jsonl")).map((f) => path.join(dir, f));
-    for (const f of newestFirst(files, last && path.join(dir, `${last}.jsonl`))) if (isFromExtension(f)) yield path.basename(f, ".jsonl");
+    for (const f of newestFirst(files, last && path.join(dir, `${last}.jsonl`))) {
+      const session = path.basename(f, ".jsonl");
+      if (isFromExtension(f) || this.isOwn(session)) yield session;
+    }
   }
 
   /** Whether its chats ran in a container the last time. */

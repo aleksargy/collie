@@ -150,7 +150,7 @@ test("says when a project's container isn't running, but not before it has looke
 });
 
 test("knows when a chat has come to rest that wasn't copied since", unix, async () => {
-  const { root, ways, setState, container, show } = setting("news");
+  const { root, ways, asked, setState, container, show } = setting("news");
   setState("running");
   await show();
   const at = Date.now();
@@ -162,6 +162,14 @@ test("knows when a chat has come to rest that wasn't copied since", unix, async 
   assert.equal(ways.hasNews(root, [row("finished", at - 60_000)]), false);
   assert.equal(ways.hasNews(root, [row("finished", at + 1000)]), true);
   assert.equal(ways.hasNews("/other", [row("finished", at + 1000)]), false);
+
+  // Someone opens a chat with which Collie has just gone on by itself. The next copy is only due in a while.
+  const copies = () => asked().filter((a) => a === "exec").length;
+  const before = copies();
+  await ways.waitForChat(root, "s1", 100, at - 60_000);
+  assert.equal(copies(), before);
+  await ways.waitForChat(root, "s1", 100, Date.now() + 1000);
+  assert.ok(copies() > before);
 });
 
 test("one that wants a container, but has never been in one, can be used here meanwhile", unix, async () => {

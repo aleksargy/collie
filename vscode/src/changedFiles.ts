@@ -110,8 +110,19 @@ export class ChangedFiles implements vscode.Disposable {
     return this.lists.find(String(uri), listTabs().sort((a, b) => rank(b) - rank(a)).map(about));
   }
 
-  async show(author: Author): Promise<void> {
-    const changes = await this.changes.of(author.key, author.agent);
+  /** A file that several chats changed, as it was before the first of them did. `file` is as the project knows it. */
+  async compare(root: string, names: string[], file: string): Promise<void> {
+    const authors = (await Promise.all(names.map((n) => this.authorOf(root, n)))).filter((a) => a !== undefined);
+    const place = path.join(root, file);
+    const all = await Promise.all(authors.map(async (author) => ({ author, change: (await this.changes.of(author.key, author.agent)).find((c) => c.file === place) })));
+    const [first] = all.filter(({ change }) => change?.before !== undefined).sort((a, b) => a.change!.at.localeCompare(b.change!.at));
+    if (first) await this.show(first.author, place);
+    else void inform(`Collie can't show what changed in ${file}, because there is no earlier version to compare with.`);
+  }
+
+  /** `only` is for a single file. */
+  async show(author: Author, only?: string): Promise<void> {
+    const changes = (await this.changes.of(author.key, author.agent)).filter((c) => only === undefined || c.file === only);
     const files = changes.filter((c) => c.before !== undefined).map((change) => ({ change, now: this.uriOf(author, change), before: this.uriBefore(author, change) }));
     const unknown = changes.filter((c) => c.before === undefined).map((c) => path.basename(c.file));
     if (unknown.length) {

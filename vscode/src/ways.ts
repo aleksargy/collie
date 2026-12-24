@@ -1,5 +1,6 @@
 // Where each project's chats and terminals run: on this computer, or in the project's dev container.
 
+import { setTimeout as sleep } from "node:timers/promises";
 import type { Container } from "./containers.ts";
 import { copyChats, findEntrance, nameLikeHere, startContainer, startScriptOf, wantsContainer, type Entrance } from "./entrance.ts";
 import type { OneWindow } from "./oneWindow.ts";
@@ -158,12 +159,12 @@ export class Ways {
     return rows.some(({ root: its, bucket, entry: { agent, since = 0 } }) => its === root && agent.container !== undefined && bucket !== "working" && Math.max(since, agent.statusAt ?? 0) > last - SLACK_MS);
   }
 
-  /** Copies the project's chats out of its container, unless that was just done. Nobody waits for it. */
-  copyChats(root: string): void {
+  /** Copies the project's chats out of its container, unless that was just done. Nobody waits for it, or else it `isUrgent`. */
+  copyChats(root: string, isUrgent = false): void {
     const { one, log } = this.around;
     const entrance = this.known.get(root);
     const [now, last] = [Date.now(), this.copiedAt.get(root)];
-    if (!entrance || this.copying.has(root) || now < (this.copyAt.get(root) ?? 0)) return;
+    if (!entrance || this.copying.has(root) || (!isUrgent && now < (this.copyAt.get(root) ?? 0))) return;
     this.copyAt.set(root, now + COPY_MS);
     const minutes = last === undefined ? FIRST_MINUTES : Math.ceil((now - last) / 60_000) + 1;
     const arrived = new Set<string>();
@@ -192,9 +193,13 @@ export class Ways {
 
   /**
    * Waits for a chat that is on its way out of the project's container. Without `id`, for the newest one from Claude
-   * Code's extension. But not longer than `patience`, in milliseconds.
+   * Code's extension. But not longer than `patience`, in milliseconds. `changedAt` is when Collie itself last went on with it.
    */
-  async waitForChat(root: string, id: string | undefined, patience: number): Promise<void> {
+  async waitForChat(root: string, id: string | undefined, patience: number, changedAt = 0): Promise<void> {
+    if (changedAt > (this.copiedAt.get(root) ?? 0)) {
+      await Promise.race([this.copied(root), sleep(patience)]); // the copy that is on its way may have begun too early
+      this.copyChats(root, true);
+    }
     const copying = this.copying.get(root);
     if (!copying) return;
     const { arrived, listeners, all } = copying;

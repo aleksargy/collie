@@ -6,6 +6,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { Move, State } from "./ledger.ts";
 
+/** Which chats Collie has started itself. Nothing else knows that, and the chats stay when someone starts over. */
+export const RUNS = "runs.json";
+
 export interface Win {
   /** The window's extension host. Chats in the Claude Code panel are its child processes. */
   pid: number;
@@ -178,9 +181,20 @@ export class Shared {
     return createNew(path.join(this.dir, "comments"));
   }
 
+  /** True once: for the first window that asks after Collie got its new look. */
+  hasNewLook(): boolean {
+    return createNew(path.join(this.dir, "look"));
+  }
+
+  /** True once: Collie makes its side of the window wide, and from then on leaves that to the person. */
+  isToWiden(): boolean {
+    return createNew(path.join(this.dir, "wide"));
+  }
+
   /** Forgets everything. The folders stay, because other windows are using them. */
   clear(): void {
     for (const f of fs.readdirSync(this.dir, { withFileTypes: true })) {
+      if (f.name === RUNS) continue;
       const full = path.join(this.dir, f.name);
       if (!f.isDirectory()) fs.rmSync(full, { force: true });
       else for (const inner of fs.readdirSync(full)) fs.rmSync(path.join(full, inner), { force: true });

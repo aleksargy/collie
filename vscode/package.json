@@ -1,8 +1,8 @@
 {
   "name": "collie",
   "displayName": "Collie",
-  "description": "All your projects and their Claude Code chats in one window. Click a project, and the window shows its files, its chat and its terminal.",
-  "version": "0.10.0",
+  "description": "All your projects and their Claude Code chats in one window: start a chat in any of them, answer what they ask, and see what they changed and how many tokens that took.",
+  "version": "0.11.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -51,11 +51,11 @@
       "collie": [
         {
           "id": "collie.pane",
-          "name": "Projects",
+          "name": "Collie",
           "type": "webview",
           "icon": "media/collie.svg",
           "contextualTitle": "Collie",
-          "initialSize": 60
+          "initialSize": 150
         }
       ]
     },
@@ -67,6 +67,12 @@
         "icon": "$(arrow-left)"
       },
       {
+        "command": "collie.popOut",
+        "title": "Find a Chat or Start One…",
+        "category": "Collie",
+        "icon": "$(link-external)"
+      },
+      {
         "command": "collie.next",
         "title": "Go to the Chat That Needs You",
         "category": "Collie"
@@ -75,6 +81,12 @@
         "command": "collie.newChat",
         "title": "New Chat in This Project",
         "category": "Collie"
+      },
+      {
+        "command": "collie.settings",
+        "title": "Settings and Keys",
+        "category": "Collie",
+        "icon": "$(settings-gear)"
       },
       {
         "command": "collie.pickProjects",
@@ -127,9 +139,19 @@
           "group": "navigation@-99"
         },
         {
-          "command": "collie.refresh",
+          "command": "collie.popOut",
           "when": "view == collie.pane",
           "group": "navigation@1"
+        },
+        {
+          "command": "collie.settings",
+          "when": "view == collie.pane",
+          "group": "navigation@2"
+        },
+        {
+          "command": "collie.refresh",
+          "when": "view == collie.pane",
+          "group": "2_collie@1"
         },
         {
           "command": "collie.setUp",
@@ -144,7 +166,7 @@
         {
           "command": "collie.showLog",
           "when": "view == collie.pane",
-          "group": "2_collie@1"
+          "group": "2_collie@2"
         },
         {
           "command": "collie.startOver",
@@ -180,7 +202,7 @@
           },
           "default": [],
           "scope": "application",
-          "description": "The folders of the projects to list, besides those in a group. Easier to change in Collie's pane, with Choose Projects."
+          "description": "The folders of the projects to list, besides those in a group. Easier to change in Collie's panel, with Choose projects…."
         },
         "collie.notifications": {
           "type": "string",
@@ -192,7 +214,7 @@
           "enumDescriptions": [
             "When an agent needs you, finishes or fails.",
             "Only when an agent needs you or fails.",
-            "Never. Collie's pane and the status bar still update."
+            "Never. Collie's panel still shows it."
           ],
           "default": "all",
           "scope": "application",
@@ -210,7 +232,7 @@
               "off"
             ]
           },
-          "description": "Projects that differ from the setting above: the project's folder, and all, needsYou or off. Easier to change in Collie's pane, under Settings."
+          "description": "Projects that differ from the setting above: the project's folder, and all, needsYou or off. Easier to change with the gear above Collie's panel."
         },
         "collie.archiveAfterDays": {
           "type": "number",
@@ -228,28 +250,34 @@
         "collie.theme": {
           "type": "string",
           "enum": [
+            "vscode",
             "collie",
             "borderCollie",
             "tokyoNight",
             "gruvbox",
             "nord",
             "rosePine",
-            "everforest",
-            "vscode"
+            "everforest"
           ],
           "enumItemLabels": [
+            "Follow VS Code",
             "Collie",
             "Border Collie",
             "Tokyo Night",
             "Gruvbox",
             "Nord",
             "Rosé Pine",
-            "Everforest",
-            "Follow VS Code"
+            "Everforest"
           ],
-          "default": "collie",
+          "default": "vscode",
           "scope": "application",
-          "description": "The colours of Collie's pane."
+          "description": "The colours of Collie's panel."
+        },
+        "collie.planUsage": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Show how much of your Claude plan's limits is used. While its panel is open, Collie asks Claude Code every few minutes, and Claude Code asks Anthropic, as with /usage."
         },
         "collie.systemNotifications": {
           "type": "boolean",
@@ -287,7 +315,7 @@
               "type": "string"
             }
           },
-          "description": "Your groups of projects: a name, and the folders in it. Easier to change in Collie's pane, under Settings. Notes can only be shared inside a group."
+          "description": "Your groups of projects: a name, and the folders in it. Easier to change with the gear above Collie's panel. Notes can only be shared inside a group."
         }
       }
     },
@@ -310,6 +338,11 @@
         "command": "collie.next",
         "key": "ctrl+alt+n",
         "mac": "ctrl+shift+n"
+      },
+      {
+        "command": "collie.popOut",
+        "key": "ctrl+alt+j",
+        "mac": "ctrl+shift+j"
       }
     ]
   },

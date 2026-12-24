@@ -1,0 +1,81 @@
+// The page behind the gear.
+
+import type { Notify, Pane } from "../pane.ts";
+import { THEMES, type Theme } from "../themes.ts";
+import { button, choice, el, onRightClick, openMenu, plural, select, span, type Child } from "./parts.ts";
+import { groupItems } from "./projects.ts";
+import { send, state } from "./state.ts";
+
+const NOTIFY: [Notify, string][] = [
+  ["all", "always"],
+  ["needsYou", "when it needs me"],
+  ["off", "never"],
+];
+
+export function settingsPage(pane: Pane): Child[] {
+  const projects = pane.sections.flatMap((s) => s.projects);
+  const groups = pane.sections.filter((s) => s.group !== undefined);
+  const { theme } = state.drawing!;
+  const looks = (Object.keys(THEMES) as Theme[]).map((t) =>
+    el(
+      "button",
+      { class: "look", "data-theme": t, role: "radio", "aria-checked": String(t === theme), "data-id": `theme:${t}`, click: () => send({ do: "theme", value: t }) },
+      el("i", { "aria-hidden": "true" }),
+      THEMES[t],
+    ),
+  );
+  return [
+    el("h2", {}, "Keys"),
+    ...keys(pane.isMac),
+    el("h2", {}, "Tell me when a chat is done or needs me"),
+    ...projects.map((p) => el("div", { class: "row" }, span("what", p.name), select(`notify:${p.root}`, `Notifications from ${p.name}`, NOTIFY, p.notify, (value) => send({ do: "notify", root: p.root, value: value as Notify })))),
+    pane.isMac && el("div", { class: "row" }, choice("checkbox", "system", pane.systemNotifications, "Also on the Mac, while I'm in another app", (on) => send({ do: "systemNotifications", value: on })), pane.systemNotifications && button("test", "act end", () => send({ do: "testNotification" }), "Test")),
+    el("h2", {}, "Usage"),
+    el("div", { class: "row" }, choice("checkbox", "asksPlan", pane.asksPlan, "Show how much of my Claude plan is used", (on) => send({ do: "asksPlan", value: on }))),
+    el("p", { class: "hint" }, "Collie asks Claude Code every few minutes while its panel is open, and Claude Code asks Anthropic, as with /usage. Tokens are counted on this computer."),
+    el("h2", {}, "Archive"),
+    el("div", { class: "row" }, span("what", "Archive a chat after"), select("archiveAfter", "Archive a chat after", days(pane.archiveAfter), String(pane.archiveAfter), (value) => send({ do: "archiveAfter", days: Number(value) }))),
+    el("p", { class: "hint" }, "Days without a word in it. Archived chats stay under their project, and nothing is deleted. Write in one, and it is back on the list."),
+    el("h2", {}, "Groups"),
+    el("p", { class: "hint" }, "Projects that belong together. Notes can be shared inside a group, but not into or out of it."),
+    ...groups.map(({ group, projects: inside }) => {
+      const edit = button(`group:${group}`, "act end", () => openMenu(edit.getBoundingClientRect().left, edit.getBoundingClientRect().bottom, groupItems(group!)), "Edit");
+      return onRightClick(el("div", { class: "row" }, span("what", el("b", {}, group!), ` ${inside.map((p) => p.name).join(", ")}`), edit), ...groupItems(group!));
+    }),
+    button("newGroup", "act", () => send({ do: "newGroup" }), "New group…"),
+    el("h2", {}, "Window"),
+    el("div", { class: "row" }, choice("checkbox", "calm", pane.isCalm, "Hide VS Code's bars", (on) => send({ do: "calm", value: on }))),
+    button("pick", "act", () => send({ do: "pickProjects" }), "Choose projects…"),
+    button("setUp", "act", () => send({ do: "setUp" }), pane.panes === "untouched" ? "Set up the window" : "Put the panes in place again"),
+    button("allSettings", "act", () => send({ do: "allSettings" }), "More settings"),
+    button("startOver", "act", () => send({ do: "startOver" }), "Start over…"),
+    el("h2", {}, "Colours of this panel"),
+    el("div", { class: "looks", role: "radiogroup", "aria-label": "Colours of this panel" }, ...looks),
+  ];
+}
+
+/** Someone may have typed another number into VS Code's settings. */
+const days = (now: number): [string, string][] => [...new Set([7, 14, 30, ...(now ? [now] : [])])].sort((a, b) => a - b).map((n): [string, string] => [String(n), plural(n, "day")]).concat([["0", "never"]]);
+
+/** Each line: what the keys do, and then the keys, one list for each way to press them. */
+function keys(isMac: boolean): HTMLElement[] {
+  const [ctrl, shift, cmd] = isMac ? ["⌃", "⇧", "⌘"] : ["Ctrl", "Shift", "Ctrl"];
+  const own = (letter: string) => (isMac ? [ctrl!, shift!, letter] : [ctrl!, "Alt", letter]);
+  const part = (name: string, ...lines: [text: string, ...ways: string[][]][]) => [
+    el("h3", {}, name),
+    ...lines.map(([text, ...ways]) => el("div", { class: "row keys" }, span("what", text), span("end", ...ways.flatMap((way, i) => [i > 0 && " ", ...way.map((k) => el("kbd", {}, k))])))),
+  ];
+  return [
+    ...part(
+      "From anywhere",
+      ["Find a chat or start one, in a list at the top", own("J")],
+      ["Write in Collie's line", own("C")],
+      ["Go to the chat that needs you", own("N")],
+      ["Go to Claude's box, and back", [cmd!, "Esc"]],
+      ["Open a file", [cmd!, "P"]],
+      ["Terminal", [ctrl!, "`"]],
+    ),
+    ...part("In Collie's line", ["Start the chat", ["⏎"]], ["A new line", [shift!, "⏎"]], ["Finish the name of a project", ["Tab"]], ["What you wrote last", ["↑"]]),
+    ...part("In the Inbox", ["Next and previous", ["↓"], ["↑"]], ["Allow or answer", ["⏎"]], ["Deny", ["D"]], ["Accept, comment, send back", ["A"], ["C"], ["S"]], ["Open the chat", ["O"]]),
+  ];
+}

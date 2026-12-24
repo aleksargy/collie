@@ -2,6 +2,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { isInterrupted, waitingText } from "./agents.ts";
+import { Answers } from "./answers.ts";
+import { Asks } from "./asks.ts";
 import { ChangedFiles } from "./changedFiles.ts";
 import { ChatPane } from "./chatPane.ts";
 import { Chats } from "./chats.ts";
@@ -9,28 +11,36 @@ import { ClaudeCode } from "./claudeCode.ts";
 import { obey } from "./clicks.ts";
 import { Comments } from "./comments.ts";
 import { ContainerAgents, findDocker } from "./containers.ts";
+import { Handoffs } from "./handoffs.ts";
 import { RoomForFiles } from "./layout.ts";
 import { complain } from "./messages.ts";
+import { Meter } from "./meter.ts";
 import { Navigation } from "./navigation.ts";
 import { NotebookPane } from "./notebookPane.ts";
 import { Notifications } from "./notifications.ts";
 import { OneWindow } from "./oneWindow.ts";
 import { OpenFiles } from "./openFiles.ts";
-import { paneOf, type Click, type Drawing } from "./pane.ts";
+import { paneOf, type About, type Click, type Drawing, type Order } from "./pane.ts";
 import { askToReload, PaneView } from "./paneView.ts";
 import type { Parts } from "./parts.ts";
+import { PopOut } from "./popOut.ts";
 import { ProjectList } from "./projectList.ts";
 import { Reading } from "./reading.ts";
 import type { Row } from "./rows.ts";
+import { Runs } from "./runs.ts";
 import { Settings } from "./settings.ts";
 import { SetUp } from "./setUp.ts";
-import { Shared, speaker } from "./shared.ts";
+import { RUNS, Shared, speaker } from "./shared.ts";
 import { Stage } from "./stage.ts";
 import { Terminals } from "./terminals.ts";
 import { Windows } from "./windows.ts";
+import { Work } from "./work.ts";
 
 /** How often Collie looks for what is new while nobody looks at VS Code, and no chat is at work or waits. */
 const CALM_MS = 15_000;
+/** How often while something has just begun, and for how long. */
+const SOON_MS = 1000;
+const FOR_MS = 5000;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   if (isHalfUpdated(context)) {
@@ -64,7 +74,7 @@ class Collie implements vscode.Disposable, Parts {
   readonly claudeCode: ClaudeCode;
   readonly memory: vscode.Memento;
   readonly storage: string;
-  one: OneWindow;
+  private window!: OneWindow;
   readonly stage: Stage;
   readonly terminals: Terminals;
   readonly openFiles: OpenFiles;
@@ -75,6 +85,12 @@ class Collie implements vscode.Disposable, Parts {
   readonly notebook: NotebookPane;
   readonly reading: Reading;
   readonly changedFiles: ChangedFiles;
+  readonly work = new Work();
+  readonly runs: Runs;
+  readonly handoffs: Handoffs;
+  readonly asks = new Asks((problem) => this.log.warn(`Questions: ${problem}`));
+  readonly answers: Answers;
+  readonly meter: Meter;
   readonly notifications: Notifications;
   readonly navigation: Navigation;
   readonly setUp: SetUp;
@@ -84,7 +100,21 @@ class Collie implements vscode.Disposable, Parts {
   private readonly disposables: vscode.Disposable[] = [];
   private timer: NodeJS.Timeout | undefined;
   private isTicking = false;
+  /** Until then, Collie looks more often. */
+  private soonUntil = 0;
   private isGone = false;
+
+  get one(): OneWindow {
+    return this.window;
+  }
+
+  set one(one: OneWindow) {
+    one.isOwn = (session) => {
+      const run = this.runs.get(session);
+      return run !== undefined && !run.reviews;
+    };
+    this.window = one;
+  }
 
   constructor(context: vscode.ExtensionContext) {
     // After an update, windows run the old Collie until they are reloaded. The number keeps the two from
@@ -94,6 +124,7 @@ class Collie implements vscode.Disposable, Parts {
     this.shared = new Shared(path.join(this.storage, "3"));
     if (isFirst && fs.existsSync(path.join(this.storage, "2", "set-up"))) this.shared.panes = "old";
     this.memory = context.workspaceState;
+    this.runs = new Runs(path.join(this.shared.dir, RUNS), this.asks, () => this.lookAgain());
     this.one = OneWindow.in(this.storage);
     this.windows = new Windows(this);
     this.claudeCode = new ClaudeCode(this, path.dirname(context.extensionPath));
@@ -102,6 +133,9 @@ class Collie implements vscode.Disposable, Parts {
     this.windows.isReady = !this.stage.isHere;
     this.terminals = new Terminals(this);
     this.openFiles = new OpenFiles(this);
+    this.handoffs = new Handoffs(this);
+    this.answers = new Answers(this);
+    this.meter = new Meter(this);
     this.chats = new Chats(this);
     this.chatPane = new ChatPane(this);
     this.projectList = new ProjectList(this);
@@ -130,7 +164,10 @@ class Collie implements vscode.Disposable, Parts {
       extension: context.extensionUri,
       drawing: () => this.drawing(),
       click: (click) => this.clicked(click),
-      onShow: () => this.notebook.tick(),
+      onShow: () => {
+        this.notebook.tick();
+        this.meter.look();
+      },
     });
     this.reading = new Reading({
       extension: context.extensionUri,
@@ -156,9 +193,17 @@ class Collie implements vscode.Disposable, Parts {
       this.reading,
       this.changedFiles,
       new Comments(this),
+      new PopOut(this),
       this.terminals,
       this.bar,
-      on("collie.show", () => this.setUp.showPane()),
+      on("collie.show", async () => {
+        await this.setUp.showPane();
+        this.order({ type: true });
+      }),
+      on("collie.settings", async () => {
+        await this.setUp.showPane();
+        this.order({ show: "Settings" });
+      }),
       on("collie.next", () => this.navigation.openNext().catch((e) => this.failed(e))),
       on("collie.newChat", () => this.navigation.newChat()),
       on("collie.pickProjects", () => this.projectList.pick()),
@@ -186,11 +231,16 @@ class Collie implements vscode.Disposable, Parts {
       vscode.window.onDidOpenTerminal(() => void this.windows.write()),
       vscode.window.onDidCloseTerminal(() => void this.windows.write()),
     );
+    this.watch(this.shared.inbox, () => this.windows.checkInbox(), "Messages from other windows");
+    this.watch(Asks.folder(), () => this.lookAgain(), "Questions of chats");
+  }
+
+  private watch(folder: string, run: () => void, what: string): void {
     try {
-      const inbox = fs.watch(this.shared.inbox, () => this.windows.checkInbox());
-      this.disposables.push({ dispose: () => inbox.close() });
+      const watcher = fs.watch(folder, run);
+      this.disposables.push({ dispose: () => watcher.close() });
     } catch (e) {
-      this.log.warn(`Messages from other windows take a few seconds: ${(e as Error).message}`); // Linux only lets one watch so many folders
+      this.log.warn(`${what} take a few seconds: ${(e as Error).message}`); // Linux only lets one watch so many folders
     }
   }
 
@@ -206,6 +256,7 @@ class Collie implements vscode.Disposable, Parts {
 
   dispose(): void {
     this.stop();
+    this.meter.save();
     for (const d of this.disposables) d.dispose();
   }
 
@@ -220,6 +271,7 @@ class Collie implements vscode.Disposable, Parts {
       void this.projectList.look();
       await this.windows.write();
       await this.chats.read(now ? 0 : every * 0.8);
+      await this.lookInto();
       this.showSums();
       await this.notifications.tell();
       this.notifications.seeOpenTab();
@@ -227,6 +279,7 @@ class Collie implements vscode.Disposable, Parts {
       if (this.stage.isHere) await this.chatPane.remember();
       await this.setUp.follow();
       this.notebook.tick();
+      if (this.pane.visible) this.meter.look();
       if (this.stage.isHere) this.chats.readFolders(this.projectList.roots).catch((e: Error) => this.log.error(e));
       this.draw();
       await this.reading.draw();
@@ -241,8 +294,26 @@ class Collie implements vscode.Disposable, Parts {
       this.log.error(e as Error);
     } finally {
       this.isTicking = false;
-      if (!this.isGone) this.timer = setTimeout(() => void this.tick(), this.isAwaited ? every : Math.max(every, CALM_MS));
+      const isSoon = Date.now() < this.soonUntil;
+      const wait = isSoon ? SOON_MS : this.isAwaited ? every : Math.max(every, CALM_MS);
+      if (!this.isGone) this.timer = setTimeout(() => void this.tick(isSoon), wait);
     }
+  }
+
+  /** What the chats ask, what they have changed, and whether another chat should go on with it. */
+  private async lookInto(): Promise<void> {
+    const { all } = this.chats;
+    const waiting = all.filter((r) => r.bucket === "needs").flatMap((r) => r.entry.agent.container ?? []);
+    await this.asks.read([...new Map(waiting.map((c) => [c.id, c])).values()]);
+    const goneOn = new Set(this.chats.agents.filter((a) => a.status !== "waiting").map((a) => a.sessionId));
+    await this.asks.tidy((session) => goneOn.has(session), this.chats.readAt);
+    await this.work.look(all.filter((r) => r.bucket !== "quiet"));
+    await this.handoffs.follow();
+  }
+
+  lookAgain(): void {
+    this.soonUntil = Date.now() + FOR_MS;
+    if (!this.isTicking) void this.tick(true);
   }
 
   /** Whether someone looks at VS Code, or waits for something to happen. */
@@ -253,12 +324,14 @@ class Collie implements vscode.Disposable, Parts {
 
   async welcome(): Promise<void> {
     try {
+      await this.setUp.takeNewLook();
       await this.setUp.prepareWindow();
     } catch (e) {
       this.failed(e);
     } finally {
       this.windows.isReady = true;
       this.windows.checkInbox();
+      await this.setUp.widen();
     }
   }
 
@@ -283,6 +356,10 @@ class Collie implements vscode.Disposable, Parts {
 
   draw(): void {
     this.pane.draw();
+  }
+
+  order(order: Order): void {
+    this.pane.order(order);
   }
 
   redraw(): void {
@@ -323,6 +400,21 @@ class Collie implements vscode.Disposable, Parts {
     else this.bar.hide();
   }
 
+  /** `key` is that of the chat's row, if it has one. */
+  private aboutOf(session: string | undefined, key?: string): About {
+    const { asks, chatPane, chats, handoffs, meter, stage, work } = this;
+    const row = key === undefined ? undefined : chats.known.find((r) => r.key === key);
+    return {
+      tokens: meter.tokensOf(session),
+      ask: asks.of(session)?.ask,
+      handoff: handoffs.of(session),
+      done: key === undefined ? undefined : work.doneBy(key),
+      file: row && work.lastFile(row.key, row.root),
+      canStop: handoffs.atWorkFor(session) !== undefined,
+      isOnShow: key === undefined ? stage.isHere && session !== undefined && chatPane.session === session : chatPane.onShow.key === key,
+    };
+  }
+
   private drawing(): Drawing {
     const { chats, projectList, settings, stage, windows } = this;
     const { theme } = settings;
@@ -335,6 +427,10 @@ class Collie implements vscode.Disposable, Parts {
       theme,
       ...(problem ? { problem } : {}),
       pane: paneOf({
+        aboutOf: (session, key) => this.aboutOf(session, key),
+        overlaps: this.work.overlaps,
+        usage: this.meter.usage(),
+        asksPlan: settings.asksPlan,
         rows: chats.rows,
         archived: chats.archived,
         notebook: this.notebook.content(),

@@ -1,7 +1,7 @@
 // Where an agent is running, which decides what a click does.
 
 import { execFile } from "node:child_process";
-import { EXTENSION, type Agent } from "./agents.ts";
+import { EXTENSION, OWN, type Agent } from "./agents.ts";
 import { containerProcesses, findDocker } from "./containers.ts";
 import type { Win } from "./shared.ts";
 
@@ -21,6 +21,8 @@ export async function find(agent: Agent, me: Win, windows: Win[]): Promise<Where
 
 /** `ancestors` are process ids on the agent's own side: in its container, or on this computer. Undefined if nobody can tell. */
 export function whereIs(agent: Agent, ancestors: number[] | undefined, me: Win, windows: Win[]): Where {
+  // Collie runs it, so it has no place to go to yet.
+  if (agent.entrypoint === OWN) return { in: "outside" };
   const all = [me, ...windows.filter((w) => w.pid !== me.pid)];
   const isIn = (w: Win) => w.place === agent.container?.folder;
   // Collie's window starts chats in containers too, without being in there itself.

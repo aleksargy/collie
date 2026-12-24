@@ -13,6 +13,8 @@ export const ALWAYS: Settings = {
   "terminal.integrated.hideOnStartup": "whenEmpty",
   // Source Control is in Collie's side bar. The number on Collie's icon is for chats that need you, not for changed files.
   "scm.countBadge": "off",
+  // The buttons above Collie's pane, one of them for the pop-out, would only show while the mouse is over it.
+  "workbench.view.alwaysShowHeaderActions": true,
   // VS Code would show its list of comments in the place of the terminal when someone writes one.
   "comments.openView": "never",
 };
@@ -40,7 +42,7 @@ const RESTARTS = "chat.disableAIFeatures";
 
 /** While someone types in the terminal, VS Code passes every key on to it, but for those of the commands listed here. */
 export const TERMINAL_KEYS = "terminal.integrated.commandsToSkipShell";
-const WITH_KEYS = ["collie.show", "collie.next"];
+const WITH_KEYS = ["collie.show", "collie.next", "collie.popOut"];
 
 /** The window's own list replaces the person's, so theirs is part of it. Undefined when there is nothing to change. */
 export function terminalKeys(theirs: string[] = [], now: string[] = []): string[] | undefined {

@@ -1,0 +1,181 @@
+// Chats that Collie runs by itself, so that one can start in another project while the person stays where they are.
+//
+// Claude Code's extension only starts chats in the project on show, and other extensions can fill its box, but not send.
+// So Collie starts Claude Code the way the extension does, and talks to it the same way: one JSON object a line, see
+// https://code.claude.com/docs/en/headless. When Claude is done, the program ends, and the chat opens like any other.
+
+import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { OWN, type Agent } from "./agents.ts";
+import { askOf, type Asks, type Decision } from "./asks.ts";
+import { childEnv } from "./claude.ts";
+import type { Container } from "./containers.ts";
+import { SharedMap } from "./sharedMap.ts";
+import { titleFrom } from "./typed.ts";
+import { parse } from "./transcripts.ts";
+
+/** So long it has to stop by itself. */
+const STOP_MS = 5000;
+const KEEP_MS = 60 * 24 * 60 * 60_000;
+/** For so long, a chat that is done counts as one that rests. After that, it is one of the project's old chats. */
+const REST_MS = 48 * 60 * 60_000;
+
+/** A chat that Collie started, or went on with. */
+export interface Run {
+  root: string;
+  /** How it began. Until Claude Code has written that down, it is the chat's title. */
+  text: string;
+  startedAt: number;
+  /** Missing while Claude is at work. */
+  endedAt?: number;
+  container?: Container;
+  /** For one that looks at what another chat did: the id of that one. */
+  reviews?: string;
+}
+
+export interface Wanted {
+  root: string;
+  text: string;
+  /** To go on with this chat, which has this title. Without it, a new one starts. */
+  chat?: { session: string; title: string } | undefined;
+  reviews?: string;
+  /** For a new one, unless the text says enough. */
+  title?: string;
+  /** Where the project's chats run, if not on this computer. */
+  container?: Container | undefined;
+  /** For Claude Code, besides those that every chat of Collie's gets. */
+  args: string[];
+}
+
+/** How it went. `answer` is the JSON that the chat was asked for. */
+export interface End {
+  isOk: boolean;
+  text: string;
+  answer?: unknown;
+  problem?: string;
+  /** The person has stopped it. */
+  isStopped?: boolean;
+}
+
+const ALWAYS = ["--output-format", "stream-json", "--verbose", "--input-format", "stream-json", "--setting-sources=user,project,local"];
+
+/** Claude Code keeps a copy of each file before it changes it. It has to be asked to when no person is there. */
+const COPIES = { CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING: "true" };
+
+export class Runs {
+  private readonly asks: Asks;
+  private readonly onChange: () => void;
+  private readonly saved: SharedMap<Run>;
+  private readonly live = new Map<string, { child: ChildProcess; statusAt: number; isStopped?: boolean }>();
+
+  /** `file` holds the list while VS Code is closed. */
+  constructor(file: string, asks: Asks, onChange: () => void) {
+    this.asks = asks;
+    this.onChange = onChange;
+    this.saved = new SharedMap(file, ({ startedAt }, now) => now - startedAt > KEEP_MS);
+  }
+
+  get(session: string | undefined): Run | undefined {
+    return this.saved.get(session);
+  }
+
+  /** Whether Claude is at work in it, for the Collie of this window. */
+  isAtWork(session: string | undefined): boolean {
+    return session !== undefined && this.live.has(session);
+  }
+
+  /** As Claude Code would list them. It takes a moment to list one that begins, and doesn't list one that is done. */
+  agents(now = Date.now()): Agent[] {
+    return [...this.saved.all].flatMap(([sessionId, { root, text, startedAt, endedAt, container }]): Agent[] => {
+      const agent = { cwd: root, kind: "interactive", name: text, startedAt, sessionId, entrypoint: OWN, ...(container ? { container } : {}) };
+      const live = this.live.get(sessionId);
+      if (live) {
+        const { ask } = this.asks.of(sessionId) ?? {};
+        const { statusAt } = live;
+        return [{ ...agent, statusAt, ...(ask ? { status: "waiting", waitingFor: ask.kind === "question" ? "input needed" : "permission prompt" } : { status: "busy" }) }];
+      }
+      return endedAt === undefined || now - endedAt > REST_MS ? [] : [{ ...agent, status: "idle", state: "done", statusAt: endedAt }];
+    });
+  }
+
+  /** `command` starts Claude Code in the project. Resolves with the chat's id, and `ended` with how it went. */
+  start(command: string[], { root, text, chat, reviews, title = chat?.title ?? titleFrom(text), container, args }: Wanted): { session: string; ended: Promise<End> } {
+    const id = chat?.session ?? randomUUID();
+    const [program, ...before] = command as [string, ...string[]];
+    // Without a name, Claude Code would call the chat by whatever was said last in it.
+    const which = chat ? [`--resume=${id}`] : [`--session-id=${id}`, `--name=${title}`];
+    const child = spawn(program, [...before, ...ALWAYS, ...args, ...which], { cwd: root, env: { ...childEnv(), ...COPIES }, stdio: ["pipe", "pipe", "pipe"] });
+    this.live.set(id, { child, statusAt: Date.now() });
+    this.saved.set(id, { root, text: title, startedAt: Date.now(), ...(container ? { container } : {}), ...(reviews === undefined ? {} : { reviews }) });
+    const ended = this.follow(id, child, root).then((end): End => {
+      const { isStopped } = this.live.get(id) ?? {};
+      this.live.delete(id);
+      this.asks.set(id, undefined);
+      const run = this.saved.get(id);
+      if (run) this.saved.set(id, { ...run, endedAt: Date.now() });
+      this.onChange();
+      return isStopped ? { isOk: false, text: "", isStopped } : end;
+    });
+    const say = (what: object) => child.stdin!.write(`${JSON.stringify(what)}\n`);
+    say({ type: "control_request", request_id: "collie-start", request: { subtype: "initialize" } });
+    say({ type: "user", message: { role: "user", content: text }, parent_tool_use_id: null, session_id: "" });
+    return { session: id, ended };
+  }
+
+  private follow(id: string, child: ChildProcess, root: string): Promise<End> {
+    let [rest, complaint] = ["", ""];
+    let end: End | undefined;
+    child.stdin!.on("error", () => {}); // it ended early, and the end says why
+    child.stderr!.setEncoding("utf8").on("data", (part: string) => (complaint = (complaint + part).slice(-2000)));
+    child.stdout!.setEncoding("utf8").on("data", (part: string) => {
+      const lines = (rest += part).split("\n");
+      rest = lines.pop()!;
+      for (const line of lines) end = this.hear(id, child, root, parse(line)) ?? end;
+    });
+    return new Promise((resolve) => {
+      const done = (problem: string) => resolve(end ?? { isOk: false, text: "", problem });
+      child.on("error", (e) => done(e.message));
+      child.on("close", (code) => done(complaint.trim().split("\n").at(-1) || `Claude Code ended with ${code}`));
+    });
+  }
+
+  /** Returns how it went, once Claude is done. */
+  private hear(id: string, child: ChildProcess, root: string, said: Record<string, unknown>): End | undefined {
+    const { type, request_id, request, result, is_error, structured_output } = said;
+    if (type === "control_request") {
+      const { subtype, tool_name, input = {} } = request as { subtype?: string; tool_name?: string; input?: Record<string, unknown> };
+      const reply = (response: object) => child.stdin!.write(`${JSON.stringify({ type: "control_response", response: { request_id, ...response } })}\n`);
+      if (subtype !== "can_use_tool") return void reply({ subtype: "error", error: "Collie doesn't know this." });
+      const answer = async (decision: Decision) => {
+        this.asks.set(id, undefined);
+        reply({ subtype: "success", response: decision.behavior === "allow" ? { updatedInput: input, ...decision } : decision });
+        this.moved(id);
+      };
+      this.asks.set(id, { ask: askOf(id, String(tool_name), input, root), answer });
+      this.moved(id);
+    }
+    if (type === "control_cancel_request") {
+      this.asks.set(id, undefined);
+      this.moved(id);
+    }
+    if (type !== "result") return undefined;
+    child.stdin!.end(); // that is how it knows that nothing else will come
+    const text = typeof result === "string" ? result : "";
+    return { isOk: !is_error, text, ...(structured_output === undefined ? {} : { answer: structured_output }), ...(is_error ? { problem: text } : {}) };
+  }
+
+  private moved(session: string): void {
+    const live = this.live.get(session);
+    if (live) live.statusAt = Date.now();
+    this.onChange();
+  }
+
+  /** Stops Claude where it is, as the square button in Claude Code's chat does. One can go on with the chat afterwards. */
+  stop(session: string | undefined): void {
+    const live = this.live.get(session ?? "");
+    if (!live) return;
+    live.isStopped = true;
+    live.child.stdin!.write(`${JSON.stringify({ type: "control_request", request_id: "collie-stop", request: { subtype: "interrupt" } })}\n`);
+    setTimeout(() => live.child.kill(), STOP_MS).unref();
+  }
+}

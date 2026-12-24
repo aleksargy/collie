@@ -9,7 +9,7 @@ import { START } from "./windows.ts";
 
 /** Projects and chats that Collie doesn't know are ignored. */
 export async function obey(click: Click, collie: Parts): Promise<void> {
-  const { changedFiles, chats, navigation, notebook, notifications, projectList, room, settings, setUp, stage, windows } = collie;
+  const { answers, changedFiles, chats, handoffs, navigation, notebook, notifications, projectList, room, runs, settings, setUp, stage, windows } = collie;
   if ("root" in click && !projectList.has(click.root) && !chats.elsewhere.some((r) => r.root === click.root)) return;
   switch (click.do) {
     case "open":
@@ -22,6 +22,37 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
       const author = await changedFiles.authorOf(click.root, click.name);
       if (!author || (stage.isHere && projectList.has(click.root) && !(await navigation.go(click.root)))) return;
       return changedFiles.show(author);
+    }
+    case "compare":
+      return changedFiles.compare(click.root, click.chats, click.file);
+    case "start": {
+      let isStarted = false;
+      try {
+        isStarted = await handoffs.start(click.root, click.text, click.review);
+      } finally {
+        // Nobody should have to write it again.
+        if (!isStarted) collie.order({ type: true, text: click.text });
+      }
+      return;
+    }
+    case "reply":
+      return answers.replyTo(click.name, click.object, click.yes);
+    case "choose": {
+      const row = chats.named(click.name);
+      return row && !(await answers.choose(row.entry.agent.sessionId ?? "", `${row.project}: ${row.title}`)) ? navigation.open(row) : undefined;
+    }
+    case "review": {
+      const row = chats.named(click.name);
+      return row && handoffs.review(row);
+    }
+    case "stop":
+      return runs.stop(handoffs.atWorkFor(chats.named(click.name)?.entry.agent.sessionId));
+    case "handOver":
+      return void (await handoffs.handOver(click.name));
+    case "sendBack": {
+      const row = chats.named(click.name);
+      const text = row && (await askWhatToChange(row.title));
+      return text ? void (await handoffs.tell(row, text)) : undefined;
     }
     case "archive":
       return chats.archive(click.root, click.name, click.on);
@@ -54,7 +85,10 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
     case "theme":
       return settings.setTheme(readTheme(click.value));
     case "size":
-      return room.measured(click);
+      room.measured(click);
+      return setUp.widen();
+    case "asksPlan":
+      return settings.setAsksPlan(click.value === true);
     case "calm":
       return settings.setCalm(click.value === true);
     case "systemNotifications":
@@ -79,3 +113,6 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
       return vscode.commands.executeCommand("workbench.action.openSettings", "@ext:aleksargy.collie");
   }
 }
+
+const askWhatToChange = (title: string) =>
+  vscode.window.showInputBox({ title: `Send “${title}” back`, prompt: "What should be different? This goes to the chat.", ignoreFocusOut: true });

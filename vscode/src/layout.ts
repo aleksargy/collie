@@ -3,7 +3,7 @@
 // all windows together, so this is done once.
 
 import * as vscode from "vscode";
-import { stepsToHalf, type Widths } from "./sizes.ts";
+import { stepsToHalf, stepsToThird, type Widths } from "./sizes.ts";
 
 export const CLAUDE_CODE = "anthropic.claude-code";
 /** Its setting for a program to start chats through. */
@@ -86,6 +86,14 @@ export async function clearBar(): Promise<void> {
   comments.dispose();
   // The first time, VS Code only notes that it shouldn't open a terminal by itself, and hides the bar (see calm.ts).
   for (let i = 0; i < 2; i++) await run(`${TERMINAL.view}.focus`);
+}
+
+/** Gives Collie a third of the window. VS Code only changes the width of the side that has the keyboard, and Collie's own pane doesn't count for that. */
+export async function giveThird(widths: Widths): Promise<void> {
+  const steps = stepsToThird(widths);
+  if (!steps) return;
+  await run(`${FILES.view}.focus`);
+  await runAll(...times(Math.abs(steps), steps > 0 ? "increaseViewSize" : "decreaseViewSize"));
 }
 
 /** In a window opened later, the files would come above Collie. VS Code only remembers an order that someone changed. */
@@ -187,6 +195,7 @@ export class RoomForFiles implements vscode.Disposable {
   private readonly memory: vscode.Memento;
   /** Collie's pane says so once it is there. */
   private widths: Widths = { window: 1440, left: 300 };
+  private isMeasured = false;
 
   /** `isInPlace` says whether VS Code's panes are where Collie wants them, and `isBusy` whether one project is taking the place of another. */
   constructor(memory: vscode.Memento, isInPlace: () => boolean, isBusy: () => boolean) {
@@ -206,6 +215,12 @@ export class RoomForFiles implements vscode.Disposable {
 
   measured({ window, left }: Widths): void {
     if (window > 0 && left > 0) this.widths = { window, left };
+    this.isMeasured = true;
+  }
+
+  /** Undefined until Collie's pane has said how wide it is. */
+  get sizes(): Widths | undefined {
+    return this.isMeasured ? this.widths : undefined;
   }
 
   /** After the panes were put in place. The room is there, but the files don't have their half of it yet. */

@@ -25,7 +25,7 @@ function contrast(a: string, b: string): number {
 
 test("a theme that doesn't exist is the first one", () => {
   assert.equal(readTheme("nord"), "nord");
-  for (const wrong of ["pink", undefined, "toString"]) assert.equal(readTheme(wrong), "collie");
+  for (const wrong of ["pink", undefined, "toString"]) assert.equal(readTheme(wrong), "vscode");
 });
 
 test("the setting offers the same themes under the same names", () => {

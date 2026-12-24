@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as vscode from "vscode";
 import type { Container } from "./containers.ts";
 import { claudeIn, startScriptOf, type Entrance } from "./entrance.ts";
-import { ask, meanwhile, warn } from "./messages.ts";
+import { ask, inform, meanwhile, warn } from "./messages.ts";
 import type { Parts } from "./parts.ts";
 import { projectOf } from "./projects.ts";
 import { rememberThoseOf, showOnlyThoseOf } from "./repositories.ts";
@@ -209,6 +209,28 @@ export class Stage {
     } finally {
       this.isPreparing = false;
     }
+  }
+
+  /**
+   * What starts Claude Code in this project, also while another one is on show. Undefined if the person has to do something
+   * first. Then they know what.
+   */
+  async commandFor(root: string, isAgain = false): Promise<{ command: string[]; container?: Container } | undefined> {
+    const { one } = this.collie;
+    const claude = this.collie.claudeCode.bundled() ?? this.collie.claudeCode.find();
+    if (!claude) throw new Error("Collie can't find Claude Code on this computer.");
+    const way = await this.ways.find(root);
+    if (way.is === "stopped" && !isAgain) {
+      await this.start(root, way.entrance);
+      return this.commandFor(root, true);
+    }
+    if (way.is === "starting") void inform(`The dev container of ${projectOf(root).name} is still starting. Try again in a moment.`);
+    else if (way.is !== "here" && way.is !== "ready") this.tell(root, way);
+    if (way.is !== "here" && way.is !== "ready") return undefined;
+    one.know(root, way.is === "ready" ? startScriptOf(way.entrance) : undefined);
+    await this.askForTrust(root, true);
+    if (!one.isTrusted(root) && (await this.readTrust(root, claude))?.trusted === false) return undefined;
+    return { command: [one.startOf(root), claude], ...(way.is === "ready" ? { container: way.entrance.container } : {}) };
   }
 
   // Dev containers

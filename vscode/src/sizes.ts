@@ -16,6 +16,11 @@ export function stepsToHalf({ window, left }: Widths): number {
   return Math.max(0, Math.round(((window - left) / 2 - NARROW) / STEP));
 }
 
+/** How many times to make the left side wider, so that it has a third of the window. Less than 0 to make it narrower. */
+export function stepsToThird({ window, left }: Widths): number {
+  return Math.round((window / 3 - left) / STEP);
+}
+
 /**
  * How much larger than usual someone has made VS Code, with Cmd+Plus. `ratio` is what the page knows about it, but that
  * also has how sharp the screen is: 2 on most Macs. A step of the zoom is 1.2, so take the screen that leaves whole steps,

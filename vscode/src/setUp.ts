@@ -4,11 +4,12 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { changesFor, TERMINAL_KEYS, terminalKeys } from "./calm.ts";
-import { bringBack, clearBar, openChatBar, putBack, putInPlace, tidyComments } from "./layout.ts";
-import { ask, complain, warn } from "./messages.ts";
+import { bringBack, clearBar, giveThird, openChatBar, putBack, putInPlace, tidyComments } from "./layout.ts";
+import { ask, complain, inform, warn } from "./messages.ts";
 import { OneWindow, TITLE } from "./oneWindow.ts";
 import type { Parts } from "./parts.ts";
 import { projectOf } from "./projects.ts";
+import { THEMES } from "./themes.ts";
 import { RESET, SET_UP } from "./windows.ts";
 
 export class SetUp {
@@ -16,6 +17,7 @@ export class SetUp {
   /** The names of all of Collie's settings. */
   private readonly settings: string[];
   private wasSetUp: boolean | undefined;
+  private isPuttingInPlace = false;
 
   constructor(collie: Parts, settings: string[]) {
     this.collie = collie;
@@ -42,16 +44,46 @@ export class SetUp {
       await windows.openCollies(root, SET_UP);
       return;
     }
-    await putInPlace();
-    shared.panes = "inPlace";
-    shared.hasNewComments();
-    await this.calmDown();
-    await clearBar();
-    this.collie.redraw();
-    await terminals.show(root);
-    await this.arrange();
+    this.isPuttingInPlace = true;
+    try {
+      await putInPlace();
+      shared.panes = "inPlace";
+      shared.hasNewComments();
+      await this.calmDown();
+      await clearBar();
+      this.collie.redraw();
+      await terminals.show(root);
+      await this.arrange();
+    } finally {
+      this.isPuttingInPlace = false;
+    }
     room.isBack();
+    await this.widen();
     if (isMoving) await chatPane.showLast();
+  }
+
+  /**
+   * Gives Collie's side a third of the window, as soon as its pane has said how wide it is. After that, it is as wide as the
+   * person makes it.
+   */
+  async widen(): Promise<void> {
+    const { room, shared, stage, windows } = this.collie;
+    if (!stage.isHere || !shared.isSetUp || !windows.isReady || this.isPuttingInPlace || !room.sizes || !shared.isToWiden()) return;
+    await giveThird(room.sizes);
+    await this.showPane();
+    room.isBack();
+  }
+
+  /** Up to 0.10, the pane had colours of its own. Those are still there for whoever wants them. */
+  async takeNewLook(): Promise<void> {
+    const { settings, shared } = this.collie;
+    if (!shared.hasNewLook() || !settings.hasOwnTheme) return;
+    const before = settings.theme;
+    await settings.setTheme("vscode");
+    const back = `Back to ${THEMES[before]}`;
+    void inform("Collie now has the colours of your VS Code theme. You can change that in Collie's settings.", back).then((choice) => {
+      if (choice) void settings.setTheme(before);
+    });
   }
 
   /** "Put VS Code's Panes Back". */

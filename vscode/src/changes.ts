@@ -9,6 +9,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { Agent } from "./agents.ts";
 import { toHost, type Container } from "./containers.ts";
+import { countLines, type Count } from "./count.ts";
 import { run } from "./shell.ts";
 
 export interface Change {
@@ -19,6 +20,8 @@ export interface Change {
   kind: "new" | "edited" | "deleted";
   /** Missing when nobody knows, empty for a new file. */
   before?: string;
+  /** How many lines. Missing when nobody knows what was in it before. */
+  count?: Count;
   /** When the agent first edited it, and when it last did. */
   at: string;
   last: string;
@@ -214,10 +217,11 @@ function hostFile(file: string, c: Container | undefined): string | undefined {
 
 async function compare(file: string, inner: string, before: string | null | undefined): Promise<Omit<Change, "at" | "last"> | undefined> {
   const after = await fs.readFile(file).then(textOf, () => undefined);
-  if (after === undefined) return before == null ? undefined : { file, inner, kind: "deleted", before };
+  if (after === undefined) return before == null ? undefined : { file, inner, kind: "deleted", before, count: countLines(before, "") };
   if (before === undefined) return { file, inner, kind: "edited" };
-  if (before === null) return { file, inner, kind: "new", before: "" };
-  return plain(before) === plain(after) ? undefined : { file, inner, kind: "edited", before };
+  const count = countLines(before ?? "", after);
+  if (before === null) return { file, inner, kind: "new", before: "", count };
+  return plain(before) === plain(after) ? undefined : { file, inner, kind: "edited", before, count };
 }
 
 const plain = (s: string) => s.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");

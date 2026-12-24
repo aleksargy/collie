@@ -26,6 +26,8 @@ export interface Agent {
 
 /** What Claude Code calls its extension for VS Code, as the program that runs a chat. */
 export const EXTENSION = "claude-vscode";
+/** What Collie calls itself as the program that runs a chat, see runs.ts. */
+export const OWN = "collie";
 /** Collie's own reason to wait: the chat was at work when its program ended. */
 const INTERRUPTED = "interrupted";
 

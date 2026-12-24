@@ -12,7 +12,7 @@ herdr runs your terminals and knows what every agent is doing. collie adds the p
 - **Guardrails you can see.** A Claude Code plugin checks every tool call against your rules (deny, ask or log) and records what auto mode refused. Blocks show up as a badge in herdr's sidebar, as a notification, and in the dashboard.
 - **One screen for every agent.** `collie dash` lists every agent in every project, the ones waiting on you first, next to a live view of the selected agent's screen. Jump to, interrupt or prompt any of them without hunting for the window.
 
-**New: [Collie for VS Code](vscode/README.md).** If you live in VS Code instead of a terminal, this extension puts all your projects and their Claude Code chats into one window, and tells you when one needs you. It doesn't need herdr or anything else on this page.
+**New: [Collie for VS Code](vscode/README.md).** If you live in VS Code instead of a terminal, this extension puts all your projects and their Claude Code chats into one window. You can start a chat in any of them, answer what they ask, and see what they changed. It doesn't need herdr or anything else on this page.
 
 It's a small Python tool that talks to herdr through herdr's own CLI, so everything stays scriptable and easy to change.
 

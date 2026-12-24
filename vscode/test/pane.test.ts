@@ -4,7 +4,8 @@ import { test } from "node:test";
 import type { Bucket } from "../src/ledger.ts";
 import type { NotebookContent } from "../src/noteList.ts";
 import type { Note } from "../src/notes.ts";
-import { paneOf, readDays, readNotify, readSeconds, type Facts } from "../src/pane.ts";
+import { askOf } from "../src/asks.ts";
+import { paneOf, readDays, readNotify, readSeconds, type About, type Facts } from "../src/pane.ts";
 import { isBlank, type Row } from "../src/rows.ts";
 import { shareId, type Share } from "../src/notebook.ts";
 
@@ -29,6 +30,10 @@ const facts = (rows: Row[], notebook: Partial<NotebookContent> = {}, more: Parti
   folderOf: () => ({ isGone: false, branch: "main" }),
   notifyOf: (root) => (root === "/p/blog" ? "off" : "all"),
   isDown: () => false,
+  aboutOf: () => ({ tokens: 0, isOnShow: false }),
+  overlaps: [],
+  asksPlan: true,
+  usage: { today: 0, week: 0, hours: [], heaviest: [], kinds: [0, 0, 0, 0], isRead: true },
   now: 100 * MIN,
   archiveAfter: 14,
   elsewhere: [],
@@ -50,10 +55,9 @@ test("whoever waits longest comes first, and chats are under their project", () 
     row("/p/shop", "done", "finished", 3),
   ];
   const f = facts(rows, { running: ["/p/api"] }, { chosen: ["/p/shop", "/p/blog", "/p/api"], here: "/p/shop" });
-  assert.deepEqual(paneOf(f).waiting.map((c) => [c.title, c.text]), [["old", "waiting · 9m"], ["new", "permission · 2m"]]);
   const projects = projectsOf(f);
   assert.deepEqual(projects.map((p) => [p.name, p.place, p.here, p.notify]), [["api", "dev container", false, "all"], ["blog", "main", false, "off"], ["shop", "main", true, "all"]]);
-  assert.deepEqual(projects[2]!.chats.map((c) => c.title), ["new", "done", "busy"]);
+  assert.deepEqual(projects[2]!.chats.map((c) => [c.title, c.doing, c.ago]), [["new", "asks for permission", "2m"], ["done", "ready for you", "3m"], ["busy", "working", "1m"]]);
   assert.deepEqual(projects[2]!.quiet.map((c) => c.title), ["asleep"]);
 });
 
@@ -67,7 +71,7 @@ test("lists only what someone chose, or put into a group", () => {
 test("chats of projects that aren't listed say where they are", () => {
   const elsewhere = [row("/p/api", "old", "working", 9), row("/p/blog", "new", "finished", 2)];
   const pane = paneOf(facts([], {}, { chosen: ["/p/shop"], elsewhere }));
-  assert.deepEqual(pane.elsewhere.map((c) => [c.project, c.title, c.text]), [["blog", "new", "finished · 2m"], ["api", "old", "working · 9m"]]);
+  assert.deepEqual(pane.elsewhere.map((c) => [c.project, c.title, c.state, c.ago]), [["blog", "new", "finished", "2m"], ["api", "old", "working", "9m"]]);
   assert.deepEqual(pane.sections.flatMap((s) => s.projects.flatMap((p) => p.chats)), []);
 });
 
@@ -80,7 +84,7 @@ test("a project whose folder is gone says so, also when its container runs", () 
 test("a chat that failed says so", () => {
   const failed = row("/p/shop", "x", "finished", 0, { sessionId: "s1" });
   failed.entry.failed = true;
-  assert.deepEqual(projectsOf(facts([failed], {}, { chosen: ["/p/shop"] }))[0]!.chats[0], { name: "s1", title: "x", root: "/p/shop", project: "shop", state: "failed", text: "failed · now" });
+  assert.deepEqual(projectsOf(facts([failed], {}, { chosen: ["/p/shop"] }))[0]!.chats[0], { name: "s1", title: "x", root: "/p/shop", project: "shop", state: "failed", ago: "now", doing: "stopped with an error", tokens: 0, past: [], canReview: true });
 });
 
 test("a heading for each group, and one for the rest", () => {
@@ -137,13 +141,32 @@ test("a project lists its quiet chats by when something was last said, running o
       archived: [row("/p/shop", "put away but open", "quiet", 97)],
     },
   );
-  const shape = projectsOf(f).map((p) => [p.name, ...[p.chats, p.quiet, p.archive].map((chats) => chats.map((c) => `${c.title} · ${c.text}`))]);
+  const shape = projectsOf(f).map((p) => [p.name, ...[p.chats, p.quiet, p.archive].map((chats) => chats.map((c) => `${c.title} · ${c.ago}`))]);
   assert.deepEqual(shape, [
     ["api", [], ["other · 1h"], []],
-    ["shop", ["busy · working · 1m"], ["newer · 20m", "opened · 50m", "older · 1h"], ["put away · 1h", "put away but open · 1h"]],
+    ["shop", ["busy · 1m"], ["newer · 20m", "opened · 50m", "older · 1h"], ["put away · 1h", "put away but open · 1h"]],
   ]);
   const { name, root } = projectsOf(f)[1]!.quiet[0]!;
   assert.deepEqual([name, root], ["id of newer", "/p/shop"]);
+});
+
+test("a chat says what it asks, what it changed, how far it is and what it took", () => {
+  const rows = [row("/p/shop", "asks", "needs", 1, { sessionId: "a" }), row("/p/shop", "reviewed", "finished", 2, { sessionId: "b" }), row("/p/shop", "in review", "working", 3, { sessionId: "c" })];
+  const at = 100 * MIN;
+  const abouts: Record<string, Partial<About>> = {
+    a: { ask: askOf("a", "Bash", { command: "npm test" }), tokens: 5 },
+    b: { done: { added: 3, removed: 1, files: 2 }, isOnShow: true, tokens: 7, handoff: { root: "/p/shop", now: "done", since: 0, wantsReview: true, past: [{ what: "built", at: at - 9 * MIN, done: { added: 2, removed: 0, files: 1 } }, { what: "reviewed", at: at - 5 * MIN, notes: 1 }, { what: "fixed", at: at - 2 * MIN, notes: 1 }] } },
+    c: { file: "src/a.ts", handoff: { root: "/p/shop", now: "review", since: 0, wantsReview: true, past: [{ what: "built", at }] } },
+  };
+  const aboutOf = (session: string | undefined): About => ({ tokens: 0, isOnShow: false, ...abouts[session!] });
+  const overlaps = [{ root: "/p/shop", chats: ["a", "c"], files: ["src/a.ts"] }];
+  const [shop] = projectsOf(facts(rows, {}, { chosen: ["/p/shop"], aboutOf, overlaps }));
+  const [asks, reviewed, inReview] = shop!.chats;
+  assert.deepEqual(asks!.ask, { kind: "permission", verb: "Run", object: "npm test", isWhole: true });
+  assert.deepEqual([reviewed!.step, reviewed!.done?.added, reviewed!.review, reviewed!.isOnShow], [4, 3, { notes: 1, isHandedOver: true }, true]);
+  assert.deepEqual(reviewed!.past.map((p) => [p.text, p.ago, p.isAside, p.done?.added]), [["went through the note", "2m", false, undefined], ["a fresh chat reviewed it: 1 note", "5m", true, undefined], ["built", "9m", false, 2]]);
+  assert.deepEqual([inReview!.step, inReview!.doing, inReview!.review], [2, "a fresh chat is reviewing", undefined]);
+  assert.deepEqual([shop!.tokens, shop!.clashes], [12, [{ chats: ["a", "c"], files: ["src/a.ts"] }]]);
 });
 
 test("a number of seconds that makes no sense counts as the usual one, and never as no pause at all", () => {

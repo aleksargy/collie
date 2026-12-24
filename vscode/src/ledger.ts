@@ -1,7 +1,7 @@
 // Turns one reading after another into "needs you", "finished", "working" and "quiet".
 // Claude Code says what an agent is doing now. That it has just finished only shows by comparing readings.
 
-import { activityOf, EXTENSION, interrupted, isInterrupted, keyOf, type Agent } from "./agents.ts";
+import { activityOf, EXTENSION, interrupted, isInterrupted, keyOf, OWN, type Agent } from "./agents.ts";
 import type { Ending } from "./transcripts.ts";
 
 export type Bucket = "needs" | "finished" | "working" | "quiet";
@@ -76,11 +76,12 @@ function onePerChat(agents: Agent[], prev: State | undefined): Agent[] {
   return [...best.values()];
 }
 
-/** Chats of Claude Code's extension that were at work. Whoever ends one in a terminal knows that. */
+/** Chats of Claude Code's extension and of Collie that were at work. Whoever ends one in a terminal knows that. */
 function goneFrom(agents: Agent[], prev: State | undefined): [string, Entry][] {
   const there = new Set(agents.map(keyOf));
   // Collie 0.9.2 didn't write down which program runs them.
-  return Object.entries(prev?.entries ?? {}).filter(([key, was]) => !there.has(key) && isActive(was) && (was.agent.entrypoint ?? EXTENSION) === EXTENSION);
+  const isOurs = ({ entrypoint = EXTENSION }: Agent) => entrypoint === EXTENSION || entrypoint === OWN;
+  return Object.entries(prev?.entries ?? {}).filter(([key, was]) => !there.has(key) && isActive(was) && isOurs(was.agent));
 }
 
 const isActive = (e: Entry) => e.bucket === "needs" || e.bucket === "working";

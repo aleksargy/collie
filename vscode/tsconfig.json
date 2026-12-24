@@ -24,6 +24,7 @@
   ],
   "exclude": [
     "src/panePage.ts",
-    "src/readingPage.ts"
+    "src/readingPage.ts",
+    "src/page"
   ]
 }

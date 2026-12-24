@@ -2,7 +2,7 @@
 
 import * as vscode from "vscode";
 import { warn } from "./messages.ts";
-import type { Click, Drawing } from "./pane.ts";
+import type { Click, Drawing, Order } from "./pane.ts";
 
 const VIEW = "collie.pane";
 /** Up to 0.4, the overview was a tab. VS Code brings that back after an update. */
@@ -21,6 +21,9 @@ export class PaneView implements vscode.Disposable, vscode.WebviewViewProvider {
   private view: vscode.WebviewView | undefined;
   /** What the page has. */
   private drawn = "";
+  /** What the page should do once it is there. */
+  private waiting: Order[] = [];
+  private isReady = false;
   private needs = 0;
   private heading = "";
 
@@ -49,6 +52,11 @@ export class PaneView implements vscode.Disposable, vscode.WebviewViewProvider {
     void this.view!.webview.postMessage(drawing);
   }
 
+  order(order: Order): void {
+    if (this.isReady) void this.view!.webview.postMessage(order);
+    else this.waiting.push(order);
+  }
+
   /** The number on Collie's icon, and the words above the pane. */
   sayHowMany(needs: number, heading: string): void {
     Object.assign(this, { needs, heading });
@@ -67,6 +75,8 @@ export class PaneView implements vscode.Disposable, vscode.WebviewViewProvider {
       if (message.do !== "ready") return click(message);
       this.drawn = "";
       this.draw();
+      this.isReady = true;
+      for (const order of this.waiting.splice(0)) this.order(order);
     });
     view.onDidChangeVisibility(() => {
       if (!view.visible) return;
@@ -74,7 +84,9 @@ export class PaneView implements vscode.Disposable, vscode.WebviewViewProvider {
       onShow();
     });
     view.onDidDispose(() => {
-      if (this.view === view) this.view = undefined;
+      if (this.view !== view) return;
+      this.view = undefined;
+      this.isReady = false;
     });
     this.sayHowMany(this.needs, this.heading);
     const file = (dir: vscode.Uri, name: string) => String(webview.asWebviewUri(vscode.Uri.joinPath(dir, name)));

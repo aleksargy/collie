@@ -52,6 +52,11 @@ export class Settings {
     return this.newTheme ?? readTheme(this.all.get("theme"));
   }
 
+  /** Whether someone chose one of Collie's own looks. */
+  get hasOwnTheme(): boolean {
+    return this.all.inspect("theme")?.globalValue !== undefined && this.theme !== "vscode";
+  }
+
   /** Whoever presses the key quickly is ahead of the setting. Until it has caught up, the last press counts. */
   async setTheme(theme: Theme): Promise<void> {
     this.newTheme = theme;
@@ -69,6 +74,15 @@ export class Settings {
 
   setArchiveAfter(days: unknown): Promise<void> {
     return this.set("archiveAfterDays", readDays(days));
+  }
+
+  /** Whether Collie asks Claude Code how much of the plan is used. */
+  get asksPlan(): boolean {
+    return this.all.get("planUsage", true);
+  }
+
+  setAsksPlan(on: boolean): Promise<void> {
+    return this.set("planUsage", on);
   }
 
   get isCalm(): boolean {
