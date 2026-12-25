@@ -165,7 +165,7 @@ Tests run against `tests/fake_herdr.py`, a stand-in that speaks herdr's JSON, so
 
 ## Status
 
-Early: v0.1. It was written against a stand-in for herdr and has not been run against a real herdr or on macOS yet, so expect a first run to hit rough edges. [docs/roadmap.md](docs/roadmap.md) tracks what has been verified. Ideas and bug reports are welcome as issues.
+Early: v0.1. The launcher works against a real herdr on macOS since 22 December 2026. The dashboard and the guardrails plugin have only run against stand-ins, so expect rough edges there. [docs/roadmap.md](docs/roadmap.md) tracks what has been verified. Ideas and bug reports are welcome as issues.
 
 ## License
 

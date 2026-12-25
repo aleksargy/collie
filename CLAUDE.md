@@ -6,9 +6,9 @@ This file holds only what the code can't tell you. Don't add file lists or descr
 
 ## Where things stand
 
-v0.1 was built in a sandbox against a stand-in, `tests/fake_herdr.py`. It has never run against a real herdr, a real install of the Claude Code plugin, or macOS. So passing tests prove less than usual here. Expect the real tools to disagree with the code. Finding and fixing those places is the job.
+The herdr part, v0.1, was built in a sandbox against a stand-in, `tests/fake_herdr.py`. The launcher has worked against a real herdr on a Mac since 22 December 2026. The dashboard has never run against real agents, and the Claude Code plugin has never been installed for real. So passing tests prove less than usual there. Expect the real tools to disagree with the code.
 
-Work through [docs/roadmap.md](docs/roadmap.md) from the top: launcher, then dashboard, then guardrails, because each stands on the one before.
+That part is paused. When it goes on, work through [docs/roadmap.md](docs/roadmap.md) from the top: launcher, then dashboard, then guardrails, because each stands on the one before.
 
 - Tick a box, or write "verified" in a doc, only for something you saw working against the real tool, with the date and versions. The docs are how we know what is proven. If the real tool can't run where you are, say so and leave the box alone.
 - Don't start on anything in `docs/later/`, the release steps or the known gaps, or add dependencies for them, unless asked. An unproven core is a bad base for more features.
@@ -27,7 +27,7 @@ The VS Code extension in `vscode/` is separate from all of the above: TypeScript
 
 `collie up` starts real agents and `collie init` writes into `~/.config`. For experiments, point `COLLIE_CONFIG` and `COLLIE_STATE_DIR` at throwaway paths and start with `collie up --dry-run`. The roadmap has a scratch setup.
 
-Alex does every push. `.claude/settings.json` denies pushes, merges and publishing. If one is refused, don't look for another spelling: commit to a branch and give Alex the command.
+You may create branches, switch and commit here. Alex does every push and every merge into `main`. `.claude/settings.json` denies pushes, merges of pull requests and publishing. If one is refused, don't look for another spelling: commit to a branch and give Alex the command.
 
 Commits and pull requests carry Alex's name only: no Claude as author or co-author, no session link, no "Generated with" line, and no `claude/` in branch names.
 
