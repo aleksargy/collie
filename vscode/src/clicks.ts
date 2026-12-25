@@ -9,7 +9,7 @@ import { START } from "./windows.ts";
 
 /** Projects and chats that Collie doesn't know are ignored. */
 export async function obey(click: Click, collie: Parts): Promise<void> {
-  const { answers, changedFiles, chats, handoffs, navigation, notebook, notifications, projectList, room, runs, settings, setUp, stage, windows } = collie;
+  const { answers, changedFiles, chats, groups, handoffs, navigation, notes, notifications, projectList, room, runs, settings, setUp, stage, windows } = collie;
   if ("root" in click && !projectList.has(click.root) && !chats.elsewhere.some((r) => r.root === click.root)) return;
   switch (click.do) {
     case "open":
@@ -28,10 +28,10 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
     case "start": {
       let isStarted = false;
       try {
-        isStarted = await handoffs.start(click.root, click.text, click.review);
+        isStarted = await handoffs.start(click.root, click.text);
       } finally {
         // Nobody should have to write it again.
-        if (!isStarted) collie.order({ type: true, text: click.text });
+        if (!isStarted) collie.order({ write: true, root: click.root, text: click.text });
       }
       return;
     }
@@ -44,6 +44,10 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
     case "review": {
       const row = chats.named(click.name);
       return row && handoffs.review(row);
+    }
+    case "planReview": {
+      const row = chats.named(click.name);
+      return row && handoffs.planReview(row, click.on);
     }
     case "stop":
       return runs.stop(handoffs.atWorkFor(chats.named(click.name)?.entry.agent.sessionId));
@@ -69,17 +73,11 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
     case "takeOff":
       return projectList.takeOff(click.root);
     case "moveToGroup":
-      return notebook.moveToGroup(click.root);
+      return groups.move(click.root);
     case "openNote":
-      return notebook.openNote(click.root, click.id);
+      return notes.open(click.root, click.id);
     case "deleteNote":
-      return notebook.deleteNote(click.root, click.id);
-    case "shareNote":
-      return notebook.shareWith(click.root, click.id, click.to, click.on);
-    case "stopCopy":
-      return notebook.stopCopy(click.root, click.id);
-    case "updateNotes":
-      return notebook.updateAll(click.root);
+      return notes.delete(click.root, click.id);
     case "notify":
       return settings.setNotify(click.root, readNotify(click.value, "all"));
     case "theme":
@@ -89,6 +87,8 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
       return setUp.widen();
     case "asksPlan":
       return settings.setAsksPlan(click.value === true);
+    case "hasLine":
+      return settings.setHasLine(click.value === true);
     case "calm":
       return settings.setCalm(click.value === true);
     case "systemNotifications":
@@ -98,9 +98,9 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
     case "chooseProjects":
     case "renameGroup":
     case "removeGroup":
-      return notebook.changeGroup(click.group, click.do);
+      return groups.change(click.group, click.do);
     case "newGroup":
-      return vscode.commands.executeCommand("collie.newGroup");
+      return groups.create();
     case "pickProjects":
       return projectList.pick();
     case "setUp":

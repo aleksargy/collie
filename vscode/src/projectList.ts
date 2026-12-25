@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { groupOf, withProject } from "./groups.ts";
 import { warn } from "./messages.ts";
 import { listedProjects } from "./pane.ts";
 import type { Parts } from "./parts.ts";
@@ -12,7 +13,7 @@ import { ProjectFolders, type Folder } from "./projectFolders.ts";
 import { projectOf, useList } from "./projects.ts";
 
 export class ProjectList {
-  private readonly collie: Pick<Parts, "settings" | "notebook" | "shared" | "chats" | "draw" | "redraw">;
+  private readonly collie: Pick<Parts, "settings" | "notes" | "shared" | "chats" | "draw" | "redraw">;
   private readonly folders = new ProjectFolders();
 
   constructor(collie: ProjectList["collie"]) {
@@ -47,11 +48,12 @@ export class ProjectList {
 
   /** The person ticks which ones they want. */
   async pick(): Promise<void> {
-    const { settings, notebook } = this.collie;
-    const ticked = this.roots;
-    const picked = await pickProjects(ticked, [...this.known(), ...notebook.content().notes.map((n) => n.root)]);
-    if (!picked || !(await notebook.leaveGroups(ticked.filter((r) => !picked.includes(r))))) return;
+    const { settings, notes } = this.collie;
+    const listed = this.roots;
+    const picked = await pickProjects(listed, [...this.known(), ...notes.all.map((n) => n.root)]);
+    if (!picked) return;
     await settings.setProjects(picked);
+    await this.leaveGroups(listed.filter((r) => !picked.includes(r)));
     this.collie.redraw();
   }
 
@@ -62,10 +64,16 @@ export class ProjectList {
   }
 
   async takeOff(root: string): Promise<void> {
-    const { settings, notebook } = this.collie;
-    if (!(await notebook.leaveGroups([root]))) return;
+    const { settings } = this.collie;
     await settings.setProjects(settings.projects.filter((r) => r !== root));
+    await this.leaveGroups([root]);
     this.collie.redraw();
+  }
+
+  /** A project in a group is on the list, too. */
+  private async leaveGroups(roots: string[]): Promise<void> {
+    const { settings } = this.collie;
+    if (roots.some((r) => groupOf(settings.groups, r) !== undefined)) await settings.setGroups(roots.reduce((groups, r) => withProject(groups, r, undefined), settings.groups));
   }
 
   /** Whether the project can be shown. If its folder is gone, says so. */

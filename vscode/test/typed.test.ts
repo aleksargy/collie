@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { offered, readLine, titleFrom } from "../src/typed.ts";
+import { nameAtStart, offered, readLine, titleFrom } from "../src/typed.ts";
 
 const projects = ["intact", "shop", "shop app", "tg-ai-services"].map((name) => ({ root: `/p/${name}`, name }));
 const read = (text: string, here?: string) => readLine(text, projects, here);
@@ -36,4 +36,15 @@ test("offers names while someone types one, those that begin with it first", () 
   assert.deepEqual(names("@shop a"), ["shop app"]);
   assert.equal(names("@intact fix"), undefined);
   assert.equal(names("fix @in"), undefined);
+});
+
+test("a box that says itself which project it is for takes the name off the text", () => {
+  const name = (text: string) => nameAtStart(text, projects);
+  assert.deepEqual(name("@intact Hi Guys,\n\nthe login"), { root: "/p/intact", length: "@intact ".length });
+  assert.deepEqual(name("@tg retry"), { root: "/p/tg-ai-services", length: "@tg ".length });
+  assert.equal(name("@intact"), undefined, "whoever types it isn't done yet");
+  assert.equal(name("@shop "), undefined, "it can still be the shop app");
+  assert.deepEqual(name("@shop app "), { root: "/p/shop app", length: "@shop app ".length });
+  assert.deepEqual(name("@shop f"), { root: "/p/shop", length: "@shop ".length });
+  for (const text of ["fix @intact ", "@src/a.ts is broken", "@nobody else", "", "@"]) assert.equal(name(text), undefined);
 });

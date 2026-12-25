@@ -50,11 +50,8 @@ export class Handoffs {
   // Chats that Collie runs
 
   /** A new chat. False if it couldn't start, and then the person knows why. */
-  async start(root: string, text: string, wantsReview: boolean): Promise<boolean> {
-    const session = await this.run(root, text);
-    if (session === undefined) return false;
-    if (wantsReview) this.saved.set(session, { root, now: "build", since: Date.now(), wantsReview, past: [] });
-    return true;
+  async start(root: string, text: string): Promise<boolean> {
+    return (await this.run(root, text)) !== undefined;
   }
 
   /** Undefined if it couldn't start. `chat` is one that goes on. */
@@ -119,6 +116,17 @@ export class Handoffs {
       else if (now === "build" || notes) this.enter(session, "done");
       else this.enter(session, "done", { past: { what: "fixed", at: row.entry.since!, notes: past.findLast((p) => p.what === "reviewed")?.notes ?? 0 } });
     }
+  }
+
+  /** Whether a fresh chat should look at this one once Claude is done with what it does now. */
+  async planReview(row: Row, isWanted: boolean): Promise<void> {
+    const session = row.entry.agent.sessionId;
+    const { now, past = [] } = this.of(session) ?? {};
+    if (!session || now === "review" || now === "fix") return;
+    // It got done while the person was still choosing.
+    if (isWanted && (row.bucket === "finished" || row.bucket === "quiet")) return this.review(row);
+    this.saved.set(session, { root: row.root, now: isWanted ? "build" : "done", since: Date.now(), wantsReview: isWanted, past });
+    this.collie.redraw();
   }
 
   /** Has a fresh chat look at what this one did. */

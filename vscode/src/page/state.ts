@@ -8,10 +8,10 @@ export interface Kept {
   turned: string[];
   /** The project whose notes are shown. */
   notesOf?: string;
-  /** What is in the line at the bottom. */
+  /** Whether the box for a new chat is open, what is in it, and the project it is for. */
+  isWriting: boolean;
   draft: string;
-  /** Whether a fresh chat should review what the line starts. */
-  wantsReview: boolean;
+  writesTo?: string | undefined;
 }
 
 declare function acquireVsCodeApi(): {
@@ -24,7 +24,7 @@ const vscode = acquireVsCodeApi();
 export const send = (click: Click) => vscode.postMessage(click);
 
 export const state: { kept: Kept; drawing?: Drawing; draw: () => void } = {
-  kept: { page: "Projects", turned: [], draft: "", wantsReview: false, ...vscode.getState() },
+  kept: { page: "Projects", turned: [], isWriting: false, draft: "", ...vscode.getState() },
   draw: () => {},
 };
 

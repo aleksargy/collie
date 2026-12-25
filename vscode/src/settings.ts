@@ -85,6 +85,15 @@ export class Settings {
     return this.set("planUsage", on);
   }
 
+  /** Whether the box for a new chat is always there, at the bottom of Collie's panel. */
+  get hasLine(): boolean {
+    return this.all.get("alwaysShowBox", false);
+  }
+
+  setHasLine(on: boolean): Promise<void> {
+    return this.set("alwaysShowBox", on);
+  }
+
   get isCalm(): boolean {
     return this.all.get("calm", true);
   }

@@ -3,12 +3,12 @@
 
 import { nameOf, waitingShort, waitingText } from "./agents.ts";
 import type { Ask } from "./asks.ts";
-import { groupOf, mayShare, type Groups } from "./groups.ts";
+import { groupOf, type Groups } from "./groups.ts";
 import type { Panes } from "./shared.ts";
 import type { Bucket } from "./ledger.ts";
-import { idOfNote, isOutOfDate, notesIn, titleOfNote, type NotebookContent } from "./noteList.ts";
+import { idOf, type Note } from "./notes.ts";
 import type { Folder } from "./projectFolders.ts";
-import { keeperOfNotes, projectOf } from "./projects.ts";
+import { projectOf } from "./projects.ts";
 import { ago, sortRows, type Row } from "./rows.ts";
 import { stepOf, type Handoff, type Past } from "./steps.ts";
 import type { Theme } from "./themes.ts";
@@ -40,6 +40,8 @@ export interface Chat {
   past: PastLine[];
   /** Claude is done, and Collie still knows enough about it. */
   canReview?: boolean;
+  /** Whether a fresh chat reviews it once Claude is done. Missing when nobody can choose that now. */
+  isReviewPlanned?: boolean;
   /** Claude is at work, and Collie runs it. */
   canStop?: boolean;
   /** The one in Claude Code's chat on the right. */
@@ -74,12 +76,6 @@ export interface OldChat {
 export interface NoteLine {
   id: string;
   title: string;
-  /** For a copy: the project it is from. */
-  from?: string;
-  /** Changed since it was shared. */
-  outOfDate: boolean;
-  /** The projects it is or can be shared with. */
-  to: { root: string; name: string; on: boolean }[];
 }
 
 export interface Project {
@@ -121,6 +117,8 @@ export interface Pane {
   isRestricted: boolean;
   /** Whether Collie asks Claude Code how much of the plan is used. */
   asksPlan: boolean;
+  /** Whether the box for a new chat is always there. */
+  hasLine: boolean;
   usage: Usage;
 }
 
@@ -130,17 +128,17 @@ export type PageName = "Projects" | "Inbox" | "Lines" | "Usage" | "Notes" | "Set
 export type Click =
   | { do: "ready" | "setUp" | "pickProjects" | "newGroup" | "allSettings" | "testNotification" | "startOver" | "trust" }
   | { do: "open" | "seen" | "chatChanges" | "review" | "stop" | "handOver" | "choose" | "sendBack"; root: string; name: string }
-  | { do: "start"; root: string; text: string; review: boolean }
+  | { do: "start"; root: string; text: string }
+  | { do: "planReview"; root: string; name: string; on: boolean }
   /** `object` is what the person saw, so that a yes is never one to something else. */
   | { do: "reply"; name: string; object: string; yes: boolean }
   | { do: "compare"; root: string; chats: string[]; file: string }
-  | { do: "asksPlan"; value: boolean }
+  | { do: "asksPlan" | "hasLine"; value: boolean }
   | { do: "archive"; root: string; name: string; on: boolean }
   | { do: "archiveAfter"; days: number }
-  | { do: "add" | "go" | "newChat" | "openAlone" | "moveToGroup" | "takeOff" | "updateNotes"; root: string }
+  | { do: "add" | "go" | "newChat" | "openAlone" | "moveToGroup" | "takeOff"; root: string }
   | { do: "notify"; root: string; value: Notify }
-  | { do: "openNote" | "stopCopy" | "deleteNote"; root: string; id: string }
-  | { do: "shareNote"; root: string; id: string; to: string; on: boolean }
+  | { do: "openNote" | "deleteNote"; root: string; id: string }
   | { do: "chooseProjects" | "renameGroup" | "removeGroup"; group: string }
   | { do: "theme"; value: Theme }
   | { do: "calm"; value: boolean }
@@ -158,8 +156,8 @@ export interface Drawing {
 /** The other things that Collie tells the page. */
 export type Order =
   | { show: PageName }
-  /** Brings the keyboard into the line at the bottom. `text` goes back into it, because no chat started with it. */
-  | { type: true; text?: string };
+  /** Opens the box for a new chat. Without `root` it is for the project on show. */
+  | { write: true; root?: string | undefined; text?: string | undefined };
 
 /** What Collie knows of a chat besides what is in its row. */
 export interface About {
@@ -183,7 +181,12 @@ export interface Facts extends Omit<Pane, "sections" | "elsewhere"> {
   elsewhere: Row[];
   /** Those in the archive that are still running. */
   archived: Row[];
-  notebook: NotebookContent;
+  groups: Groups;
+  notes: Note[];
+  /** See `Project.notesWith`. */
+  keeperOf: (root: string) => string | undefined;
+  /** The projects that work in a dev container, as long as it is running. */
+  running: string[];
   /** The projects someone chose. */
   chosen: string[];
   /** The project this window is for. */
@@ -202,11 +205,10 @@ export function listedProjects(chosen: string[], groups: Groups): string[] {
 }
 
 export function paneOf(facts: Facts): Pane {
-  const { notebook, chosen, archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, usage } = facts;
+  const { groups, chosen, archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, hasLine, usage } = facts;
   const rows = sortRows([...facts.rows]);
-  const groups: Groups = notebook.groups;
   const roots = listedProjects(chosen, groups);
-  const projects = roots.map((root) => projectFor(facts, rows, roots, root)).sort((a, b) => a.name.localeCompare(b.name));
+  const projects = roots.map((root) => projectFor(facts, rows, root)).sort((a, b) => a.name.localeCompare(b.name));
   const sections = [...Object.keys(groups), undefined].map((group): Section => {
     const inside = projects.filter((p) => groupOf(groups, p.root) === group);
     return { ...(group === undefined ? {} : { group }), projects: inside };
@@ -214,14 +216,14 @@ export function paneOf(facts: Facts): Pane {
   return {
     sections: sections.filter((s) => s.projects.length),
     elsewhere: sortRows([...facts.elsewhere]).map((r) => chatOf(facts, r)),
-    archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, usage,
+    archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, hasLine, usage,
   }; // prettier-ignore
 }
 
-function projectFor(facts: Facts, rows: Row[], roots: string[], root: string): Project {
-  const { notebook, here, archived, folderOf, notifyOf } = facts;
+function projectFor(facts: Facts, rows: Row[], root: string): Project {
+  const { running, here, archived, folderOf, notifyOf } = facts;
   const { isGone, branch } = folderOf(root);
-  const keeper = keeperOfNotes(root);
+  const notesWith = facts.keeperOf(root);
   const { name } = projectOf(root);
   const chats = rows.filter((r) => r.root === root);
   const old = facts.old.filter((o) => o.root === root);
@@ -233,29 +235,22 @@ function projectFor(facts: Facts, rows: Row[], roots: string[], root: string): P
   return {
     root,
     name,
-    place: isGone ? "not found" : notebook.running.includes(root) ? "dev container" : facts.isDown(root) ? "container not running" : branch,
+    place: isGone ? "not found" : running.includes(root) ? "dev container" : facts.isDown(root) ? "container not running" : branch,
     here: root === here,
     chats: active,
     quiet,
     archive,
     tokens: [...active, ...quiet, ...archive].reduce((n, c) => n + c.tokens, 0),
     clashes: facts.overlaps.filter((o) => o.root === root).map(({ chats, files }) => ({ chats, files })),
-    notes: notesFor(notebook, roots, root),
-    ...(keeper.root === root ? {} : { notesWith: keeper.name }),
+    notes: notesOf(facts, root),
+    ...(notesWith === undefined ? {} : { notesWith }),
     notify: notifyOf(root),
   };
 }
 
-function notesFor(notebook: NotebookContent, roots: string[], root: string): NoteLine[] {
-  return notesIn(notebook, root).map((node): NoteLine => {
-    const { share, isCopy, note } = node;
-    const line = { id: idOfNote(node), title: titleOfNote(node), outOfDate: isOutOfDate(node) };
-    if (isCopy) return { ...line, from: share!.from, to: [] };
-    const shared = share?.to ?? [];
-    const others = note ? roots.filter((r) => r !== root && keeperOfNotes(r).root === r && mayShare(notebook.groups, root, r)) : [];
-    const to = [...new Set([...shared, ...others])].map((r) => ({ root: r, name: projectOf(r).name, on: shared.includes(r) }));
-    return { ...line, to: to.sort((a, b) => a.name.localeCompare(b.name)) };
-  });
+function notesOf({ notes }: Facts, root: string): NoteLine[] {
+  const own = new Map(notes.filter((n) => n.root === root).map((n) => [idOf(n), { id: idOf(n), title: n.title }]));
+  return [...own.values()].sort((a, b) => a.title.localeCompare(b.title));
 }
 
 function chatOf(facts: Facts, r: Row): Chat {
@@ -264,6 +259,7 @@ function chatOf(facts: Facts, r: Row): Chat {
   const { ask, handoff, done, tokens, isOnShow } = about;
   const step = stepOf(handoff);
   const reviewed = handoff?.past.findLast((p) => p.what === "reviewed");
+  const isAtWork = r.bucket === "needs" || r.bucket === "working";
   // When it was already there as Collie first looked, nobody knows since when.
   const isUnknown = r.bucket !== "quiet" && r.entry.since === undefined;
   return {
@@ -273,6 +269,7 @@ function chatOf(facts: Facts, r: Row): Chat {
     doing: doingOf(r, about),
     past: pastOf(handoff?.past ?? [], facts.now),
     ...(r.bucket === "finished" || r.bucket === "quiet" ? { canReview: true } : {}),
+    ...(isAtWork && handoff?.now !== "review" && handoff?.now !== "fix" ? { isReviewPlanned: handoff?.now === "build" } : {}),
     ...(about.canStop ? { canStop: true } : {}),
     ...(step === undefined ? {} : { step }),
     ...(r.bucket === "needs" && ask ? { ask: { kind: ask.kind, verb: ask.verb, object: ask.object, isWhole: ask.isWhole } } : {}),

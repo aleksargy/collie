@@ -82,8 +82,8 @@ export class PopOut implements vscode.Disposable {
     const { handoffs } = this.collie;
     const { name } = projectOf(root);
     return [
-      { label: `Start in ${name}`, detail: task, iconPath: icon("play"), alwaysShow: true, run: () => handoffs.start(root, task, false) },
-      { label: `Start in ${name}, then review`, detail: "A fresh chat looks at the work, and this one fixes what it finds.", iconPath: icon("checklist"), alwaysShow: true, run: () => handoffs.start(root, task, true) },
+      { label: `Start in ${name}`, detail: task, iconPath: icon("play"), alwaysShow: true, run: async () => (await handoffs.start(root, task)) || this.collie.write(root, task) },
+      { label: "Write more first…", detail: "Opens a box in Collie's panel, with room for a long text.", iconPath: icon("edit"), alwaysShow: true, run: () => this.collie.write(root, task) },
     ];
   }
 
@@ -125,13 +125,13 @@ export class PopOut implements vscode.Disposable {
   }
 
   private projects(): Item[] {
-    const { navigation, projectList } = this.collie;
+    const { navigation, projectList, windows } = this.collie;
     const all = projectList.roots.map((root) => ({ root, name: projectOf(root).name })).sort((a, b) => a.name.localeCompare(b.name));
     if (!all.length) return [];
-    const plus = { iconPath: icon("add"), tooltip: "New Chat" };
+    const plus = { iconPath: icon("add"), tooltip: "Start a Chat" };
     return [
       heading("Projects"),
-      ...all.map(({ root, name }): Item => ({ label: name, description: projectList.folderOf(root).branch, iconPath: icon("folder"), buttons: [plus], act: [() => navigation.go(root, "start:")], run: () => navigation.go(root) })),
+      ...all.map(({ root, name }): Item => ({ label: name, description: projectList.folderOf(root).branch, iconPath: icon("folder"), buttons: [plus], act: [() => (root === windows.here ? navigation.newChat() : this.collie.write(root))], run: () => navigation.go(root) })),
     ];
   }
 }

@@ -6,11 +6,6 @@ export function groupOf(groups: Groups, root: string): string | undefined {
   return Object.keys(groups).find((name) => groups[name]!.includes(root));
 }
 
-/** Notes stay inside a group. Projects without one can share with each other. */
-export function mayShare(groups: Groups, a: string, b: string): boolean {
-  return groupOf(groups, a) === groupOf(groups, b);
-}
-
 /** Makes these the projects of a group, and takes them out of any other. An empty group goes. */
 export function withGroup(groups: Groups, name: string, members: string[]): Groups {
   const others = Object.entries({ ...groups, [name]: [] }).map(([g, roots]) => [g, roots.filter((r) => !members.includes(r))]);

@@ -1,5 +1,5 @@
-// What someone types into Collie's line: "@intact fix the login bug" starts a chat in the project intact. Without a
-// project, it is for the one on show. The task goes to Claude word for word.
+// What someone types to start a chat: "@intact fix the login bug" is for the project intact. Without a project, it is for
+// the one on show. The task goes to Claude word for word.
 
 /** A title with more characters than this wouldn't fit anywhere. */
 const LONGEST = 80;
@@ -45,6 +45,16 @@ function namedIn(text: string, projects: Named[]): { project: Named; length: num
   const word = /^\S*/.exec(lower)![0];
   const begun = word ? projects.filter(({ name }) => name.toLowerCase().startsWith(word)) : [];
   return begun.length === 1 ? { project: begun[0]!, length: word.length } : undefined;
+}
+
+/** For a box that says itself which project it is for: the one that the text begins with, and how long that is with its @ and the space. */
+export function nameAtStart(text: string, projects: Named[]): { root: string; length: number } | undefined {
+  if (!text.startsWith("@")) return undefined;
+  const rest = text.slice(1);
+  // After "@shop " there can still come " app".
+  const isUnfinished = projects.some(({ name }) => name.length > rest.length && name.toLowerCase().startsWith(rest.toLowerCase()));
+  const named = isUnfinished ? undefined : namedIn(rest, projects);
+  return named && /\s/.test(rest[named.length] ?? "") ? { root: named.project.root, length: named.length + 2 } : undefined;
 }
 
 /** The projects to offer while someone types the name of one. Undefined when they are past that. */

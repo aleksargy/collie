@@ -5,17 +5,17 @@ All your projects and their Claude Code chats in one VS Code window. Start a cha
 ![A VS Code window with the Material Theme High Contrast: on the left Collie's panel with four projects, their chats and the tokens of each, two of the chats asking something with the buttons Allow, Deny and Answer, and the files and Source Control below it. Next to it a file, Claude Code's chat, and the terminal as a long bar below both](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode.png)
 
 - **One panel for all projects.** It lists chats in the Claude Code panel, `claude` in a terminal and background agents, whichever window they are in. That includes chats in [dev containers](https://code.visualstudio.com/docs/devcontainers/containers).
-- **Start a chat from where you are.** Type `@shop-app fix the login button` in the line at the bottom. The chat starts in that project, and you stay in yours.
+- **Start a chat from where you are.** Click the **+** beside a project and write what Claude should do. The chat starts in that project, and you stay in yours.
 - **Answer without going there.** When a chat asks for a permission, **Allow** and **Deny** are right under it. When it has a question, you choose the answer from a list.
 - **An inbox.** Everything that is your turn, in all projects: what waits for an answer, and what is ready for you to look at.
-- **Build, review, fix.** Turn on **then review**, and a fresh chat looks at the work when it is done. The first chat then fixes what that found.
+- **Build, review, fix.** Choose **Review it when it's done** for a chat, and a fresh one looks at the work then. The first chat fixes what that found.
 - **Where the tokens go.** For each chat, each project, the last five hours, today and the week. With a Claude plan, also how much of its limit is used.
 - **Everything else belongs to the project you clicked.** Its files, Source Control, open tabs, chat and terminal take the place of the last project's. The chats in the other projects keep working, and when you come back, everything is as you left it.
 - **Claude Code's own chat, with room.** When you open a file, the file gets a place beside it, and when you close it, the chat has the room again. The terminal is a long bar below both. One project can have several chats at once.
 - **Your theme.** Collie takes the colours of your VS Code theme, and hides the bars and buttons that you don't need for this, only in its own window.
 - **A notification when a chat needs you, finishes or fails.** And one key that takes you to the chat that has waited longest.
 - **Comment on a change.** Click a line in a diff and write what you think of it. It goes to the chat that made the change.
-- **Share what Claude learned.** The Notes tab shows the notes Claude keeps in each project. Share one, and Claude knows it in your other projects too.
+- **What Claude wrote down.** The Notes tab lists the notes that Claude keeps in each project, for you to read, correct or delete.
 
 ![The Inbox with two chats that wait for an answer and three to look at, the Lines tab with a line for each chat and a side line for the review, and the Usage tab with the tokens of this five hour window, of each hour today and of the heaviest chats](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-pages.png)
 
@@ -28,8 +28,10 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | To | Do this |
 | :- | :- |
 | Put the panes in place | Click **Set up the window** in Collie's pane |
-| Start a chat in any project | Type `@project` and the task in the line at the bottom, and press `Enter`. Without `@project`, it is for the one on show |
-| Have a fresh chat review the work | Click **then review** at the end of that line before you start. For a chat that is done, right-click it and choose **Have a fresh chat review it** |
+| Start a chat in the project on show | Click the **+** beside it, and write in Claude Code's chat |
+| Start a chat in another project, and stay in yours | Click the **+** beside that one, or press `Ctrl+Shift+C` on a Mac, `Ctrl+Alt+C` elsewhere. Write what Claude should do and press `Enter` |
+| Go to another project and start a chat there | Right-click the project and choose **New chat** |
+| Have a fresh chat review the work | Right-click the chat and choose **Review it when it's done**. For one that is done already, it is **Have a fresh chat review it** |
 | Find a chat, or start one from anywhere | Press `Ctrl+Shift+J` on a Mac, or `Ctrl+Alt+J` elsewhere, or click the first button above the pane |
 | See the keys | Click the gear above the pane. They are at the top |
 | Have VS Code's bars and buttons back | Click the gear. They are under **Window** |
@@ -42,9 +44,8 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | Carry on with an older chat | Click it and write something. If the project has many chats, the older ones are under **more**, and those of more than 14 days ago under **Archive** |
 | Read a chat that runs outside VS Code | Click it. A tab shows what was said, and where to write in it |
 | See a chat of a project that isn't on the list | Look under **Not on your list**. Click the chat, or **Add to the list** to have its project there |
-| Start a chat and write in it yourself | Point at the project and click its **+** |
 | Say yes or no to what a chat wants to do | Click **Allow** or **Deny** under it. In the **Inbox**, press `Enter` or `D` |
-| Stop a chat that you started from Collie's line | Right-click it and choose **Stop Claude** |
+| Stop a chat that you started from Collie | Right-click it and choose **Stop Claude** |
 | Look at what is done | Go through the **Inbox**: **Accept**, **Comment** or **Send back** |
 | See what changed in a project | Look at **Source Control**, below the files |
 | See what one chat changed | Right-click it and choose **Show what it changed** |
@@ -53,14 +54,18 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | Bring a chat back | Click **Archive** under its project, then the chat, and write something. Or right-click it and choose **Take out of the archive** |
 | Take a project off the list | Right-click it and choose **Take off the list** |
 | Put projects in a group | Right-click one and choose **Move to group…** |
-| Share a note | On the **Notes** tab, click the name of the other project under it. Click it again to stop |
+| Read or correct a note of Claude's | Click it on the **Notes** tab. To delete it, right-click it |
 | Change the colours, notifications, archive or groups | Click the gear above the pane |
 | Make Collie like new | Click the gear, and then **Start over…** |
 | See why something doesn't work | Click **…** above the pane and choose **Show Log** |
 
-### Start a chat from Collie's line
+### Start a chat from Collie
 
-The line at the bottom is there in every tab. `Ctrl+Shift+C` on a Mac, or `Ctrl+Alt+C` elsewhere, puts the keyboard in it. While you type the name of a project, Collie offers the ones that fit, and `Tab` takes one. `Shift+Enter` begins a new line, and `↑` brings back what you wrote last.
+The **+** beside a project that isn't on show opens a box at the bottom of Collie's panel. `Ctrl+Shift+C` on a Mac, or `Ctrl+Alt+C` elsewhere, opens it from anywhere, for the project on show. At its top you choose another one. Or begin your text with `@` and the name of a project, such as `@shop-app`.
+
+The box grows with what you write until it has half of the panel, and then it scrolls. `Shift+Enter` begins a new line, and `↑` in the empty box brings back what you wrote last. `Enter` starts the chat and closes the box. `Esc` closes it too, and what you wrote is still there the next time. If you would rather have it in sight all the time, click the gear and turn on **Always show the box for a new chat**. It takes one line then, until you write in it.
+
+![Collie's panel with the box open at the bottom: "New chat in client-portal", a task of several lines, and the button Start](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-box.png)
 
 What you write goes to Claude word for word, in a new chat of that project. You don't have to go there: the chat works in the background, shows up under its project, and asks in Collie when it needs something. It starts with the permission mode that Claude Code's extension is set to (`claudeCode.initialPermissionMode`).
 
@@ -68,7 +73,7 @@ What you write goes to Claude word for word, in a new chat of that project. You 
 - **If you close VS Code,** the chat goes on until it is done or has to ask something. One that had to ask is listed as interrupted when you come back.
 - **Several at once** is fine, also in one project. If two chats that are at work change the same file, a line under them says so. **Compare** shows the file as it was before the two of them and as it is now.
 
-The same line is in the list that `Ctrl+Shift+J` (`Ctrl+Alt+J` elsewhere) opens on top of whatever you are doing. It also finds chats, old ones too, and projects.
+The list that `Ctrl+Shift+J` (`Ctrl+Alt+J` elsewhere) opens on top of whatever you are doing starts chats, too: type `@shop-app` and a short task. It also finds chats, old ones too, and projects.
 
 ![The list on top of the window, with chats that need you, chats that are ready, one at work and the projects](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-popout.png)
 
@@ -96,9 +101,9 @@ The number on the tab counts what waits for you and what is ready. The number on
 
 ### Build, review, fix
 
-With **then review** on, a task goes through three steps, and the three dots beside the chat show how far it is. First the chat does what you asked for. Then a fresh one, which knows only your words and the changed files, looks for mistakes. It can read and look at the git history, but not change anything. What it notes goes back to the first chat, which fixes what is right and says why it leaves the rest.
+Right-click a chat that is at work and choose **Review it when it's done**. That works for every chat in Collie's window. Its work then goes through three steps, and the three dots beside the chat show how far it is. First the chat does what you asked for. Then a fresh one, which knows only your words and the changed files, looks for mistakes. It can read and look at the git history, but not change anything. What it notes goes back to the first chat, which fixes what is right and says why it leaves the rest.
 
-If you have the first chat open by then, Collie doesn't write in it behind your back. The chat gets a button **Fix**, which puts the notes into its box. If nothing was changed or nothing was found, the steps end there. **then review** stays on until you turn it off, and each review uses tokens of its own. They don't count for the chat it reviews.
+If you have the first chat open by then, Collie doesn't write in it behind your back. The chat gets a button **Fix**, which puts the notes into its box. If nothing was changed or nothing was found, the steps end there. You choose it for each chat and each time, and **Don't review it after all** takes it back. A review uses tokens of its own. They don't count for the chat it reviews.
 
 The **Lines** tab shows this as a line for each chat, with a side line for the review.
 
@@ -136,7 +141,7 @@ Nothing is gone for good. If one of them opens in place of Collie's pane, an arr
 | Search in all files | `Cmd+Shift+F` | `Ctrl+Shift+F` |
 | Source Control | `Ctrl+Shift+G` | `Ctrl+Shift+G` |
 | Extensions | `Cmd+Shift+X` | `Ctrl+Shift+X` |
-| Collie's line | `Ctrl+Shift+C` | `Ctrl+Alt+C` |
+| The box for a new chat | `Ctrl+Shift+C` | `Ctrl+Alt+C` |
 | A list of all chats and projects | `Ctrl+Shift+J` | `Ctrl+Alt+J` |
 | The chat that needs you | `Ctrl+Shift+N` | `Ctrl+Alt+N` |
 | The left side, or hide it | `Cmd+B` | `Ctrl+B` |
@@ -166,7 +171,7 @@ A chat that was at work when VS Code or its container stopped is listed as **int
 
 ### Start over
 
-**Start over…** makes Collie as it was when you installed it. It forgets your projects, groups, settings and which chats you archived, deletes the copies of shared notes (but not those that were changed), puts VS Code's panes back, and takes its script out of Claude Code's settings. Your projects, your chats and the notes themselves stay. So do Collie's copies of chats in dev containers, because when a container was deleted, there are no others.
+**Start over…** makes Collie as it was when you installed it. It forgets your projects, groups, settings and which chats you archived, puts VS Code's panes back, and takes its script out of Claude Code's settings. Your projects, your chats and Claude's notes stay. So do Collie's copies of chats in dev containers, because when a container was deleted, there are no others.
 
 Do this before you uninstall Collie. Otherwise Claude Code goes on starting its chats through a script that nobody looks after.
 
@@ -215,24 +220,17 @@ Collie opens the chat that made the change and puts your comment into its box, w
 
 ### Notes
 
-While it works, Claude writes down things about a project that it will need again. Claude Code calls this [auto memory](https://code.claude.com/docs/en/memory.md#auto-memory). The notes are text files under `~/.claude/projects`, and Claude only sees the ones of the project it works in. The Notes tab lists them for each project, and a click opens one. There you can correct it too, unless it is in a container that this window isn't connected to.
+While it works, Claude writes down things about a project that it will need again. Claude Code calls this [auto memory](https://code.claude.com/docs/en/memory.md#auto-memory). The notes are text files, and every new chat in that project knows them. The Notes tab lists them for each project, and a click opens one. There you can correct it too, unless it is in a container that this window isn't connected to. If you delete one, its line in the project's `MEMORY.md` goes with it.
 
-When you share a note, Collie puts a copy with the other project's notes, and a line about it in that project's `MEMORY.md`, which Claude Code gives to every new chat. The copy says which project it is from. Chats that are already open don't see it.
+- **They are under `~/.claude/projects`,** or in the folder that the project's `.claude/settings.json` or `.claude/settings.local.json` names as `autoMemoryDirectory`. If you set that in your own `~/.claude/settings.json`, Collie doesn't find them.
+- **A project without git of its own, inside one that has it,** has its notes with that one. Claude Code keeps notes by git repository.
+- **In a dev container,** they are in the container, and Collie can only list them while it runs. A folder inside the project is on your computer as well, so those are always there. After a rebuild, notes in the container are gone, as they are without Collie.
 
-- **Nothing is shared until you do it.** A copy stays as it is when the original changes. The tab then says so, and **Update the copies** passes the change on.
-- **You can delete a copy, and so can Claude.** Collie takes that as the end of sharing with that project, and doesn't put it back.
-- **Nothing that was added to a copy gets lost.** If Claude or you changed it in the other project, updating it or ending the sharing keeps that version there, as a note of its own with "(changed here)" behind its title.
-- **A project without git of its own, inside one that has it,** shares its notes with that one. Claude Code keeps notes by git repository.
-- **Dev containers count as part of their project.** If a container isn't running, it gets its copy when it next does. After a rebuild, Collie puts the shared notes back. Notes you never shared are lost with the old container, as they are without Collie.
-- **Start over before you uninstall Collie,** if you don't want the copies to stay.
+Up to version 0.11, Collie could share a note with other projects. The copies it made then are ordinary notes now: they stay until you or Claude delete them.
 
 ### Groups
 
-A project is in one group or in none. Notes can be shared inside a group, but not into or out of it. Projects without a group can share with each other. So to keep a project to itself, put it in a group of its own. If you move a project and that breaks up a shared note, Collie asks first and then removes those copies. A project that leaves its group stays on the list.
-
-Whoever waits for you still comes first, whatever the group.
-
-This is a fence for Collie only. Claude Code lets agents on one computer [message each other](https://code.claude.com/docs/en/cross-session-messaging.md), whatever group their projects are in.
+Projects that belong together can stand under one heading. A project is in one group or in none, and one that leaves its group stays on the list. Whoever waits for you still comes first, whatever the group.
 
 ### Dev containers
 
@@ -260,7 +258,7 @@ Some things rest on more than that command:
 
 - **Titles.** A new chat is called something like `my-app-3f` until Claude Code gives it a title. Until then Collie shows your first message, which it reads from the transcript. That format is internal to Claude Code. If it changes, you see `my-app-3f` again. Collie also reads there whether a chat failed or was stopped. If that changes, those count as finished.
 - **What an agent changed.** Collie reads the edits from the transcript, and the earlier version of a file from the copy Claude Code keeps for [rewinding](https://code.claude.com/docs/en/checkpointing). There is no such copy for a subagent's edits, so there it takes the last commit from before the edit. If git doesn't know the file, Collie says that it can't show what changed. The formats are internal to Claude Code. If they change, Collie says that the chat left no changed files.
-- **Where notes are.** Claude Code documents the folder and `MEMORY.md`. The name it gives a project's folder isn't documented. If that changes, notes don't show up or arrive. Notes in another place, set with `autoMemoryDirectory`, aren't found.
+- **Where notes are.** Claude Code documents the folder and `MEMORY.md`. The name it gives a project's folder isn't documented. If that changes, notes don't show up, except in a folder that the project's settings name.
 - **Where an agent runs.** Collie follows the agent's process up to the terminal or window that started it, with `ps`, or `/proc` in a container.
 - **Which program runs a chat outside VS Code.** Claude Code keeps a file about each of its processes, under `~/.claude/sessions`, which says that, and the chat's number on claude.ai. It isn't documented. If it changes, Collie says "another program" and has no link, and doesn't notice when VS Code cut off a chat.
 - **Source Control.** VS Code keeps the repositories of folders inside a project when the project leaves the window. Collie closes them then, and opens them again when you come back, through VS Code's own Git extension.
@@ -268,7 +266,7 @@ Some things rest on more than that command:
 - **Opening a chat in Claude Code's pane.** Collie calls the command that Claude Code's own list of chats uses. It isn't documented. If it changes, chats may open in a tab, or not at all.
 - **Putting a comment into a chat.** The same command takes a text for the box, but that replaces what is there. So Collie only does this for a chat it opens for the first time in the window. For the others it pastes, and puts back what you had copied last. If that was a picture, it is gone.
 - **Asking and answering.** Claude Code runs [hooks](https://code.claude.com/docs/en/hooks#permissionrequest) before it asks for a permission, and takes whichever answer comes first, theirs or yours. Collie's script adds one to the chats of Collie's window. It writes the question into `~/.claude/collie-asks` and waits there for Collie. Your own hooks and settings stay as they are. When you answer in the chat, Claude Code doesn't tell the hook, so Collie notices it and ends the hook.
-- **Chats from Collie's line.** Collie runs `claude` for them [without a screen](https://code.claude.com/docs/en/headless), through the same script as the others. How it asks for permission and stops there is only partly documented.
+- **Chats that you start from Collie.** Collie runs `claude` for them [without a screen](https://code.claude.com/docs/en/headless), through the same script as the others. How it asks for permission and stops there is only partly documented.
 - **How much of the plan is used.** Claude Code tells it to a program that runs it, in a way that isn't documented. If that changes, Collie shows tokens only.
 - **Tokens.** They are in the transcripts, too. Claude Code deletes these after 30 days, unless you change that, so Collie can't count further back.
 - **Starting chats in the right project.** Claude Code starts every chat in the first folder of a window ([issue 104879](https://github.com/anthropics/claude-code/issues/104879)). In Collie's window that is an empty, hidden folder that never changes. Collie's script, which Claude Code starts its chats through, goes to the project first, or into its container. The setting for that is documented, but what Claude Code passes to the script isn't. While the setting is on, chats can't read what you ran in VS Code's terminals (looked up in 2.1.355).
@@ -320,7 +318,18 @@ Tested with Collie 0.11.0 on Linux in desktop VS Code 1.151.1, with the real Cla
 - **A busy computer** with six chats that ask twelve questions at once. All of them got their answer.
 - **An ordinary window** that Collie wasn't set up in.
 
-With an API key instead of a plan, Claude Code says that there are no limits, and Collie shows tokens only. The percentage of a real plan hasn't been seen yet.
+With an API key instead of a plan, Claude Code says that there are no limits, and Collie shows tokens only.
+
+Seen on a Mac on 2026-12-25, with Collie 0.11.0: its window with the panel, the chats under their projects, and how much of a real Claude plan is used. A long text in the line that this version had at the bottom was cut off. Collie 0.12.0 has the box instead.
+
+Tested the same way with Collie 0.12.0:
+
+- **The box for a new chat:** opening it with the key, with a **+** and from the list on top; 40 lines in it; closing it and coming back to what was written; choosing the project from its list and with `@`; a chat that couldn't start, after which the text was back; a project with a real dev container; and the box always in sight.
+- **Review it when it's done,** for a chat that Collie started and for one in Claude Code's chat, up to the fix.
+- **Notes** in the usual folder, in one that the project's settings name, and in a running and a stopped container: listing, opening and deleting them. After an update from 0.11.0 with two shared notes, the copies were ordinary notes.
+- **Groups,** and starting over.
+
+The automatic tests (`npm test`) pass on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
 
@@ -337,8 +346,7 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.11.0 on a Mac
-- [ ] How much of a real Claude plan is used
+- [ ] Collie 0.12.0 in VS Code on a Mac
 - [ ] What a real reviewer finds, and what the first chat makes of it
 - [ ] The room for files on a Mac, and the update from 0.8.0 there
 - [ ] Starting over on a Mac
@@ -347,7 +355,7 @@ Not tested yet:
 - [ ] macOS notifications: one that shows up, and a click on it
 - [ ] A real Dev Containers window next to Collie's: going there, and closing it
 - [ ] The archive with a real dev container
-- [ ] Notes on a Mac, and with a real dev container
+- [ ] The Notes tab on a Mac
 - [ ] Chats outside VS Code on a Mac: reading one, and its link to claude.ai
 - [ ] Source Control and the terminals of 0.9.2 on a Mac
 - [ ] Comments and the key on a Mac
@@ -355,7 +363,6 @@ Not tested yet:
 - [ ] The halves for file and chat on a Mac with a sharp screen, zoomed in and out
 - [ ] **Add another folder…** with a folder inside another project
 - [ ] What Claude makes of a comment
-- [ ] Claude makes good use of a shared note
 - [ ] Light themes since Collie 0.5.0
 
 The signs in Collie's panel are from VS Code's [codicons](https://github.com/microsoft/vscode-codicons), by Microsoft, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

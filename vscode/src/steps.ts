@@ -45,7 +45,7 @@ export function nextStage(handoff: Handoff, chat: { bucket: Bucket; since?: numb
 
 /** How far it is: 1 to 3 for the three steps, 4 when all is done. Undefined for a chat that nobody wanted a review of. */
 export function stepOf(handoff: Handoff | undefined): number | undefined {
-  if (!handoff || (!handoff.wantsReview && !handoff.past.length)) return undefined;
+  if (!handoff || (!handoff.past.length && (!handoff.wantsReview || handoff.now === "done"))) return undefined;
   return { build: 1, review: 2, fix: 3, done: 4 }[handoff.now];
 }
 

@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "All your projects and their Claude Code chats in one window: start a chat in any of them, answer what they ask, and see what they changed and how many tokens that took.",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -68,9 +68,14 @@
       },
       {
         "command": "collie.popOut",
-        "title": "Find a Chat or Start One…",
+        "title": "Find a Chat…",
         "category": "Collie",
         "icon": "$(link-external)"
+      },
+      {
+        "command": "collie.startChat",
+        "title": "Start a Chat in Any Project…",
+        "category": "Collie"
       },
       {
         "command": "collie.next",
@@ -273,6 +278,12 @@
           "scope": "application",
           "description": "The colours of Collie's panel."
         },
+        "collie.alwaysShowBox": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Always show the box for a new chat at the bottom of Collie's panel. Otherwise it opens with a key, or with the + beside a project."
+        },
         "collie.planUsage": {
           "type": "boolean",
           "default": true,
@@ -315,7 +326,7 @@
               "type": "string"
             }
           },
-          "description": "Your groups of projects: a name, and the folders in it. Easier to change with the gear above Collie's panel. Notes can only be shared inside a group."
+          "description": "Your groups of projects: a name, and the folders in it. Easier to change with the gear above Collie's panel."
         }
       }
     },
@@ -330,7 +341,7 @@
     },
     "keybindings": [
       {
-        "command": "collie.show",
+        "command": "collie.startChat",
         "key": "ctrl+alt+c",
         "mac": "ctrl+shift+c"
       },

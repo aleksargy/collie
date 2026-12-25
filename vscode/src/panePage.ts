@@ -1,8 +1,8 @@
 // Runs inside Collie's pane. It draws what Collie sends, and sends back what was clicked. The pages are in page/.
 
 import { accentOf } from "./accent.ts";
+import { box, openBox, updateBox } from "./page/box.ts";
 import { focusFirst, inboxPage, onInboxKey, turnsOf } from "./page/inbox.ts";
-import { line, typeInLine, updateLine } from "./page/line.ts";
 import { linesPage } from "./page/lines.ts";
 import { notesPage } from "./page/notes.ts";
 import { button, closeMenu, el, focus, span, type Child } from "./page/parts.ts";
@@ -24,14 +24,15 @@ let isPressed = false;
 const nav = el("nav");
 const main = el("main");
 const foot = el("footer");
-document.body.append(nav, main, foot, line);
+document.body.append(nav, main, foot, box);
 
 state.draw = () => {
   const { drawing, kept } = state;
   if (!drawing) return;
   // Drawing again would close a menu that is open, and take away what is just being clicked.
-  if (isPressed || document.activeElement instanceof HTMLSelectElement || document.querySelector(".menu")) return;
-  const now = JSON.stringify([drawing, { ...kept, draft: "" }]);
+  if (isPressed || document.activeElement?.matches("main select") || document.querySelector(".menu")) return;
+  // The box draws itself.
+  const now = JSON.stringify([drawing, kept.page, kept.turned, kept.notesOf]);
   if (now === drawn) return;
   drawn = now;
   const { pane, theme } = drawing;
@@ -45,7 +46,7 @@ state.draw = () => {
   nav.replaceChildren(...TABS.map((t) => tab(t, pane)));
   main.replaceChildren(...PAGES[page](pane).filter((c): c is Node | string => Boolean(c)));
   foot.replaceChildren(...[page === "Projects" ? strip(pane) : undefined].filter((e) => e !== undefined));
-  updateLine(pane);
+  updateBox(pane);
   main.scrollTop = scrolled;
   if (focused) focus(focused);
   // It is gone, because the person has just dealt with it.
@@ -97,7 +98,7 @@ function letGo(): void {
 
 window.addEventListener("message", ({ data }: MessageEvent<Drawing | Order>) => {
   if ("show" in data) return show(data.show);
-  if ("type" in data) return typeInLine(data.text);
+  if ("write" in data) return openBox(data.root, data.text);
   state.drawing = data;
   state.draw();
   measure(); // the window can get wider or narrower without this page

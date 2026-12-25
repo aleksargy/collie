@@ -37,7 +37,7 @@ export function settingsPage(pane: Pane): Child[] {
     el("div", { class: "row" }, span("what", "Archive a chat after"), select("archiveAfter", "Archive a chat after", days(pane.archiveAfter), String(pane.archiveAfter), (value) => send({ do: "archiveAfter", days: Number(value) }))),
     el("p", { class: "hint" }, "Days without a word in it. Archived chats stay under their project, and nothing is deleted. Write in one, and it is back on the list."),
     el("h2", {}, "Groups"),
-    el("p", { class: "hint" }, "Projects that belong together. Notes can be shared inside a group, but not into or out of it."),
+    el("p", { class: "hint" }, "Projects that belong together stand under one heading."),
     ...groups.map(({ group, projects: inside }) => {
       const edit = button(`group:${group}`, "act end", () => openMenu(edit.getBoundingClientRect().left, edit.getBoundingClientRect().bottom, groupItems(group!)), "Edit");
       return onRightClick(el("div", { class: "row" }, span("what", el("b", {}, group!), ` ${inside.map((p) => p.name).join(", ")}`), edit), ...groupItems(group!));
@@ -45,6 +45,7 @@ export function settingsPage(pane: Pane): Child[] {
     button("newGroup", "act", () => send({ do: "newGroup" }), "New group…"),
     el("h2", {}, "Window"),
     el("div", { class: "row" }, choice("checkbox", "calm", pane.isCalm, "Hide VS Code's bars", (on) => send({ do: "calm", value: on }))),
+    el("div", { class: "row" }, choice("checkbox", "hasLine", pane.hasLine, "Always show the box for a new chat", (on) => send({ do: "hasLine", value: on }))),
     button("pick", "act", () => send({ do: "pickProjects" }), "Choose projects…"),
     button("setUp", "act", () => send({ do: "setUp" }), pane.panes === "untouched" ? "Set up the window" : "Put the panes in place again"),
     button("allSettings", "act", () => send({ do: "allSettings" }), "More settings"),
@@ -68,14 +69,14 @@ function keys(isMac: boolean): HTMLElement[] {
   return [
     ...part(
       "From anywhere",
-      ["Find a chat or start one, in a list at the top", own("J")],
-      ["Write in Collie's line", own("C")],
+      ["Find a chat, in a list at the top", own("J")],
+      ["Start a chat in any project", own("C")],
       ["Go to the chat that needs you", own("N")],
       ["Go to Claude's box, and back", [cmd!, "Esc"]],
       ["Open a file", [cmd!, "P"]],
       ["Terminal", [ctrl!, "`"]],
     ),
-    ...part("In Collie's line", ["Start the chat", ["⏎"]], ["A new line", [shift!, "⏎"]], ["Finish the name of a project", ["Tab"]], ["What you wrote last", ["↑"]]),
+    ...part("In the box for a new chat", ["Start it", ["⏎"]], ["A new line", [shift!, "⏎"]], ["What you wrote last", ["↑"]], ["Close it, and keep what is in it", ["Esc"]]),
     ...part("In the Inbox", ["Next and previous", ["↓"], ["↑"]], ["Allow or answer", ["⏎"]], ["Deny", ["D"]], ["Accept, comment, send back", ["A"], ["C"], ["S"]], ["Open the chat", ["O"]]),
   ];
 }

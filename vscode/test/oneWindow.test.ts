@@ -31,7 +31,8 @@ function setting(name: string) {
   const config = path.join(dir, "config");
   const one = new OneWindow(path.join(dir, "Application Support"), config);
   const claude = program(path.join(dir, "bin", "claude"), 'pwd; for a; do printf "[%s]\\n" "$a"; done');
-  const start = (cwd: string, ...args: string[]) => execFileSync(one.program, [claude, ...args], { cwd, encoding: "utf8" }).trim().split("\n");
+  /** One that waits for something that never comes fails after a while. */
+  const start = (cwd: string, ...args: string[]) => execFileSync(one.program, [claude, ...args], { cwd, encoding: "utf8", timeout: 20_000 }).trim().split("\n");
   const addChat = (root: string, id: string) => fs.writeFileSync(path.join(config, "projects", dirNameOf(root), `${id}.jsonl`), "{}\n");
   return { dir, shop, api, config, one, claude, start, addChat };
 }
@@ -108,22 +109,22 @@ test("new chats wait until it is clear where they start, and all chats of a proj
   one.write(shop, false);
   for (const p of [api, shop]) one.show(p);
   addChat(shop, "old");
-  /** Where a chat starts, and whether it did before `meanwhile` had happened. */
-  const startWhile = async (meanwhile: () => void, ...args: string[]) => {
+  /** Where a chat starts that has to wait until something has happened. */
+  const startAfter = async (it: () => void, ...args: string[]) => {
     let isDone = false;
     const chat = promisify(execFile)(one.program, [claude, ...args], { cwd: one.home });
     void chat.then(() => (isDone = true));
     await new Promise((done) => setTimeout(done, 300));
-    const isEarly = isDone;
-    meanwhile();
-    return { where: (await chat).stdout.split("\n")[0], isEarly };
+    assert.equal(isDone, false);
+    it();
+    return (await chat).stdout.split("\n")[0];
   };
   one.hold();
-  assert.deepEqual(await startWhile(() => {}, "--resume", "old"), { where: shop, isEarly: true });
-  assert.deepEqual(await startWhile(() => (one.show(api), one.release())), { where: api, isEarly: false });
+  assert.equal(start(one.home, "--resume", "old")[0], shop, "an old chat doesn't wait for that");
+  assert.equal(await startAfter(() => (one.show(api), one.release())), api);
   one.hold(shop);
-  assert.deepEqual(await startWhile(() => {}), { where: api, isEarly: true });
-  assert.deepEqual(await startWhile(() => one.release(shop), "--resume=old"), { where: shop, isEarly: false });
+  assert.equal(start(one.home)[0], api, "this project's container is up");
+  assert.equal(await startAfter(() => one.release(shop), "--resume=old"), shop);
   // A Collie that has ended can't say that it is done.
   fs.writeFileSync(one.waitFileOf(api), String(spawnSync("true").pid));
   assert.deepEqual(start(one.home), [api]);
@@ -136,8 +137,9 @@ test("a new chat starts in the project where someone asked for it, also if they 
   const claude = program(path.join(dir, "bin", "claude"), 'case $* in *workspace-trust*) sleep 0.5; echo \'{"trusted":true}\' ;; *) pwd ;; esac');
   const startAndGo = async (after: () => void) => {
     one.show(shop);
+    const before = one.begunAt;
     const chat = promisify(execFile)(one.program, [claude], { cwd: one.home });
-    await new Promise((done) => setTimeout(done, 250));
+    for (let i = 0; i < 500 && one.begunAt === before; i++) await new Promise((done) => setTimeout(done, 20));
     one.show(api);
     after();
     return (await chat).stdout.trim();
@@ -267,8 +269,13 @@ test("a project in a container starts its chats in there", unix, () => {
   assert.deepEqual(start(one.home), [shop]);
 });
 
+/** Containers have Linux in them. On a Mac, two of its programs are missing or want something else. */
+const LINUX = { stat: 'shift 2; exec /usr/bin/stat -f "%z %m %N" "$@"', sha256sum: "exec /usr/bin/shasum -a 256" };
 /** A docker whose containers are this computer: runs what comes after the container's name. */
-const hereIs = (home: string) => program(path.join(home, "docker"), `while [ "$1" != c1 ]; do shift; done; shift; HOME=${quote(home)} PATH=/usr/bin:/bin exec "$@"`);
+function hereIs(home: string): string {
+  if (process.platform === "darwin") for (const [name, text] of Object.entries(LINUX)) program(path.join(home, "linux", name), text);
+  return program(path.join(home, "docker"), `while [ "$1" != c1 ]; do shift; done; shift; HOME=${quote(home)} PATH=${quote(path.join(home, "linux"))}:/usr/bin:/bin exec "$@"`);
+}
 const entrance = (docker: string): Entrance => ({ docker, container: { id: "c1", user: "dev", folder: "/u/me/shop", mount: "/workspace" }, env: { A: "1" } });
 
 test("finds claude in a container, and keeps what a profile prints out of the way", unix, () => {

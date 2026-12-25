@@ -132,12 +132,13 @@ export function focus(id: string): void {
 }
 
 /** What a right-click on a chat offers. Without `isArchived`, the chat has no archive to go to. */
-export function chatItems({ root, name, state: how, canReview, canStop, review }: Chat, isArchived?: boolean): (Item | false)[] {
+export function chatItems({ root, name, state: how, canReview, canStop, isReviewPlanned, review }: Chat, isArchived?: boolean): (Item | false)[] {
   const isDone = how === "finished" || how === "failed";
   return [
     ["Show what it changed", () => send({ do: "chatChanges", root, name })],
     canStop === true && ["Stop Claude", () => send({ do: "stop", root, name })],
     canReview === true && [review ? "Review it again" : "Have a fresh chat review it", () => send({ do: "review", root, name })],
+    isReviewPlanned !== undefined && [isReviewPlanned ? "Don't review it after all" : "Review it when it's done", () => send({ do: "planReview", root, name, on: !isReviewPlanned })],
     isDone && ["Send it back…", () => send({ do: "sendBack", root, name })],
     isDone && ["Mark as seen", () => send({ do: "seen", root, name })],
     isArchived !== undefined && how !== "working" && how !== "needs" && [isArchived ? "Take out of the archive" : "Archive", () => send({ do: "archive", root, name, on: !isArchived })],

@@ -34,7 +34,7 @@ const TRUSTED = "trusted";
 const WAIT = "wait";
 /** Holds the id of the old chat that has started last. The time of this file and of the next one says when. */
 const RESUMED = "resumed";
-/** Written when a new chat starts. */
+/** Written when a new chat starts and it is clear in which project. */
 const BEGUN = "begun";
 /** More settings for every chat, so that Collie can answer what it asks. See asks.ts. */
 const HOOK = "asks.json";
@@ -76,12 +76,12 @@ if [ "$chat" ]; then
   echo "$chat" >"$here/${RESUMED}"
   for p in "$here"/projects/*; do [ -f "$p/chats/$chat.jsonl" ] && project=$p; done
 elif [ "$project" ]; then
-  : >"$here/${BEGUN}"
   # While another project comes on show, it isn't clear yet which one a new chat is for.
   wait_for "$here"
 fi
-# From here on, someone can go to another project, and this one still starts where they asked for it.
 [ "$project" ] && project=$(cd "$project" && pwd -P)
+# From here on, someone can go to another project, and this one still starts where they asked for it.
+[ "$chat" ] || [ ! "$project" ] || : >"$here/${BEGUN}"
 # The project's container can still be starting.
 [ "$project" ] && wait_for "$project"
 [ -x "$project/start" ] || exec "$@"

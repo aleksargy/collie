@@ -11,12 +11,12 @@ import { ClaudeCode } from "./claudeCode.ts";
 import { obey } from "./clicks.ts";
 import { Comments } from "./comments.ts";
 import { ContainerAgents, findDocker } from "./containers.ts";
+import { GroupDialogs } from "./groupDialogs.ts";
 import { Handoffs } from "./handoffs.ts";
 import { RoomForFiles } from "./layout.ts";
 import { complain } from "./messages.ts";
 import { Meter } from "./meter.ts";
 import { Navigation } from "./navigation.ts";
-import { NotebookPane } from "./notebookPane.ts";
 import { Notifications } from "./notifications.ts";
 import { OneWindow } from "./oneWindow.ts";
 import { OpenFiles } from "./openFiles.ts";
@@ -25,6 +25,7 @@ import { askToReload, PaneView } from "./paneView.ts";
 import type { Parts } from "./parts.ts";
 import { PopOut } from "./popOut.ts";
 import { ProjectList } from "./projectList.ts";
+import { ProjectNotes } from "./projectNotes.ts";
 import { Reading } from "./reading.ts";
 import type { Row } from "./rows.ts";
 import { Runs } from "./runs.ts";
@@ -82,7 +83,8 @@ class Collie implements vscode.Disposable, Parts {
   readonly chats: Chats;
   readonly chatPane: ChatPane;
   readonly projectList: ProjectList;
-  readonly notebook: NotebookPane;
+  readonly groups: GroupDialogs;
+  readonly notes: ProjectNotes;
   readonly reading: Reading;
   readonly changedFiles: ChangedFiles;
   readonly work = new Work();
@@ -145,27 +147,26 @@ class Collie implements vscode.Disposable, Parts {
     this.setUp = new SetUp(this, settingsOf(context));
     const { place } = this.windows;
     this.log.info(`This window's files are ${place === undefined ? "on this computer" : `in the container of ${place}`}.`);
-    this.notebook = new NotebookPane({
-      folder: path.join(this.storage, "notebook"),
+    this.groups = new GroupDialogs(this);
+    this.notes = new ProjectNotes({
       log: this.log,
-      settings: this.settings,
       place,
+      roots: () => this.projectList.roots,
+      settingOf: (root) => this.projectList.folderOf(root).notes,
       containers: async () => {
         const docker = this.docker();
         const now = Date.now();
         return docker ? this.containers.open(docker, now, now - this.settings.every) : [];
       },
-      openFolders: () => this.projectList.known(),
       isWatched: () => this.pane.visible,
       onChange: () => this.draw(),
-      isSpeaker: () => speaker(this.windows.all())?.pid === process.pid,
     });
     this.pane = new PaneView({
       extension: context.extensionUri,
       drawing: () => this.drawing(),
       click: (click) => this.clicked(click),
       onShow: () => {
-        this.notebook.tick();
+        this.notes.tick();
         this.meter.look();
       },
     });
@@ -188,7 +189,7 @@ class Collie implements vscode.Disposable, Parts {
       this.windows,
       this.room,
       this.log,
-      this.notebook,
+      this.notes,
       this.pane,
       this.reading,
       this.changedFiles,
@@ -196,10 +197,8 @@ class Collie implements vscode.Disposable, Parts {
       new PopOut(this),
       this.terminals,
       this.bar,
-      on("collie.show", async () => {
-        await this.setUp.showPane();
-        this.order({ type: true });
-      }),
+      on("collie.show", () => this.setUp.showPane()),
+      on("collie.startChat", () => this.write()),
       on("collie.settings", async () => {
         await this.setUp.showPane();
         this.order({ show: "Settings" });
@@ -207,10 +206,11 @@ class Collie implements vscode.Disposable, Parts {
       on("collie.next", () => this.navigation.openNext().catch((e) => this.failed(e))),
       on("collie.newChat", () => this.navigation.newChat()),
       on("collie.pickProjects", () => this.projectList.pick()),
+      on("collie.newGroup", () => this.groups.create().catch((e) => this.failed(e))),
       on("collie.setUp", () => this.setUp.start()),
       on("collie.undoSetUp", () => this.setUp.undo()),
       on("collie.startOver", () => this.setUp.startOver()),
-      on("collie.refresh", () => Promise.all([this.tick(true), this.notebook.refresh()])),
+      on("collie.refresh", () => Promise.all([this.tick(true), this.notes.refresh()])),
       on("collie.showLog", () => this.log.show()),
       vscode.window.onDidChangeWindowState(({ focused }) => {
         void this.windows.write();
@@ -278,7 +278,7 @@ class Collie implements vscode.Disposable, Parts {
       this.windows.checkInbox();
       if (this.stage.isHere) await this.chatPane.remember();
       await this.setUp.follow();
-      this.notebook.tick();
+      this.notes.tick();
       if (this.pane.visible) this.meter.look();
       if (this.stage.isHere) this.chats.readFolders(this.projectList.roots).catch((e: Error) => this.log.error(e));
       this.draw();
@@ -362,6 +362,11 @@ class Collie implements vscode.Disposable, Parts {
     this.pane.order(order);
   }
 
+  async write(root?: string, text?: string): Promise<void> {
+    await this.setUp.showPane();
+    this.order({ write: true, root, text });
+  }
+
   redraw(): void {
     this.chats.sort();
     this.showSums();
@@ -371,7 +376,7 @@ class Collie implements vscode.Disposable, Parts {
   /** Someone put a project on the list, or took one off it. */
   private followList(): void {
     this.projectList.follow();
-    void this.notebook.refresh(true);
+    void this.notes.refresh(true);
     this.redraw();
   }
 
@@ -431,9 +436,13 @@ class Collie implements vscode.Disposable, Parts {
         overlaps: this.work.overlaps,
         usage: this.meter.usage(),
         asksPlan: settings.asksPlan,
+        hasLine: settings.hasLine,
         rows: chats.rows,
         archived: chats.archived,
-        notebook: this.notebook.content(),
+        groups: settings.groups,
+        notes: this.notes.all,
+        keeperOf: (root) => this.notes.keeperOf(root),
+        running: this.notes.running,
         chosen: settings.projects,
         here: this.navigation.going ?? windows.here,
         old: stage.isHere ? chats.old(projectList.roots) : [],

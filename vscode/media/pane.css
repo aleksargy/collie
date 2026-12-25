@@ -87,6 +87,8 @@ kbd { display: inline-block; min-width: 17px; padding: 0 4px; border: 1px solid 
 .name { gap: 3px; padding-left: 7px; }
 .arrow { flex: none; width: 16px; height: 22px; display: grid; place-items: center; color: var(--quiet); }
 .go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 22px; overflow: hidden; white-space: nowrap; }
+/* Whoever starts a chat there sees the first ones under it, too. */
+.go { scroll-margin: 8px 0 72px; }
 .go b { overflow: hidden; text-overflow: ellipsis; }
 .place { display: flex; align-items: center; gap: 3px; min-width: 3ch; flex: 0 1000 auto; overflow: hidden; font-size: 12px; color: var(--faint); }
 .place .icon { width: 12px; height: 12px; }
@@ -110,7 +112,7 @@ kbd { display: inline-block; min-width: 17px; padding: 0 4px; border: 1px solid 
 .clash .icon { width: 14px; height: 14px; }
 .clash .act { color: var(--quiet); }
 
-/* The five hours, and the line for a new chat */
+/* The five hours, and the box for a new chat */
 footer:empty { display: none; }
 .strip { display: block; width: 100%; padding: 8px 14px 9px; border-top: 1px solid var(--hair); font-size: 12px; color: var(--quiet); }
 .strip b { color: var(--text); font-weight: 500; }
@@ -119,23 +121,23 @@ footer:empty { display: none; }
 .meter i { display: block; height: 4px; border-radius: 2px; background: var(--quiet); }
 .meter .full { background: var(--yellow); }
 
-.line { position: relative; flex: none; display: flex; align-items: flex-start; gap: 7px; padding: 9px 12px; border-top: 1px solid var(--hair); background: color-mix(in srgb, #000 12%, var(--base)); font: 12.5px/20px var(--vscode-editor-font-family, ui-monospace), monospace; }
-.line:focus-within { border-top-color: color-mix(in srgb, var(--accent) 55%, transparent); }
-.prompt { color: var(--accent); font-weight: 700; }
-.field { position: relative; flex: 1; min-width: 0; max-height: 160px; overflow: hidden auto; }
-.shown, .field textarea { font: inherit; letter-spacing: normal; white-space: pre-wrap; overflow-wrap: anywhere; }
-.field textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: hidden; outline: 0; color: transparent; caret-color: var(--text); }
-.field textarea::selection { background: var(--vscode-editor-selectionBackground, highlight); color: transparent; }
-.shown { min-height: 20px; }
-.shown .project-name { color: var(--blue); }
-.shown .hint { padding: 0; font-size: inherit; font-style: italic; color: var(--faint); }
-.review { flex: none; display: flex; align-items: center; gap: 4px; height: 20px; padding: 0 5px; border-radius: 4px; color: var(--faint); font: 12px var(--vscode-font-family, system-ui), sans-serif; white-space: nowrap; }
-.review .icon { width: 14px; height: 14px; }
-.review:hover { background: var(--hover); color: var(--text); }
-.review[aria-pressed="true"] { color: var(--accent); }
-.names { position: absolute; z-index: 1; inset: auto auto calc(100% + 4px) 10px; min-width: 180px; max-width: calc(100% - 20px); max-height: 180px; overflow: auto; padding: 4px; border: 1px solid var(--edge); border-radius: 6px; background: var(--surface); box-shadow: 0 4px 14px rgb(0 0 0 / 35%); font: var(--vscode-font-size, 13px)/22px var(--vscode-font-family, system-ui), sans-serif; }
-.names div { padding: 0 8px; border-radius: 4px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.names [aria-selected="true"], .names div:hover { background: var(--on-show); }
+.box { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 9px 14px 10px; border-top: 1px solid var(--hair); }
+.box .row { gap: 8px; padding: 0; color: var(--quiet); }
+.box select { max-width: none; margin: 0; color: var(--text); }
+.close { flex: none; width: 22px; height: 22px; margin: 0 -4px 0 auto; display: grid; place-items: center; border-radius: 5px; color: var(--quiet); }
+.close:hover { background: var(--hover); color: var(--text); }
+/* It grows with the text until it has half of the panel, and scrolls from there on. */
+.box textarea { field-sizing: content; width: 100%; min-height: calc(3lh + 12px); max-height: 50vh; padding: 5px 8px; resize: none; border: 1px solid var(--edge); border-radius: 4px; outline: 0; background: var(--vscode-input-background, var(--surface)); }
+/* Some themes leave out the colour that VS Code has for this. */
+.box textarea:focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.box textarea::placeholder { color: var(--faint); }
+.foot .hint { flex: 1; min-width: 0; padding: 0; }
+.foot kbd { vertical-align: 1px; }
+.foot .action:disabled { opacity: 0.5; cursor: default; }
+/* While nobody writes in one that is always there, it takes no more than a line. */
+.always { padding: 7px 14px 8px; }
+.always textarea { min-height: 0; }
+.always .foot, .always:not(:focus-within, .written) .row { display: none; }
 
 /* Inbox */
 .label { display: flex; align-items: center; gap: 6px; width: 100%; padding: 12px 16px 5px; font-size: 11.5px; font-weight: 400; color: var(--quiet); }
@@ -152,8 +154,8 @@ button.label .icon { width: 13px; height: 13px; }
 .item p { margin-top: 1px; font-size: 12px; color: var(--quiet); overflow-wrap: anywhere; }
 .item p > b { font-weight: 400; color: var(--text); }
 .item p code { color: var(--text); }
-.item .review { height: auto; margin-top: 3px; padding: 0; gap: 5px; white-space: normal; color: var(--quiet); background: none; }
-.item .review .icon { color: var(--green); }
+.item .review { display: flex; align-items: center; gap: 5px; margin-top: 3px; }
+.item .review .icon { width: 14px; height: 14px; color: var(--green); }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .actions .action { height: 23px; line-height: 21px; border-radius: 5px; }
 /* The first thing to do. Only where the keyboard is, so that there is one at a time. */
@@ -162,7 +164,6 @@ button.label .icon { width: 13px; height: 13px; }
 [data-page="Inbox"] .chat { min-height: 25px; padding: 0 16px 0 17px; gap: 9px; }
 [data-page="Inbox"] .clash { min-height: 26px; padding: 0 16px 0 17px; }
 .project-name { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--faint); }
-.line .project-name { max-width: none; font-size: inherit; }
 
 /* Lines */
 .of { display: flex; align-items: baseline; gap: 8px; padding: 10px 14px 4px; font-size: 11.5px; font-weight: 400; color: var(--faint); }
@@ -230,11 +231,6 @@ path.bridge.full { fill: var(--yellow); stroke: var(--base); stroke-width: 2; st
 .note { padding: 7px 14px; border-top: 1px solid var(--hair); }
 .note .title { display: block; }
 .note .title:hover { text-decoration: underline; }
-.note .needs { color: var(--yellow); }
-.chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; align-items: baseline; font-size: 12px; color: var(--quiet); }
-.chip { padding: 0 8px; border: 1px solid var(--edge); border-radius: 10px; font-size: 11.5px; line-height: 18px; }
-.chip:hover { color: var(--text); border-color: var(--quiet); }
-.chip[aria-checked="true"] { color: var(--green); border-color: color-mix(in srgb, var(--green) 60%, transparent); }
 [data-page="Notes"] .hint { font-size: inherit; }
 
 /* Settings */
@@ -259,10 +255,10 @@ input { accent-color: var(--accent); vertical-align: -2px; margin: 0 4px 0 0; }
 /* On a narrow side, what matters less goes first. */
 @media (max-width: 340px) {
   nav { gap: 10px; padding: 0 10px; }
-  .step, .review span { display: none; }
+  .step { display: none; }
   .badge { margin-left: 4px; }
 }
 @media (max-width: 270px) {
   nav { gap: 7px; font-size: 12px; }
-  .row .tokens, .project-name:not(.line *) { display: none; }
+  .row .tokens, .project-name { display: none; }
 }

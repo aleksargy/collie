@@ -8,16 +8,17 @@ import type { ChatPane } from "./chatPane.ts";
 import type { Chats } from "./chats.ts";
 import type { ClaudeCode } from "./claudeCode.ts";
 import type { ContainerAgents } from "./containers.ts";
+import type { GroupDialogs } from "./groupDialogs.ts";
 import type { Handoffs } from "./handoffs.ts";
 import type { RoomForFiles } from "./layout.ts";
 import type { Meter } from "./meter.ts";
 import type { Navigation } from "./navigation.ts";
-import type { NotebookPane } from "./notebookPane.ts";
 import type { Notifications } from "./notifications.ts";
 import type { OpenFiles } from "./openFiles.ts";
 import type { OneWindow } from "./oneWindow.ts";
 import type { Order } from "./pane.ts";
 import type { ProjectList } from "./projectList.ts";
+import type { ProjectNotes } from "./projectNotes.ts";
 import type { Reading } from "./reading.ts";
 import type { Runs } from "./runs.ts";
 import type { Settings } from "./settings.ts";
@@ -47,7 +48,8 @@ export interface Parts {
   readonly chats: Chats;
   readonly chatPane: ChatPane;
   readonly projectList: ProjectList;
-  readonly notebook: NotebookPane;
+  readonly groups: GroupDialogs;
+  readonly notes: ProjectNotes;
   readonly reading: Reading;
   readonly changedFiles: ChangedFiles;
   /** What the chats have changed so far. */
@@ -73,6 +75,8 @@ export interface Parts {
   redraw(): void;
   /** Tells the page in the pane to do something, once it is in sight. */
   order(order: Order): void;
+  /** Opens the box for a new chat in the pane. Without `root` it is for the project on show. */
+  write(root?: string, text?: string): Promise<void>;
   /** Reads the list of chats again at once, and often for the next few seconds: something has just begun or ended. */
   lookAgain(): void;
   /** Says what went wrong, to the person and in the log. */

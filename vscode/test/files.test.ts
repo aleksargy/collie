@@ -88,10 +88,12 @@ test("a folder that can't be read doesn't stop anything", () => {
 
 test("on a Mac, an umlaut is the same whichever way it is written", (t) => {
   const [one, two] = [at("Übung").normalize("NFC"), at("Übung").normalize("NFD")];
-  assert.notEqual(dirNameOf(one), dirNameOf(two), "elsewhere, these are two folders");
   const real = Object.getOwnPropertyDescriptor(process, "platform")!;
   t.after(() => Object.defineProperty(process, "platform", real));
-  Object.defineProperty(process, "platform", { ...real, value: "darwin" });
+  const be = (platform: string) => Object.defineProperty(process, "platform", { ...real, value: platform });
+  be("linux");
+  assert.notEqual(dirNameOf(one), dirNameOf(two), "elsewhere, these are two folders");
+  be("darwin");
   assert.equal(dirNameOf(one), dirNameOf(two));
   useList([two]);
   assert.equal(projectOf(one).root, two);

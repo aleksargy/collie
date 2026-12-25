@@ -3,6 +3,10 @@ import { test } from "node:test";
 import { together, Turns } from "../src/turns.ts";
 
 const pause = (ms = 1) => new Promise((done) => setTimeout(done, ms));
+/** A busy computer can take longer than any fixed pause. */
+async function until(isTrue: () => boolean): Promise<void> {
+  for (let i = 0; i < 5000 && !isTrue(); i++) await pause();
+}
 
 /** A window that takes a few steps to change the project, and a list of what happened in it. */
 function setting({ refuses = "", breaks = "" } = {}) {
@@ -44,8 +48,7 @@ test("of several clicks, the last one counts", async () => {
 test("back to the project that is still on show", async () => {
   const { log, window, want } = setting();
   const first = want("b");
-  await pause(7);
-  assert.equal(window.here, "b"); // but its chat isn't there yet
+  await until(() => window.here === "b"); // but its chat isn't there yet
   const second = want("a");
   assert.deepEqual(await Promise.all([first, second]), [false, true]);
   assert.equal(window.here, "a");
@@ -53,9 +56,9 @@ test("back to the project that is still on show", async () => {
 });
 
 test("a new chat right after a click on its project takes the place of the last chat", async () => {
-  const { log, want } = setting();
+  const { log, window, want } = setting();
   const click = want("b");
-  await pause(7);
+  await until(() => window.here === "b");
   assert.deepEqual(await Promise.all([click, want("b", "new chat")]), [false, true]);
   assert.deepEqual(log, ["folder b", "b: new chat"]);
 });
@@ -63,7 +66,7 @@ test("a new chat right after a click on its project takes the place of the last 
 test("a new chat when the last one is on show already comes after it", async () => {
   const { log, want } = setting();
   const click = want("b");
-  await pause(12);
+  await until(() => log.length === 2);
   assert.deepEqual(log, ["folder b", "b: last chat"]);
   await Promise.all([click, want("b", "new chat")]);
   assert.deepEqual(log, ["folder b", "b: last chat", "b: new chat"]);
@@ -88,7 +91,7 @@ test("what Collie does by itself waits, and stops when someone clicks", async ()
     log.push(isWanted() ? "goes on" : "stops");
   });
   await click;
-  await pause(2);
+  await until(() => log.includes("look"));
   const next = want("c");
   await Promise.all([own, next]);
   assert.deepEqual(log, ["folder b", "b: last chat", "look", "stops", "folder c", "c: last chat"]);

@@ -1,13 +1,16 @@
-// What there is to say about the folder of a project: which branch it is on, or that it is gone. Read in the background,
+// What there is to say about the folder of a project: which branch it is on, where its notes are, or that it is gone. Read in the background,
 // because a disk can take its time, and with Collie every other extension in the window would wait for it.
 
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { readNotesSetting, type NotesSetting } from "./notesFolder.ts";
 
 export interface Folder {
   isGone: boolean;
   /** Or the start of the commit when it is on none. Empty without git. */
   branch: string;
+  /** If it has a folder of its own for its notes. */
+  notes?: NotesSetting;
 }
 
 export class ProjectFolders {
@@ -28,7 +31,8 @@ export class ProjectFolders {
   private async lookAt(root: string): Promise<void> {
     this.asked.add(root);
     const isGone = await fs.stat(root).then((s) => !s.isDirectory(), () => true);
-    this.last.set(root, { isGone, branch: await branchOf(root) });
+    const [branch, notes] = await Promise.all([branchOf(root), readNotesSetting(root)]);
+    this.last.set(root, { isGone, branch, ...(notes ? { notes } : {}) });
     this.asked.delete(root);
   }
 }

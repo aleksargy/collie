@@ -178,7 +178,7 @@ export class SetUp {
 
   /** "Start Over…". */
   async startOver(): Promise<void> {
-    const { claudeCode, memory, notebook, shared, stage, storage, windows } = this.collie;
+    const { claudeCode, memory, shared, stage, storage, windows } = this.collie;
     const collies = windows.all().find((w) => w.isCollies && w.pid !== process.pid);
     if (collies) {
       await windows.goTo(collies, RESET);
@@ -190,10 +190,8 @@ export class SetUp {
       return;
     }
     const go = "Reset Everything";
-    const notes = notebook.shared;
     const parts = [
       "This resets Collie's settings, and forgets your list of projects, your groups and which chats you archived. VS Code's panes go back to their old places.",
-      notes > 0 && `The copies of the ${notes === 1 ? "note" : `${notes} notes`} you shared are deleted, unless they were changed. The originals stay.`,
       stage.isHere && "This window closes its project. Chats that are at work in it stop.",
       "Your projects and your chats stay. You can't undo this.",
     ];
@@ -209,11 +207,11 @@ export class SetUp {
       // Collie 0.5 set this.
       if (vscode.workspace.getConfiguration().inspect("window.newWindowDimensions")?.globalValue === "inherit") await update("window.newWindowDimensions");
       // From here on nothing asks VS Code for something that it could refuse, as it does with a mistake in the settings.
-      await notebook.clear();
       if (shared.isSetUp) await putBack();
       for (const key of memory.keys()) await memory.update(key, undefined);
       shared.clear();
-      for (const old of ["1", "2"]) fs.rmSync(path.join(storage, old), { recursive: true, force: true });
+      // Up to 0.11, Collie kept in "notebook" which notes it had shared.
+      for (const old of ["1", "2", "notebook"]) fs.rmSync(path.join(storage, old), { recursive: true, force: true });
       this.collie.one.remove();
     } catch (e) {
       this.collie.start();

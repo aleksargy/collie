@@ -5,6 +5,7 @@ import type { Chat, Pane, Project, Section } from "../pane.ts";
 import { timeOf } from "../usage.ts";
 import { icon, ring } from "./icons.ts";
 import { action, answersTo, button, chatItems, clashRow, el, folder, onRightClick, pips, plural, questionOf, span, tokens, type Child, type Item } from "./parts.ts";
+import { openBox } from "./box.ts";
 import { fold, isUnfolded, keep, send, state } from "./state.ts";
 
 /** So many quiet chats of the project on show are in sight, and of the others. More would push the other projects out of it. */
@@ -62,6 +63,7 @@ export const groupItems = (group: string): Item[] => [
 
 const projectItems = (root: string): Item[] => [
   ["New chat", () => send({ do: "newChat", root })],
+  ["Start a chat from here…", () => openBox(root)],
   ["Open in a window of its own", () => send({ do: "openAlone", root })],
   ["Move to group…", () => send({ do: "moveToGroup", root })],
   ["Take off the list", () => send({ do: "takeOff", root })],
@@ -75,7 +77,9 @@ function projectPart(p: Project): HTMLElement {
   const isEmpty = !p.chats.length && !p.quiet.length && !p.archive.length;
   const arrow = el("button", { class: "arrow", "data-id": `fold:${root}`, "aria-expanded": String(isOpen), "aria-label": `Chats in ${name}`, click: () => fold(id) }, icon(isOpen ? "chevron-down" : "chevron-right"));
   const go = el("button", { class: "go", title: root, "data-id": `go:${root}`, click: () => send({ do: "go", root }) }, el("b", {}, name), place !== "" && span("place", isBranch && icon("git-branch"), place));
-  const plus = el("button", { class: "plus", title: `New chat in ${name}`, "aria-label": `New chat in ${name}`, "data-id": `new:${root}`, click: () => send({ do: "newChat", root }) }, icon("add"));
+  // The project on show has Claude Code's own box on the right. For another one, nobody should have to go there first.
+  const add = here ? `New chat in ${name}` : `Start a chat in ${name} from here`;
+  const plus = el("button", { class: "plus", title: add, "aria-label": add, "data-id": `new:${root}`, click: () => (here ? send({ do: "newChat", root }) : openBox(root)) }, icon("add"));
   const signs = !isOpen && p.chats.length > 0 && span("signs", ...p.chats.slice(0, 5).map((c) => ring(c.state)));
   return el(
     "section",
@@ -113,7 +117,7 @@ function chatRows(chat: Chat, isArchived?: boolean): HTMLElement[] {
   ];
 }
 
-/** Above the line at the bottom: the five hours that the plan counts. */
+/** Under the list: the five hours that the plan counts. */
 export function strip({ usage }: Pane): HTMLElement | undefined {
   const { window: five, limits } = usage;
   const { percent } = limits?.fiveHours ?? {};

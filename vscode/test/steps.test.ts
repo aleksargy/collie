@@ -16,7 +16,10 @@ test("a review follows once it is built, and the end once its notes are fixed", 
   assert.equal(next({ now: "fix" }), "done");
   assert.equal(next({ now: "fix", notes: [{ text: "x" }] }), undefined, "the chat doesn't have the notes yet");
   assert.equal(nextStage(handoff({}), { bucket: "working", since: 200 }, done), undefined);
-  assert.deepEqual((["build", "review", "fix", "done"] as const).map((now) => stepOf(handoff({ now }))), [1, 2, 3, 4]);
+  const past = [{ what: "built" as const, at: 100 }];
+  assert.deepEqual((["build", "review", "fix", "done"] as const).map((now) => stepOf(handoff({ now, past }))), [1, 2, 3, 4]);
+  assert.deepEqual([stepOf(handoff({})), stepOf(handoff({ now: "done" }))], [1, undefined], "nothing was changed, so nobody reviewed it");
+  assert.equal(stepOf(handoff({ now: "done", wantsReview: false })), undefined, "someone changed their mind");
   assert.equal(stepOf(undefined), undefined);
 });
 
