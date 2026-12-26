@@ -5,7 +5,7 @@ import { turnsOf } from "../inbox.ts";
 import type { Chat, Pane, PointLine } from "../pane.ts";
 import { REASONS, summed, type Proof, type Reason } from "../proof.ts";
 import { icon, ring } from "./icons.ts";
-import { action, answersTo, button, chatItems, clashRow, code, diff, el, focus, folder, onRightClick, pips, plural, span, type Child } from "./parts.ts";
+import { aboutChat, action, answersTo, button, chatItems, clashRow, code, diff, el, focus, folder, lookOf, onRightClick, pips, plural, span, type Child } from "./parts.ts";
 import { fold, isUnfolded, keep, send, state } from "./state.ts";
 
 /** Quiet chats are for looking back, and nobody looks back further than this here. */
@@ -129,9 +129,9 @@ function leftRow({ id, root, kind, text, source, place, why }: PointLine): HTMLE
 }
 
 function small(chat: Chat, isInClash = false): HTMLElement {
-  const { root, name, title, state: how, project, step, doing } = chat;
-  const e = button(`small:${name}`, `row chat ${how}`, () => send({ do: "open", root, name }), ring(how), span("what", title), span("project-name", project), pips(step), isInClash && icon("warning", "warns"));
-  e.title = [title, doing].filter(Boolean).join("\n");
+  const { root, name, title, state: how, project, step } = chat;
+  const e = button(`small:${name}`, `row chat ${how}`, () => send({ do: "open", root, name }), ring(lookOf(chat)), span("what", title), span("project-name", project), pips(step), isInClash && icon("warning", "warns"));
+  e.title = aboutChat(chat);
   return onRightClick(e, ...chatItems(chat));
 }
 

@@ -197,3 +197,13 @@ test("the Lines tab keeps the quiet chats of the last days, the newest first", (
   assert.deepEqual(project.history.map((c) => c.title), ["an hour ago", "yesterday"]);
   assert.deepEqual(project.quiet.map((c) => c.title), ["an hour ago", "yesterday", "last week"], "the Projects tab still has them all");
 });
+
+test("a chat that waits for something in the background says what it is", () => {
+  const waits = (...says: string[]) => row("/p/shop", "x", "working", 1, { status: "idle", tasks: says.map((s, i) => ({ id: `b${i}`, says: s, at: 0 })) });
+  const chatOf = (r: Row, about: Partial<About> = {}) => projectsOf(facts([r], { chosen: ["/p/shop"], aboutOf: () => ({ isOnShow: false, ...about }) }))[0]!.chats[0]!;
+  const one = chatOf(waits("Run the evals"), { file: "a.ts" });
+  assert.deepEqual([one.state, one.doing, one.waitsFor], ["working", "waits for “Run the evals”", ["Run the evals"]]);
+  assert.equal(chatOf(waits("Run the evals", "Build it")).doing, "waits for 2 tasks");
+  const asks = { ...waits("Run the evals"), bucket: "needs" as const };
+  assert.equal(chatOf(asks).waitsFor, undefined);
+});

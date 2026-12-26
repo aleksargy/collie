@@ -40,6 +40,8 @@ const BEFORE = [
   /^timeout( -\S+)* \S+\s+/,
   /^(npx|bunx|uvx|pnpm exec|pnpm dlx|yarn exec|poetry run|pipenv run|hatch run|rye run|bundle exec|xvfb-run)( -\S+)*\s+/,
   /^uv run( --(with|extra|group|python|project|directory|package)[ =]\S+| -\S+)*\s+/,
+  // They put secrets into the environment.
+  /^(varlock|doppler|infisical|op|dotenvx?|chamber|aws-vault|teller)( [^\s'"]+)*? -- /,
   /^docker(-| )compose( -\S+)* (exec|run)( -\S+)* \S+\s+/,
   /^docker (exec|run)( -\S+)* \S+\s+/,
   /^(\S*\/)?python[\d.]* -m\s+/,
@@ -77,12 +79,18 @@ export function partsOf(command: string): Part[] {
   return [...parts, { text: now.trim(), then: "" }].filter((p) => p.text);
 }
 
-export function kindOf(part: string): Kind | undefined {
+/** Without what only helps to run it. */
+export function commandIn(part: string): string {
   let rest = part.trim();
   for (let before; rest !== before; ) {
     before = rest;
     for (const word of BEFORE) rest = rest.replace(word, "");
   }
+  return rest;
+}
+
+export function kindOf(part: string): Kind | undefined {
+  const rest = commandIn(part);
   // It only says what it would do, or how it is used.
   if (/ (--help|--version|--collect-only|--listTests|--list)\b/.test(rest)) return undefined;
   return KINDS.find(([, looks]) => looks.test(rest))?.[0];

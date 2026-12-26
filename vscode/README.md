@@ -7,6 +7,7 @@ All your projects and their Claude Code chats in one VS Code window. Start a cha
 - **One panel for all projects.** It lists chats in the Claude Code panel, `claude` in a terminal and background agents, whichever window they are in. That includes chats in [dev containers](https://code.visualstudio.com/docs/devcontainers/containers).
 - **Start a chat from where you are.** Click the **+** beside a project and write what Claude should do. The chat starts in that project, and you stay in yours.
 - **Answer without going there.** When a chat asks for a permission, **Allow** and **Deny** are right under it. When it has a question, you choose the answer from a list.
+- **“Finished” means finished.** A chat that has answered but still waits for a helper or a command in the background shows as active, and you hear from it once that is done.
 - **An inbox.** Everything that is your turn, in all projects: what waits for an answer, and what is ready for you to look at.
 - **Proof beside what Claude says.** Did the tests run after the last change, and did they pass? Is all there that you asked for? And what Claude found but never settled stays on a list until you say that it's fine.
 - **Build, review, fix.** Choose **Review it when it's done** for a chat, and a fresh one looks at the work then. The first chat fixes what that found.
@@ -65,6 +66,7 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | See what changed in a project | Look at **Source Control**, below the files |
 | See what one chat changed | Right-click it and choose **Show what it changed** |
 | Comment on a change | Point at a line in a diff and click the **+** beside its number. Write something and click **Add to Chat** |
+| Stop waiting for something that a chat left running | Right-click the chat and choose **Don't wait for what runs in the background** |
 | Take a chat off the list | Right-click it and choose **Archive** |
 | Bring a chat back | Click **Archive** under its project, then the chat, and write something. Or right-click it and choose **Take out of the archive** |
 | Take a project off the list | Right-click it and choose **Take off the list** |
@@ -317,6 +319,15 @@ Collie lists the projects you chose and the ones in a group. Every folder on the
 
 A chat that was at work when VS Code or its container stopped is listed as **interrupted**, for two days or until you open it. Click it and tell Claude to go on.
 
+### What runs in the background
+
+Claude can answer you while a command or a helper of its own still runs, and goes on by itself once that is done. Such a chat isn't finished yet. Its ring keeps turning, in grey instead of the colour of a chat at work, and beside it stands how many there are, such as **2 tasks**. Point at the chat to see what they are. It counts as finished, and Collie tells you so, when the last one is done and Claude has answered.
+
+- **A chat that needs you comes first.** If it asks something while others of its commands still run, you see the question.
+- **Servers don't count,** and neither does what watches files, such as `npm run dev`, `docker compose up` or `tail -f`. They would keep a chat active for good. Collie knows them by their name.
+- **After two hours,** Collie no longer waits for a command. For one that it should have left out right away, right-click the chat and choose **Don't wait for what runs in the background**. The command itself goes on.
+- **If VS Code closes in the meantime,** the commands end with it. The chat is then listed as interrupted, because nobody tells Claude to go on, unless it is the one that you have open again.
+
 ### Start over
 
 **Start over…** makes Collie as it was when you installed it. It forgets your projects, groups, settings and which chats you archived, puts VS Code's panes back, and takes its script out of Claude Code's settings. Your projects, your chats and Claude's notes stay. So do Collie's copies of chats in dev containers, because when a container was deleted, there are no others.
@@ -407,6 +418,7 @@ Some things rest on more than that command:
 - **Titles.** A new chat is called something like `my-app-3f` until Claude Code gives it a title. Until then Collie shows your first message, which it reads from the transcript. That format is internal to Claude Code. If it changes, you see `my-app-3f` again. Collie also reads there whether a chat failed or was stopped. If that changes, those count as finished.
 - **What an agent changed.** Collie reads the edits from the transcript, and the earlier version of a file from the copy Claude Code keeps for [rewinding](https://code.claude.com/docs/en/checkpointing). There is no such copy for a subagent's edits, so there it takes the last commit from before the edit. If git doesn't know the file, Collie says that it can't show what changed. The formats are internal to Claude Code. If they change, Collie says that the chat left no changed files.
 - **What a chat ran.** Collie reads the commands and what they printed from the transcript, and tells tests from other commands by their name, such as `npm test`, `pytest` or `make check`. It says that it can't tell how a check went if neither the exit code nor what was printed says so. If the format changes, or your tests have a name that Collie doesn't know, it says that no test ran.
+- **What still runs in the background.** `claude agents` says that a chat rests while one of its commands still runs. So Collie reads from the transcript what was started and what has ended. That format is internal to Claude Code. If it changes, such a chat counts as finished right after its answer.
 - **Where notes are.** Claude Code documents the folder and `MEMORY.md`. The name it gives a project's folder isn't documented. If that changes, notes don't show up, except in a folder that the project's settings name.
 - **Where an agent runs.** Collie follows the agent's process up to the terminal or window that started it, with `ps`, or `/proc` in a container.
 - **Which program runs a chat outside VS Code.** Claude Code keeps a file about each of its processes, under `~/.claude/sessions`, which says that, and the chat's number on claude.ai. It isn't documented. If it changes, Collie says "another program" and has no link, and doesn't notice when VS Code cut off a chat.
@@ -528,6 +540,10 @@ Tested the same way with Collie 0.20.0, in the same invented month, and with a s
 
 What reviewing takes was also counted on a Mac, on 2026-12-26 with macOS 26 and the files that Claude Code 2.1 wrote there: three real projects, one of them with a dev container, over 25 days. In each of them, Collie came to the same share as a count that was made separately from the same files, to within 0.1 of a percentage point. The first count took 10 seconds, the next one less than one.
 
+Tested the same way with Collie 0.21.0, on 2026-12-26 with the real Claude Code 2.1.358 and a stand-in for the model:
+
+- **A chat that waits for something in the background:** for one command, for two, and for a helper and a command, with one notification at the end; the same in a dev container; with a server, which it doesn't wait for; with a question in between, which comes first; after a command was stopped in Claude Code; after **Don't wait for what runs in the background**; and after VS Code was closed, with the chat on show and with another one.
+
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
@@ -538,7 +554,9 @@ Known gaps:
 - If no file is open and a chat asks about a change, Claude Code opens a diff. While Collie makes room for it, one to three letters that you type at that moment can go to the terminal.
 - Claude Code starts a program for every chat that you open, and keeps it until you close VS Code. After the 419 steps there were 34, with about 30 MB each.
 - After a container was deleted, Collie's message about it can still be there when the new one already runs.
-- A chat that leaves a command running in the background ends its turn, and picks up again when the command is done. Collie then says twice that it has finished. `claude agents` doesn't tell the two apart (seen with 2.1.355).
+- Collie can't tell whether a command ever ends. A server with a name that it doesn't know keeps a chat active for up to two hours, and a command that takes longer than that counts as done.
+- What ran in the background and is done wakes Claude up, even if you didn't want Collie to wait for it. Collie then says once more that the chat has finished.
+- After VS Code was closed, a chat in Claude Code's panel that had finished is grey, even if you haven't looked at it yet.
 - A project's old chats from before it had a dev container aren't listed.
 - The first file you open takes the keyboard with it. A chat in a tab stays open in the other projects.
 - While a file is in a window of its own, its half in Collie's window stays empty. With the left side hidden, the two halves aren't even.
@@ -546,7 +564,7 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 to 0.20.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.21.0 in VS Code on a Mac
 - [ ] A trial from beginning to end with a real Claude: whether it tells big from small, keeps the old files, and what a test takes
 - [ ] A month of a real record: what a real Claude makes of it, and how well the skills write it
 - [ ] An exam with a real Claude: how well it tells found from half found, how long it takes, and how much of the plan it uses

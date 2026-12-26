@@ -32,7 +32,7 @@ main { flex: 1; min-height: 0; overflow: hidden auto; padding: 2px 0 12px; }
 .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .end { flex: none; margin-left: auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); }
 .ago, .step { flex: none; text-align: right; font-size: 12px; color: var(--quiet); }
-.step { display: flex; justify-content: flex-end; width: 32px; }
+.step { display: flex; justify-content: flex-end; min-width: 32px; }
 .ago { width: 34px; color: var(--faint); }
 .columns { min-height: 24px; padding-left: 27px; font-size: 11px; }
 .columns > * { font-size: 11px; color: var(--faint); }
@@ -58,6 +58,7 @@ h3 { padding: 8px 14px 2px; font-size: 12px; color: var(--quiet); }
 .ring.needs .line { stroke: var(--yellow); }
 .ring.needs .full { fill: var(--yellow); }
 .ring.working .line { stroke: var(--accent); }
+.ring.background .line { stroke: var(--quiet); }
 .ring.finished .full { fill: var(--green); }
 .ring.failed .full { fill: var(--red); }
 .turns { transform-origin: center; animation: turn 3s linear infinite; }

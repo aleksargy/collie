@@ -1,7 +1,7 @@
 // Turns one reading after another into "needs you", "finished", "working" and "quiet".
 // Claude Code says what an agent is doing now. That it has just finished only shows by comparing readings.
 
-import { activityOf, EXTENSION, interrupted, isInterrupted, keyOf, OWN, type Agent } from "./agents.ts";
+import { activityOf, EXTENSION, interrupted, isInterrupted, keyOf, OWN, waitsForTasks, type Agent } from "./agents.ts";
 import type { Ending } from "./transcripts.ts";
 
 export type Bucket = "needs" | "finished" | "working" | "quiet";
@@ -95,7 +95,8 @@ function afterItsEnd(was: Entry, now: number, ending: Ending | undefined): Entry
   if (isInterrupted(was.agent)) return now - goneSince < FORGET_MS ? was : undefined;
   if (now - goneSince < BACK_MS || ending?.outcome === "unknown") return { ...was, agent: { ...was.agent, pid: undefined }, goneSince };
   // When Claude Code quits while a question is open, it writes down that the person said no, or that it failed. So that says nothing.
-  if (!ending || (was.bucket === "working" && ending.outcome !== "open")) return undefined;
+  // What a chat waited for in the background ends with its program, and then nobody tells Claude to go on.
+  if (!ending || (was.bucket === "working" && ending.outcome !== "open" && !waitsForTasks(was.agent))) return undefined;
   return { agent: interrupted(was.agent), bucket: "needs", since: ending.at, goneSince };
 }
 

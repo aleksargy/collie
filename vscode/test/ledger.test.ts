@@ -258,3 +258,20 @@ test("what an older Collie wrote down doesn't say which program runs a chat, and
   for (let s = 3; s < 30; s += 3) state = step(state, [], T + s * 1000, new Map([[keyOf(busy), { outcome: "open", at: T }]]));
   assert.equal(state.entries[keyOf(busy)]!.bucket, "needs");
 });
+
+test("a chat that waits for a command isn't done until Claude has heard of its end", () => {
+  const tasks = [{ id: "b1", says: "Run the evals", at: T }];
+  const waits = inPane({ tasks, statusAt: T + 1000 });
+  assert.equal(activityOf(waits), "working");
+  assert.equal(activityOf({ ...waits, status: "waiting" }), "needs", "what needs the person comes first");
+  let state = next(busy, [waits], "done");
+  assert.deepEqual([state.entries.s1!.bucket, state.entries.s1!.event, state.entries.s1!.since], ["working", undefined, busy.entries.s1!.since]);
+  state = next(state, [inPane({ status: "busy", statusAt: T + 9000 })]);
+  assert.equal(state.entries.s1!.event, undefined);
+  state = next(state, [inPane({ statusAt: T + 12_000 })], "done");
+  assert.deepEqual([state.entries.s1!.bucket, state.entries.s1!.event!.kind], ["finished", "finished"], "only once, at the end");
+
+  let gone = next(busy, [waits], "done");
+  for (let i = 0; i < 6; i++) gone = next(gone, [], "done");
+  assert.deepEqual([gone.entries.s1!.bucket, waitingText(gone.entries.s1!.agent), gone.entries.s1!.agent.tasks], ["needs", "was interrupted", undefined], "the command ended with the program");
+});

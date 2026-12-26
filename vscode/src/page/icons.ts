@@ -30,7 +30,8 @@ export function svg(tag: string, props: Record<string, string | number>, ...chil
 export const icon = (name: keyof typeof PATHS, look = "") =>
   svg("svg", { class: `icon ${look}`, viewBox: "0 0 16 16", "aria-hidden": "true" }, svg("path", { d: PATHS[name] }));
 
-export type State = "needs" | "working" | "finished" | "failed" | "quiet";
+/** `background`: Claude has answered, and goes on once something in the background is done. */
+export type State = "needs" | "working" | "background" | "finished" | "failed" | "quiet";
 
 const SIZE = 14;
 const [MIDDLE, WIDTH] = [SIZE / 2, 1.7];
@@ -39,18 +40,20 @@ const ROUND = 2 * Math.PI * RADIUS;
 /** How long the ring of a chat at work takes to go round once, as in pane.css. */
 const TURN_MS = 3000;
 
-/** How a chat is doing: a ring that goes round, one with a dot, a full one with a tick or a cross, or a small empty one. */
+/** How a chat is doing: a ring that goes round, in grey if only something in the background is at work, one with a dot, a full one with a tick or a cross, or a small empty one. */
 export function ring(state: State): SVGElement {
   const circle = (props: Record<string, string | number>) => svg("circle", { cx: MIDDLE, cy: MIDDLE, r: RADIUS, fill: "none", "stroke-width": WIDTH, ...props });
   const sign = (d: string) => svg("path", { d, class: "sign", fill: "none", "stroke-width": WIDTH, "stroke-linecap": "round", "stroke-linejoin": "round" });
   const full = circle({ class: "full", r: RADIUS + WIDTH / 2 });
+  const turning = () => {
+    const part = circle({ class: "line turns", "stroke-linecap": "round", "stroke-dasharray": `${ROUND * 0.3} ${ROUND}` });
+    part.style.animationDelay = `-${Date.now() % TURN_MS}ms`; // the page draws again and again, and the ring goes on where it was
+    return [circle({ class: "track" }), part];
+  };
   const parts = {
     needs: () => [circle({ class: "line" }), circle({ class: "full", r: RADIUS * 0.42 })],
-    working: () => {
-      const turning = circle({ class: "line turns", "stroke-linecap": "round", "stroke-dasharray": `${ROUND * 0.3} ${ROUND}` });
-      turning.style.animationDelay = `-${Date.now() % TURN_MS}ms`; // the page draws again and again, and the ring goes on where it was
-      return [circle({ class: "track" }), turning];
-    },
+    working: turning,
+    background: turning,
     finished: () => [full, sign("M4.2 7.3 6.2 9.3 9.9 5")],
     failed: () => [full, sign("M4.9 4.9 9.1 9.1M9.1 4.9 4.9 9.1")],
     quiet: () => [circle({ class: "line", r: RADIUS * 0.62, "stroke-width": 1.4 })],

@@ -1,7 +1,7 @@
 // What Collie's pane shows: your projects with their chats, what needs you, who handed what to whom, the notes of one
 // project at a time, and the settings.
 
-import { nameOf, waitingShort, waitingText } from "./agents.ts";
+import { nameOf, waitingShort, waitingText, waitsForTasks } from "./agents.ts";
 import type { Ask } from "./asks.ts";
 import { groupOf, type Groups } from "./groups.ts";
 import type { Panes } from "./shared.ts";
@@ -40,6 +40,8 @@ export interface Chat {
   step?: number;
   /** What it does, or waits for, in a few words. */
   doing: string;
+  /** Claude has answered, and goes on once these are done: what still runs in the background. */
+  waitsFor?: string[];
   /** What Collie can answer for the person. */
   ask?: Pick<Ask, "kind" | "verb" | "object" | "isWhole">;
   /** What it changed. */
@@ -180,7 +182,7 @@ export type PageName = "Projects" | "Inbox" | "Lines" | "Lessons" | "Notes" | "S
 /** What the page tells Collie: what was clicked. */
 export type Click =
   | { do: "ready" | "setUp" | "pickProjects" | "newGroup" | "allSettings" | "testNotification" | "startOver" | "trust" | "findLessons" | "newExam" | "showExam" }
-  | { do: "open" | "seen" | "chatChanges" | "review" | "stop" | "handOver" | "choose" | "check" | "runTests" | "sendMissing"; root: string; name: string }
+  | { do: "open" | "seen" | "chatChanges" | "review" | "stop" | "handOver" | "choose" | "check" | "runTests" | "sendMissing" | "stopWaiting"; root: string; name: string }
   | { do: "sendBack"; root: string; name: string; why?: Reason | undefined }
   /** About a point that nobody has settled. */
   | { do: "settle" | "leave" | "takeBack" | "showPoint"; root: string; id: string }
@@ -345,6 +347,7 @@ function chatOf(facts: Facts, r: Row): Chat {
     ago: isUnknown ? "" : ago(facts.now - r.at),
     at: r.at,
     doing: doingOf(r, about),
+    ...(r.bucket === "working" && handoff?.now !== "review" && waitsForTasks(agent) ? { waitsFor: agent.tasks!.map((t) => t.says) } : {}),
     past: pastOf(handoff?.past ?? [], facts.now),
     ...(r.bucket === "finished" || r.bucket === "quiet" ? { canReview: true } : {}),
     ...(isAtWork && handoff?.now !== "review" && handoff?.now !== "fix" ? { isReviewPlanned: handoff?.now === "build" } : {}),
@@ -369,6 +372,7 @@ function doingOf({ bucket, entry: { agent, failed } }: Row, { handoff, file }: A
   if (bucket === "finished") return failed ? "stopped with an error" : "ready for you";
   if (bucket !== "working") return "";
   if (handoff?.now === "review") return "a fresh chat is reviewing";
+  if (waitsForTasks(agent)) return agent.tasks!.length === 1 ? `waits for “${agent.tasks![0]!.says}”` : `waits for ${agent.tasks!.length} tasks`;
   return [handoff?.now === "fix" ? "fixing after the review" : "working", file].filter(Boolean).join(" · ");
 }
 

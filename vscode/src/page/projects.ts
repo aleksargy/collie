@@ -2,7 +2,7 @@
 
 import type { Chat, PageName, Pane, Project, Section } from "../pane.ts";
 import { icon, ring } from "./icons.ts";
-import { action, answersTo, button, chatItems, clashRow, el, folder, onRightClick, pips, plural, questionOf, span, type Child, type Item } from "./parts.ts";
+import { aboutChat, action, answersTo, button, chatItems, clashRow, el, folder, lookOf, onRightClick, pips, plural, questionOf, span, type Child, type Item } from "./parts.ts";
 import { openBox } from "./box.ts";
 import { fold, isUnfolded, send, state } from "./state.ts";
 
@@ -78,7 +78,7 @@ function projectPart(p: Project): HTMLElement {
   // The project on show has Claude Code's own box on the right. For another one, nobody should have to go there first.
   const add = here ? `New chat in ${name}` : `Start a chat in ${name} from here`;
   const plus = el("button", { class: "plus", title: add, "aria-label": add, "data-id": `new:${root}`, click: () => (here ? send({ do: "newChat", root }) : openBox(root)) }, icon("add"));
-  const signs = !isOpen && p.chats.length > 0 && span("signs", ...p.chats.slice(0, 5).map((c) => ring(c.state)));
+  const signs = !isOpen && p.chats.length > 0 && span("signs", ...p.chats.slice(0, 5).map((c) => ring(lookOf(c))));
   return el(
     "section",
     { class: here ? "project here" : "project" },
@@ -103,9 +103,9 @@ function chatsOf({ root, here, chats, quiet, archive, clashes }: Project): Child
 
 /** The chat, and under it what it asks. Without `isArchived`, the chat has no archive to go to. */
 function chatRows(chat: Chat, isArchived?: boolean): HTMLElement[] {
-  const { root, name, title, state: how, step, ago, isOnShow, review } = chat;
-  const row = button(`chat:${name}`, `row chat ${how}`, () => send({ do: "open", root, name }), ring(how), span("what", title), span("step", pips(step)), span("ago", ago));
-  row.title = chat.doing ? `${title}\n${chat.doing}` : title;
+  const { root, name, title, state: how, step, ago, isOnShow, review, waitsFor } = chat;
+  const row = button(`chat:${name}`, `row chat ${how}`, () => send({ do: "open", root, name }), ring(lookOf(chat)), span("what", title), span("step", step === undefined && waitsFor ? plural(waitsFor.length, "task") : pips(step)), span("ago", ago));
+  row.title = aboutChat(chat);
   if (isOnShow) row.setAttribute("aria-current", "true");
   const under = (text: Child[], buttons: Child[]) => el("div", { class: "row asked" }, span("what", ...text), ...buttons);
   return [

@@ -1,7 +1,7 @@
 // The chats of all projects: reads the list again and again, and sorts it for the pane.
 
 import * as path from "node:path";
-import { EXTENSION, isInterrupted, keyOf, nameOf, OWN, type Agent } from "./agents.ts";
+import { activityOf, EXTENSION, isInterrupted, keyOf, nameOf, OWN, type Agent } from "./agents.ts";
 import { listAgents } from "./claude.ts";
 import { withDetails } from "./host.ts";
 import { canArchive, isArchived, lastOf, step, toLookUp, type Move } from "./ledger.ts";
@@ -9,6 +9,8 @@ import type { OldChat } from "./pane.ts";
 import type { Parts } from "./parts.ts";
 import { projectOf, transcriptOf } from "./projects.ts";
 import { isBlank, toRow, type Row } from "./rows.ts";
+import { SharedMap } from "./sharedMap.ts";
+import { Tasks } from "./tasks.ts";
 import { endingIn, isFromExtension, lastWordIn, titleIn, type Ending } from "./transcripts.ts";
 
 /** One failed reading shouldn't empty the list. */
@@ -41,9 +43,14 @@ export class Chats {
   /** The first time that this window read the list. */
   private openedAt: number | undefined;
   private lastProblem = "";
+  private readonly tasks: Tasks;
+  /** Commands that go on for ever, as the person has said. */
+  private readonly endless: SharedMap<{ at: number }>;
 
   constructor(collie: Chats["collie"]) {
     this.collie = collie;
+    this.endless = new SharedMap(path.join(collie.shared.dir, "endless.json"), ({ at }, now) => now - at > DAY_MS);
+    this.tasks = new Tasks((id) => this.endless.get(id) !== undefined);
   }
 
   /** Reads the list, unless that was done less than `every` milliseconds ago, by this window or another. */
@@ -80,7 +87,8 @@ export class Chats {
         const docker = this.collie.docker();
         const [here, inside] = await Promise.all([listAgents(claude), docker ? containers.list(docker, Date.now()) : []]);
         const before = shared.state();
-        const agents = [...here.map((a) => withDetails(a)), ...inside, ...this.collie.runs.agents()].map((a) => this.withOwner(a));
+        const all = [...here.map((a) => withDetails(a)), ...inside, ...this.collie.runs.agents()].map((a) => this.withOwner(a));
+        const agents = await Promise.all(all.map((a) => this.withTasks(a, before?.entries[keyOf(a)]?.agent)));
         const endings = await this.endingsOf(toLookUp(before, agents), docker);
         const now = Date.now();
         const state = step(before, agents, now, endings, (this.openedAt ??= now));
@@ -100,6 +108,22 @@ export class Chats {
   /** Claude Code doesn't know which chats are Collie's. Once someone goes on with one in the chat, it is no longer. */
   private withOwner(agent: Agent): Agent {
     return agent.entrypoint !== EXTENSION && this.collie.runs.get(agent.sessionId) ? { ...agent, entrypoint: OWN } : agent;
+  }
+
+  /** A chat whose answer is there can still wait for a command. */
+  private async withTasks(agent: Agent, was: Agent | undefined): Promise<Agent> {
+    if (agent.kind !== "interactive" || agent.pid === undefined || agent.entrypoint === OWN || activityOf(agent) !== "resting") return agent;
+    if (agent.container && !this.collie.docker()) return agent;
+    const tasks = await this.tasks.of(agent).catch((e: Error) => {
+      this.collie.log.warn(`What “${agent.name}” waits for: ${e.message}`);
+      return was?.tasks ?? [];
+    });
+    return tasks.length ? { ...agent, tasks } : agent;
+  }
+
+  /** The person says that what the chat waits for goes on for ever, like a server. */
+  stopWaiting(name: string): void {
+    for (const { id } of this.named(name)?.entry.agent.tasks ?? []) this.endless.set(id, { at: Date.now() });
   }
 
   /** By key, for those where Collie can tell. */

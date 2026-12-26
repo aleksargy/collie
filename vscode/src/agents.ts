@@ -2,6 +2,7 @@
 // https://code.claude.com/docs/en/agent-view.md#list-sessions-as-json
 
 import type { Container } from "./containers.ts";
+import type { Task } from "./tasks.ts";
 
 export interface Agent {
   cwd: string;
@@ -22,6 +23,8 @@ export interface Agent {
   /** Set by Collie, see host.ts: which program runs it, and when its status last changed. Missing where Collie can't tell. */
   entrypoint?: string;
   statusAt?: number;
+  /** Set by Collie, see tasks.ts: what still runs in the background after Claude's answer. */
+  tasks?: Task[];
 }
 
 /** What Claude Code calls its extension for VS Code, as the program that runs a chat. */
@@ -56,7 +59,7 @@ export function nameOf(a: Agent): string {
 
 /** A chat that isn't running any more, and hadn't come to an end. Someone has to open it, and tell Claude to go on. */
 export function interrupted(a: Agent): Agent {
-  return { ...a, pid: undefined, status: "waiting", waitingFor: INTERRUPTED };
+  return { ...a, pid: undefined, tasks: undefined, status: "waiting", waitingFor: INTERRUPTED };
 }
 
 export function isInterrupted(a: Agent): boolean {
@@ -68,7 +71,7 @@ export function activityOf(a: Agent): Activity {
   if (a.status === "waiting" || a.state === "blocked") return "needs";
   if (a.state === "failed") return "failed";
   if (a.state === "stopped") return "stopped";
-  if (a.state === "working" || a.status === "busy") return "working";
+  if (a.state === "working" || a.status === "busy" || a.tasks?.length) return "working";
   return "resting";
 }
 
@@ -81,6 +84,11 @@ const WAITING: Record<string, { short: string; sentence: string }> = {
   "dialog open": { short: "dialog", sentence: "has a dialog open" },
   [INTERRUPTED]: { short: "interrupted", sentence: "was interrupted" },
 };
+
+/** Whether Claude has answered, and goes on by itself once a command or a helper is done. */
+export function waitsForTasks(a: Agent): boolean {
+  return activityOf(a) === "working" && Boolean(a.tasks?.length);
+}
 
 export function waitingText(a: Agent): string {
   if (!a.waitingFor) return "is waiting for you";

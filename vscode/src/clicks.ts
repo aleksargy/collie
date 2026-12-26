@@ -93,6 +93,9 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
     }
     case "stop":
       return runs.stop(handoffs.atWorkFor(chats.named(click.name)?.entry.agent.sessionId));
+    case "stopWaiting":
+      chats.stopWaiting(click.name);
+      return collie.lookAgain();
     case "handOver":
       return void (await handoffs.handOver(click.name));
     case "sendBack": {

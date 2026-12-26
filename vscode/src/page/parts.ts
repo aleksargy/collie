@@ -3,7 +3,7 @@
 import type { Chat, Clash } from "../pane.ts";
 import type { Done } from "../work.ts";
 import { el, type Child } from "./dom.ts";
-import { icon } from "./icons.ts";
+import { icon, type State } from "./icons.ts";
 import { fold, isUnfolded, send, state } from "./state.ts";
 
 export { el, type Child };
@@ -13,6 +13,12 @@ export const span = (look: string, ...children: Child[]) => el("span", { class: 
 export const code = (text: string) => el("code", {}, text);
 export const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 export const diff = ({ added, removed }: Pick<Done, "added" | "removed">) => span("diff", el("b", { class: "added" }, `+${added}`), " ", el("b", { class: "removed" }, `−${removed}`));
+
+/** How the ring of a chat looks. */
+export const lookOf = ({ state, waitsFor }: Chat): State => (waitsFor ? "background" : state);
+
+/** What is to know about a chat that isn't in its row. */
+export const aboutChat = ({ title, doing, waitsFor = [] }: Chat): string => [title, doing, ...(waitsFor.length > 1 ? waitsFor : [])].filter(Boolean).join("\n");
 
 /** How far a task is: built, reviewed, fixed. */
 export function pips(step: number | undefined): Child {
@@ -119,11 +125,12 @@ export function focus(id: string): void {
 }
 
 /** What a right-click on a chat offers. Without `isArchived`, the chat has no archive to go to. */
-export function chatItems({ root, name, state: how, canReview, canStop, isReviewPlanned, review }: Chat, isArchived?: boolean): (Item | false)[] {
+export function chatItems({ root, name, state: how, canReview, canStop, isReviewPlanned, review, waitsFor }: Chat, isArchived?: boolean): (Item | false)[] {
   const isDone = how === "finished" || how === "failed";
   return [
     ["Show what it changed", () => send({ do: "chatChanges", root, name })],
     canStop === true && ["Stop Claude", () => send({ do: "stop", root, name })],
+    waitsFor !== undefined && ["Don't wait for what runs in the background", () => send({ do: "stopWaiting", root, name })],
     canReview === true && [review ? "Review it again" : "Have a fresh chat review it", () => send({ do: "review", root, name })],
     isReviewPlanned !== undefined && [isReviewPlanned ? "Don't review it after all" : "Review it when it's done", () => send({ do: "planReview", root, name, on: !isReviewPlanned })],
     isDone && ["Compare it with what I asked for", () => send({ do: "check", root, name })],
