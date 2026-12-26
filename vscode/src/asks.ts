@@ -40,7 +40,7 @@ export interface Ask {
 }
 
 /** What the person decided. `answers` are those to the questions, by their text. */
-export type Decision = { behavior: "allow"; updatedInput?: Record<string, unknown> } | { behavior: "deny"; message: string; interrupt: true };
+export type Decision = { behavior: "allow"; updatedInput?: Record<string, unknown> } | { behavior: "deny"; message: string; interrupt: boolean };
 
 /** As if someone had said no in the chat: Claude stops, and waits for what they say. */
 export const NO: Decision = { behavior: "deny", message: "The person said no.", interrupt: true };

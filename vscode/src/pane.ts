@@ -46,6 +46,8 @@ export interface Chat {
   canStop?: boolean;
   /** The one in Claude Code's chat on the right. */
   isOnShow?: boolean;
+  /** It wrote specs that a fresh Claude can challenge: how many. */
+  specs?: number;
 }
 
 /** Something that was done, for the Lines tab. */
@@ -127,7 +129,7 @@ export type PageName = "Projects" | "Inbox" | "Lines" | "Usage" | "Notes" | "Set
 /** What the page tells Collie: what was clicked. */
 export type Click =
   | { do: "ready" | "setUp" | "pickProjects" | "newGroup" | "allSettings" | "testNotification" | "startOver" | "trust" }
-  | { do: "open" | "seen" | "chatChanges" | "review" | "stop" | "handOver" | "choose" | "sendBack"; root: string; name: string }
+  | { do: "open" | "seen" | "chatChanges" | "review" | "stop" | "handOver" | "choose" | "sendBack" | "challenge" | "challengePlan"; root: string; name: string }
   | { do: "start"; root: string; text: string }
   | { do: "planReview"; root: string; name: string; on: boolean }
   /** `object` is what the person saw, so that a yes is never one to something else. */
@@ -170,6 +172,8 @@ export interface About {
   isOnShow: boolean;
   /** Collie runs it, and Claude is at work. */
   canStop?: boolean;
+  /** The specs it wrote or changed, in its project. */
+  specs?: string[] | undefined;
 }
 
 export interface Facts extends Omit<Pane, "sections" | "elsewhere"> {
@@ -276,6 +280,7 @@ function chatOf(facts: Facts, r: Row): Chat {
     ...(done ? { done } : {}),
     ...(reviewed && handoff!.now !== "review" ? { review: { notes: reviewed.notes ?? 0, isHandedOver: !handoff!.notes } } : {}),
     ...(isOnShow ? { isOnShow } : {}),
+    ...(about.specs?.length ? { specs: about.specs.length } : {}),
   }; // prettier-ignore
 }
 

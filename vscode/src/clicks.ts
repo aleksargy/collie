@@ -45,6 +45,17 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
       const row = chats.named(click.name);
       return row && handoffs.review(row);
     }
+    case "challenge": {
+      const row = chats.named(click.name);
+      if (!row) return;
+      const specs = collie.challenges.specsOf(row);
+      const file = specs.length > 1 ? await vscode.window.showQuickPick(specs, { title: `Which spec of “${row.title}” should a fresh Claude challenge?` }) : specs[0];
+      return file ? collie.challenges.challengeFile(vscode.Uri.file(`${row.root}/${file}`), row) : undefined;
+    }
+    case "challengePlan": {
+      const row = chats.named(click.name);
+      return row && collie.challenges.challengePlan(row);
+    }
     case "planReview": {
       const row = chats.named(click.name);
       return row && handoffs.planReview(row, click.on);

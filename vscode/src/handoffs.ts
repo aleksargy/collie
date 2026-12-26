@@ -15,13 +15,14 @@ import { conversationIn } from "./transcripts.ts";
 const KEEP_MS = 30 * 24 * 60 * 60_000;
 /** The ways to work that Claude Code's extension can start a chat with, besides asking for everything. */
 const MODES = ["acceptEdits", "plan", "auto", "dontAsk"];
-/** The reviewer reads, and changes nothing. What isn't here is denied without a question. */
-const REVIEWER = [
+/** A fresh chat that reads, and changes nothing. What isn't here is denied without a question. It answers in this form. */
+export const readOnly = (schema: string) => [
   "--permission-mode=dontAsk",
   "--allowedTools", "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*)",
   "--disallowedTools", "Edit,Write,NotebookEdit",
-  "--json-schema", NOTES_SCHEMA,
+  "--json-schema", schema,
 ]; // prettier-ignore
+const REVIEWER = readOnly(NOTES_SCHEMA);
 /** Of what the person said in a chat, so much goes to the one that reviews it. */
 const LAST_WORDS = 5;
 

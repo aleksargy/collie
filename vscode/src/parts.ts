@@ -5,6 +5,7 @@ import type { Answers } from "./answers.ts";
 import type { Asks } from "./asks.ts";
 import type { ChangedFiles } from "./changedFiles.ts";
 import type { ChatPane } from "./chatPane.ts";
+import type { Challenges } from "./challenges.ts";
 import type { Chats } from "./chats.ts";
 import type { ClaudeCode } from "./claudeCode.ts";
 import type { ContainerAgents } from "./containers.ts";
@@ -57,6 +58,8 @@ export interface Parts {
   /** The chats that Collie runs itself. */
   readonly runs: Runs;
   readonly handoffs: Handoffs;
+  /** A fresh Claude that challenges a spec or a plan before anything is built. */
+  readonly challenges: Challenges;
   /** What the chats ask. */
   readonly asks: Asks;
   readonly answers: Answers;

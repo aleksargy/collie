@@ -6,6 +6,7 @@ import { Answers } from "./answers.ts";
 import { Asks } from "./asks.ts";
 import { ChangedFiles } from "./changedFiles.ts";
 import { ChatPane } from "./chatPane.ts";
+import { Challenges } from "./challenges.ts";
 import { Chats } from "./chats.ts";
 import { ClaudeCode } from "./claudeCode.ts";
 import { obey } from "./clicks.ts";
@@ -90,6 +91,7 @@ class Collie implements vscode.Disposable, Parts {
   readonly work = new Work();
   readonly runs: Runs;
   readonly handoffs: Handoffs;
+  readonly challenges: Challenges;
   readonly asks = new Asks((problem) => this.log.warn(`Questions: ${problem}`));
   readonly answers: Answers;
   readonly meter: Meter;
@@ -136,6 +138,7 @@ class Collie implements vscode.Disposable, Parts {
     this.terminals = new Terminals(this);
     this.openFiles = new OpenFiles(this);
     this.handoffs = new Handoffs(this);
+    this.challenges = new Challenges(this, context.extensionUri);
     this.answers = new Answers(this);
     this.meter = new Meter(this);
     this.chats = new Chats(this);
@@ -192,6 +195,7 @@ class Collie implements vscode.Disposable, Parts {
       this.notes,
       this.pane,
       this.reading,
+      this.challenges,
       this.changedFiles,
       new Comments(this),
       new PopOut(this),
@@ -212,6 +216,7 @@ class Collie implements vscode.Disposable, Parts {
       on("collie.startOver", () => this.setUp.startOver()),
       on("collie.refresh", () => Promise.all([this.tick(true), this.notes.refresh()])),
       on("collie.showLog", () => this.log.show()),
+      on("collie.challenge", (uri?: vscode.Uri) => this.challenges.challengeFile(uri instanceof vscode.Uri ? uri : undefined).catch((e) => this.failed(e))),
       vscode.window.onDidChangeWindowState(({ focused }) => {
         void this.windows.write();
         this.notifications.seeOpenTab();
@@ -309,6 +314,7 @@ class Collie implements vscode.Disposable, Parts {
     await this.asks.tidy((session) => goneOn.has(session), this.chats.readAt);
     await this.work.look(all.filter((r) => r.bucket !== "quiet"));
     await this.handoffs.follow();
+    this.challenges.follow();
   }
 
   lookAgain(): void {
@@ -417,6 +423,7 @@ class Collie implements vscode.Disposable, Parts {
       done: key === undefined ? undefined : work.doneBy(key),
       file: row && work.lastFile(row.key, row.root),
       canStop: handoffs.atWorkFor(session) !== undefined,
+      specs: row && this.challenges.specsOf(row),
       isOnShow: key === undefined ? stage.isHere && session !== undefined && chatPane.session === session : chatPane.onShow.key === key,
     };
   }

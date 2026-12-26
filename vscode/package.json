@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "All your projects and their Claude Code chats in one window: start a chat in any of them, answer what they ask, and see what they changed and how many tokens that took.",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -81,6 +81,12 @@
         "command": "collie.next",
         "title": "Go to the Chat That Needs You",
         "category": "Collie"
+      },
+      {
+        "command": "collie.challenge",
+        "title": "Challenge This Spec",
+        "category": "Collie",
+        "icon": "$(checklist)"
       },
       {
         "command": "collie.newChat",
@@ -187,6 +193,10 @@
         {
           "command": "collie.addComment",
           "when": "false"
+        },
+        {
+          "command": "collie.challenge",
+          "when": "editorLangId == markdown"
         }
       ],
       "comments/commentThread/context": [
@@ -194,6 +204,27 @@
           "command": "collie.addComment",
           "when": "commentController == collie.comments",
           "group": "inline@1"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "collie.challenge",
+          "when": "!explorerResourceIsFolder && (resourceLangId == markdown || resourceExtname == .mdx)",
+          "group": "collie@1"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "command": "collie.challenge",
+          "when": "resourceLangId == markdown || resourceExtname == .mdx",
+          "group": "collie@1"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "collie.challenge",
+          "when": "editorLangId == markdown",
+          "group": "collie@1"
         }
       ]
     },
@@ -360,7 +391,7 @@
   "scripts": {
     "build": "npm run build:extension && npm run build:pages",
     "build:extension": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --outfile=dist/extension.js",
-    "build:pages": "esbuild pane=src/panePage.ts reading=src/readingPage.ts --bundle --format=iife --target=chrome120 --outdir=dist",
+    "build:pages": "esbuild pane=src/panePage.ts reading=src/readingPage.ts challenge=src/challengePage.ts --bundle --format=iife --target=chrome120 --outdir=dist",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.page.json",
     "test": "node --test \"test/*.test.ts\"",
     "check": "npm run typecheck && npm test && npm run build",

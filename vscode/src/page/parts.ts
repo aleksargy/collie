@@ -63,7 +63,8 @@ export function answersTo({ ask, name, root }: Chat, id: string, hasKeys = false
   const open = (label: string) => action(`${id}:open:${name}`, label, () => send({ do: "open", root, name }), "asks", key("⏎"));
   if (!ask) return [open("Open")];
   if (ask.kind === "question") return [action(`${id}:answer:${name}`, "Answer", () => send({ do: "choose", root, name }), "asks", key("⏎"))];
-  if (ask.kind === "plan" || !ask.isWhole) return [open(ask.kind === "plan" ? "Read it" : "Look at it")];
+  if (ask.kind === "plan") return [open("Read it"), action(`${id}:challenge:${name}`, "Challenge it", () => send({ do: "challengePlan", root, name }), "", key("C"))];
+  if (!ask.isWhole) return [open("Look at it")];
   const reply = (yes: boolean) => () => send({ do: "reply", name, object: ask.object, yes });
   return [action(`${id}:allow:${name}`, "Allow", reply(true), "asks", key("⏎")), action(`${id}:deny:${name}`, "Deny", reply(false), "", key("D"))];
 }
@@ -132,10 +133,12 @@ export function focus(id: string): void {
 }
 
 /** What a right-click on a chat offers. Without `isArchived`, the chat has no archive to go to. */
-export function chatItems({ root, name, state: how, canReview, canStop, isReviewPlanned, review }: Chat, isArchived?: boolean): (Item | false)[] {
+export function chatItems({ root, name, state: how, canReview, canStop, isReviewPlanned, review, specs, ask }: Chat, isArchived?: boolean): (Item | false)[] {
   const isDone = how === "finished" || how === "failed";
   return [
     ["Show what it changed", () => send({ do: "chatChanges", root, name })],
+    ask?.kind === "plan" && ["Challenge its plan", () => send({ do: "challengePlan", root, name })],
+    specs !== undefined && specs > 0 && [specs === 1 ? "Challenge its spec" : "Challenge one of its specs…", () => send({ do: "challenge", root, name })],
     canStop === true && ["Stop Claude", () => send({ do: "stop", root, name })],
     canReview === true && [review ? "Review it again" : "Have a fresh chat review it", () => send({ do: "review", root, name })],
     isReviewPlanned !== undefined && [isReviewPlanned ? "Don't review it after all" : "Review it when it's done", () => send({ do: "planReview", root, name, on: !isReviewPlanned })],
