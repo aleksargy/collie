@@ -190,6 +190,8 @@ stop { stop-color: var(--c); }
 .lines .sign { fill: var(--green); }
 .lines .sign.needs { fill: var(--yellow); }
 .lines .sign.failed { fill: var(--red); }
+.lines .sign.quiet { fill: var(--faint); }
+.head.gone .title { color: var(--quiet); }
 .tick { fill: none; stroke: var(--base); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 path.bridge { fill: none; stroke: var(--yellow); stroke-width: 1.4; stroke-dasharray: 2 2; }
 path.bridge.full { fill: var(--yellow); stroke: var(--base); stroke-width: 2; stroke-dasharray: none; paint-order: stroke; }

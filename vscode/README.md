@@ -9,6 +9,7 @@ All your projects and their Claude Code chats in one VS Code window. Start a cha
 - **Answer without going there.** When a chat asks for a permission, **Allow** and **Deny** are right under it. When it has a question, you choose the answer from a list.
 - **An inbox.** Everything that is your turn, in all projects: what waits for an answer, and what is ready for you to look at.
 - **Build, review, fix.** Choose **Review it when it's done** for a chat, and a fresh one looks at the work then. The first chat fixes what that found.
+- **Challenge a spec before the build.** A fresh Claude that can only read goes through a spec or a plan and lists the gaps and wrong assumptions. You pick which of them count, and only those go back to the chat that wrote it.
 - **Where the tokens go.** For each chat, each project, the last five hours, today and the week. With a Claude plan, also how much of its limit is used.
 - **Everything else belongs to the project you clicked.** Its files, Source Control, open tabs, chat and terminal take the place of the last project's. The chats in the other projects keep working, and when you come back, everything is as you left it.
 - **Claude Code's own chat, with room.** When you open a file, the file gets a place beside it, and when you close it, the chat has the room again. The terminal is a long bar below both. One project can have several chats at once.
@@ -32,6 +33,9 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | Start a chat in another project, and stay in yours | Click the **+** beside that one, or press `Ctrl+Shift+C` on a Mac, `Ctrl+Alt+C` elsewhere. Write what Claude should do and press `Enter` |
 | Go to another project and start a chat there | Right-click the project and choose **New chat** |
 | Have a fresh chat review the work | Right-click the chat and choose **Review it when it's done**. For one that is done already, it is **Have a fresh chat review it** |
+| Challenge a spec before anything is built | Right-click the file and choose **Challenge This Spec**, or right-click the chat that wrote it and choose **Challenge its spec** |
+| Challenge a plan before you say yes to it | Click **Challenge it** beside **Read it**, or press `C` in the Inbox |
+| See what a chat did after it was done | Look at the **Lines** tab. Chats of the last three days are there in grey |
 | Find a chat, or start one from anywhere | Press `Ctrl+Shift+J` on a Mac, or `Ctrl+Alt+J` elsewhere, or click the first button above the pane |
 | See the keys | Click the gear above the pane. They are at the top |
 | Have VS Code's bars and buttons back | Click the gear. They are under **Window** |
@@ -106,6 +110,21 @@ Right-click a chat that is at work and choose **Review it when it's done**. That
 If you have the first chat open by then, Collie doesn't write in it behind your back. The chat gets a button **Fix**, which puts the notes into its box. If nothing was changed or nothing was found, the steps end there. You choose it for each chat and each time, and **Don't review it after all** takes it back. A review uses tokens of its own. They don't count for the chat it reviews.
 
 The **Lines** tab shows this as a line for each chat, with a side line for the review.
+
+### Challenge a spec before the build
+
+A spec that a chat wrote with you shares your blind spots: the chat read the same conversation and made the same assumptions. The cheapest moment to find a gap is before any code exists. So Collie can have a fresh Claude challenge it. It knows nothing of the chat that wrote the spec, reads the spec and the code it is about, and can't change anything. Its only job is to find what is wrong.
+
+- **For a spec in a file,** right-click it in the files or on its tab and choose **Challenge This Spec**. Or right-click the chat that wrote it and choose **Challenge its spec**. Any Markdown file in a project on your list works.
+- **For a plan** that a chat waits with for your yes, click **Challenge it** beside **Read it**.
+
+A tab opens beside the chat, and after a minute or two it lists the findings, the worst first: blockers, then major and minor ones, then questions only you can answer. Each quotes the spec, says what is wrong, points to the lines in the code that show it, and suggests a fix. Nothing goes anywhere by itself. For each finding you choose **Counts** or **Leave out**, and can add a note of your own. **Send** gives only those that count, with your notes, to the chat that wrote it. A plan gets them as your no to it, so Claude changes the plan and shows it again. A spec gets them as a message, with the request not to build yet. If Collie doesn't know which chat wrote a spec, it asks. **Copy** puts the findings on the clipboard instead.
+
+Once the spec has changed, **Challenge again** has a new fresh Claude read it. It knows what you sent back and what you left out, says which findings are dealt with now, and doesn't raise again what you left out. A challenge uses tokens of its own, like a review.
+
+### Lines
+
+The **Lines** tab has a line for each chat that works, waits or is done, and below them, in grey, the chats that were done in the last three days, the newest first. Each says how many lines it changed, and the lines under it say whether a fresh chat reviewed it and what that found. **Changes** shows what it changed, and a click on its title opens it. So you can still see what a chat did after it left the Inbox.
 
 ### Usage
 

@@ -21,7 +21,7 @@ import { Navigation } from "./navigation.ts";
 import { Notifications } from "./notifications.ts";
 import { OneWindow } from "./oneWindow.ts";
 import { OpenFiles } from "./openFiles.ts";
-import { paneOf, type About, type Click, type Drawing, type Order } from "./pane.ts";
+import { HISTORY_MS, paneOf, type About, type Click, type Drawing, type Order } from "./pane.ts";
 import { askToReload, PaneView } from "./paneView.ts";
 import type { Parts } from "./parts.ts";
 import { PopOut } from "./popOut.ts";
@@ -312,7 +312,9 @@ class Collie implements vscode.Disposable, Parts {
     await this.asks.read([...new Map(waiting.map((c) => [c.id, c])).values()]);
     const goneOn = new Set(this.chats.agents.filter((a) => a.status !== "waiting").map((a) => a.sessionId));
     await this.asks.tidy((session) => goneOn.has(session), this.chats.readAt);
-    await this.work.look(all.filter((r) => r.bucket !== "quiet"));
+    // The quiet ones of the last days too, for what the Lines tab shows of them.
+    const now = Date.now();
+    await this.work.look(all.filter((r) => r.bucket !== "quiet" || now - r.at < HISTORY_MS));
     await this.handoffs.follow();
     this.challenges.follow();
   }

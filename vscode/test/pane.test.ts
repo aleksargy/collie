@@ -85,7 +85,7 @@ test("a project whose folder is gone says so, also when its container runs", () 
 test("a chat that failed says so", () => {
   const failed = row("/p/shop", "x", "finished", 0, { sessionId: "s1" });
   failed.entry.failed = true;
-  assert.deepEqual(projectsOf(facts([failed], { chosen: ["/p/shop"] }))[0]!.chats[0], { name: "s1", title: "x", root: "/p/shop", project: "shop", state: "failed", ago: "now", doing: "stopped with an error", tokens: 0, past: [], canReview: true });
+  assert.deepEqual(projectsOf(facts([failed], { chosen: ["/p/shop"] }))[0]!.chats[0], { name: "s1", title: "x", root: "/p/shop", project: "shop", state: "failed", ago: "now", at: failed.at, doing: "stopped with an error", tokens: 0, past: [], canReview: true });
 });
 
 test("a heading for each group, and one for the rest", () => {
@@ -171,4 +171,13 @@ test("a number of seconds that makes no sense counts as the usual one, and never
 
 test("a number of days that makes no sense counts as the usual one", () => {
   assert.deepEqual([readDays(30), readDays(0), readDays(-1), readDays("7")], [30, 0, 14, 14]);
+});
+
+test("the Lines tab keeps the quiet chats of the last days, the newest first", () => {
+  const day = 24 * 60 * 60_000;
+  const f = facts([], { chosen: ["/p/shop"] });
+  const old = (title: string, ago: number) => ({ root: "/p/shop", session: title, title, at: f.now - ago, isArchived: false });
+  const project = projectsOf({ ...f, old: [old("yesterday", day), old("last week", 7 * day), old("an hour ago", 60 * 60_000)] })[0]!;
+  assert.deepEqual(project.history.map((c) => c.title), ["an hour ago", "yesterday"]);
+  assert.deepEqual(project.quiet.map((c) => c.title), ["an hour ago", "yesterday", "last week"], "the Projects tab still has them all");
 });
