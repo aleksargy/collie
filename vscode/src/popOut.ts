@@ -73,7 +73,7 @@ export class PopOut implements vscode.Disposable {
     if (unknown !== undefined) return [{ label: `No project is called “${unknown}”`, iconPath: icon("circle-slash"), alwaysShow: true, fills: text }];
     const isTask = text.trimStart().startsWith("@");
     const starts = root !== undefined && task ? this.starts(root, task) : [];
-    return isTask ? starts : [...this.chats(), ...this.projects(), ...(starts.length ? [heading("New chat"), ...starts] : [])];
+    return isTask ? starts : [...this.chats(), ...this.projects(), ...(text.trim() ? this.oldChats() : []), ...(starts.length ? [heading("New chat"), ...starts] : [])];
   }
 
   private starts(root: string, task: string): Item[] {
@@ -95,6 +95,15 @@ export class PopOut implements vscode.Disposable {
       ...(finished.length ? [heading("Ready to review"), ...finished] : []),
       ...(working.length ? [heading("Working"), ...working] : []),
     ];
+  }
+
+  /** Only for whoever looks for something: there can be hundreds. */
+  private oldChats(): Item[] {
+    const { chats, navigation, projectList } = this.collie;
+    const quiet = chats.rows.filter((r) => r.bucket === "quiet").map(({ root, title, at, entry }) => ({ root, title, at, name: nameOf(entry.agent) }));
+    const all = [...quiet, ...chats.old(projectList.roots).map(({ root, title, at, session }) => ({ root, title, at, name: session }))].sort((a, b) => b.at - a.at);
+    if (!all.length) return [];
+    return [heading("Older chats"), ...all.map(({ root, title, at, name }): Item => ({ label: title, description: `${projectOf(root).name} · ${ago(Date.now() - at)}`, iconPath: icon("circle-outline"), run: () => navigation.openNamed(root, name) }))];
   }
 
   private item(row: Row): Item {

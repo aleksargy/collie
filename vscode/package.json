@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "All your projects and their Claude Code chats in one window: start a chat in any of them, answer what they ask, and see what they changed and how many tokens that took.",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -379,7 +379,7 @@
   "scripts": {
     "build": "npm run build:extension && npm run build:pages",
     "build:extension": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --outfile=dist/extension.js",
-    "build:pages": "esbuild pane=src/panePage.ts reading=src/readingPage.ts --bundle --format=iife --target=chrome120 --outdir=dist",
+    "build:pages": "esbuild pane=src/panePage.ts reading=src/readingPage.ts exam=src/examPage.ts --bundle --format=iife --target=chrome120 --outdir=dist",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.page.json",
     "test": "node --test \"test/*.test.ts\"",
     "check": "npm run typecheck && npm test && npm run build",

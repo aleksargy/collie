@@ -3,6 +3,7 @@
 import * as vscode from "vscode";
 import { warn } from "./messages.ts";
 import type { Click, Drawing, Order } from "./pane.ts";
+import { foldersOf, pageHtml } from "./webPage.ts";
 
 const VIEW = "collie.pane";
 /** Up to 0.4, the overview was a tab. VS Code brings that back after an update. */
@@ -67,10 +68,9 @@ export class PaneView implements vscode.Disposable, vscode.WebviewViewProvider {
 
   resolveWebviewView(view: vscode.WebviewView): void {
     const { extension, click, onShow } = this.around;
-    const [media, dist] = [vscode.Uri.joinPath(extension, "media"), vscode.Uri.joinPath(extension, "dist")];
     const { webview } = view;
     this.view = view;
-    webview.options = { enableScripts: true, localResourceRoots: [media, dist] };
+    webview.options = { enableScripts: true, localResourceRoots: foldersOf(extension) };
     webview.onDidReceiveMessage((message: Click) => {
       if (message.do !== "ready") return click(message);
       this.drawn = "";
@@ -89,21 +89,7 @@ export class PaneView implements vscode.Disposable, vscode.WebviewViewProvider {
       this.isReady = false;
     });
     this.sayHowMany(this.needs, this.heading);
-    const file = (dir: vscode.Uri, name: string) => String(webview.asWebviewUri(vscode.Uri.joinPath(dir, name)));
-    // Only Collie's own files can load, and nothing can go out.
-    const allow = `default-src 'none'; style-src ${webview.cspSource}; script-src ${webview.cspSource}`;
-    webview.html = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="${allow}">
-<meta name="viewport" content="width=device-width">
-<link rel="stylesheet" href="${file(media, "themes.css")}">
-<link rel="stylesheet" href="${file(media, "pane.css")}">
-<title>Collie</title>
-</head>
-<body data-theme="${this.around.drawing().theme}"><script src="${file(dist, "pane.js")}"></script></body>
-</html>`;
+    webview.html = pageHtml(webview, extension, "pane", this.around.drawing().theme);
     onShow();
   }
 }

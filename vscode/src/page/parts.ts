@@ -2,22 +2,11 @@
 
 import type { Chat, Clash } from "../pane.ts";
 import type { Done } from "../work.ts";
+import { el, type Child } from "./dom.ts";
 import { icon } from "./icons.ts";
 import { fold, isUnfolded, send, state } from "./state.ts";
 
-export type Child = Node | string | false | undefined;
-
-/** Text only ever goes in as text, never as HTML: titles and names come from chats and folders. */
-export function el(tag: string, props: Record<string, string | (() => void)> = {}, ...children: Child[]): HTMLElement {
-  const e = document.createElement(tag);
-  for (const [name, value] of Object.entries(props)) {
-    // The second click of a double click can land on something else, because the first one moved the list.
-    if (typeof value === "function") e.addEventListener("click", ({ detail }) => detail > 1 || value());
-    else e.setAttribute(name, value);
-  }
-  e.append(...children.filter((c): c is Node | string => Boolean(c)));
-  return e;
-}
+export { el, type Child };
 
 export const button = (id: string, look: string, run: () => void, ...children: Child[]) => el("button", { class: look, "data-id": id, click: run }, ...children);
 export const span = (look: string, ...children: Child[]) => el("span", { class: look }, ...children);

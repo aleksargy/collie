@@ -45,6 +45,7 @@ export interface Wanted {
   container?: Container | undefined;
   /** For Claude Code, besides those that every chat of Collie's gets. */
   args: string[];
+  env?: NodeJS.ProcessEnv;
 }
 
 /** How it went. `answer` is the JSON that the chat was asked for. */
@@ -55,6 +56,8 @@ export interface End {
   problem?: string;
   /** The person has stopped it. */
   isStopped?: boolean;
+  /** The model that wrote the most, and the tokens of all of them. */
+  spent?: { model: string; tokens: number };
 }
 
 const ALWAYS = ["--output-format", "stream-json", "--verbose", "--input-format", "stream-json", "--setting-sources=user,project,local"];
@@ -107,12 +110,12 @@ export class Runs {
   }
 
   /** `command` starts Claude Code in the project. Resolves with the chat's id, and `ended` with how it went. */
-  start(command: string[], { root, text, chat, reviews, title = chat?.title ?? titleFrom(text), container, args }: Wanted): { session: string; ended: Promise<End> } {
+  start(command: string[], { root, text, chat, reviews, title = chat?.title ?? titleFrom(text), container, args, env }: Wanted): { session: string; ended: Promise<End> } {
     const id = chat?.session ?? randomUUID();
     const [program, ...before] = command as [string, ...string[]];
     // Without a name, Claude Code would call the chat by whatever was said last in it.
     const which = chat ? [`--resume=${id}`] : [`--session-id=${id}`, `--name=${title}`];
-    const child = spawn(program, [...before, ...ALWAYS, ...args, ...which], { cwd: root, env: { ...childEnv(), ...COPIES }, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(program, [...before, ...ALWAYS, ...args, ...which], { cwd: root, env: { ...childEnv(), ...COPIES, ...env }, stdio: ["pipe", "pipe", "pipe"] });
     this.live.set(id, { child, statusAt: Date.now() });
     this.saved.set(id, { root, text: title, startedAt: Date.now(), ...(container ? { container } : {}), ...(reviews === undefined ? {} : { reviews }) });
     const ended = this.follow(id, child, root).then((end): End => {
@@ -149,7 +152,7 @@ export class Runs {
 
   /** Returns how it went, once Claude is done. */
   private hear(id: string, child: ChildProcess, root: string, said: Record<string, unknown>): End | undefined {
-    const { type, request_id, request, result, is_error, structured_output } = said;
+    const { type, request_id, request, result, is_error, structured_output, modelUsage } = said;
     if (type === "control_request") {
       const { subtype, tool_name, input = {}, permission_suggestions } = request as { subtype?: string; tool_name?: string; input?: Record<string, unknown>; permission_suggestions?: unknown };
       const reply = (response: object) => child.stdin!.write(`${JSON.stringify({ type: "control_response", response: { request_id, ...response } })}\n`);
@@ -170,7 +173,8 @@ export class Runs {
     if (type !== "result") return undefined;
     child.stdin!.end(); // that is how it knows that nothing else will come
     const text = typeof result === "string" ? result : "";
-    return { isOk: !is_error, text, ...(structured_output === undefined ? {} : { answer: structured_output }), ...(is_error ? { problem: text } : {}) };
+    const spent = spentIn(modelUsage);
+    return { isOk: !is_error, text, ...(structured_output === undefined ? {} : { answer: structured_output }), ...(is_error ? { problem: text } : {}), ...(spent ? { spent } : {}) };
   }
 
   private moved(session: string): void {
@@ -187,4 +191,12 @@ export class Runs {
     live.child.stdin!.write(`${JSON.stringify({ type: "control_request", request_id: "collie-stop", request: { subtype: "interrupt" } })}\n`);
     setTimeout(() => live.child.kill(), STOP_MS).unref();
   }
+}
+
+/** From what Claude Code says at the end, also about the helpers. */
+export function spentIn(usage: unknown): End["spent"] {
+  const all = Object.entries((usage ?? {}) as Record<string, Record<string, unknown>>);
+  const [first] = all.sort(([, a], [, b]) => Number(b.outputTokens) - Number(a.outputTokens));
+  const kinds = ["inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens"];
+  return first && { model: first[0], tokens: all.flatMap(([, u]) => kinds.map((k) => Number(u[k]) || 0)).reduce((a, b) => a + b, 0) };
 }

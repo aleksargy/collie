@@ -1,6 +1,7 @@
 // The second page: everything that is the person's turn, whatever project it is in. Each has letters that do the same as
 // its buttons.
 
+import { turnsOf } from "../inbox.ts";
 import type { Chat, Pane, PointLine } from "../pane.ts";
 import { REASONS, summed, type Proof, type Reason } from "../proof.ts";
 import { icon, ring } from "./icons.ts";
@@ -12,14 +13,6 @@ const MOST_QUIET = 20;
 
 /** More of them than this are behind one more click. */
 const MOST_POINTS = 4;
-
-/** Those of all projects on the person's list, whoever has waited longest first. Chats of other projects stay out. */
-export function turnsOf({ sections }: Pane): { waiting: Chat[]; ready: Chat[]; working: Chat[]; quiet: Chat[] } {
-  const projects = sections.flatMap((s) => s.projects);
-  const all = projects.flatMap((p) => p.chats);
-  const of = (...states: Chat["state"][]) => all.filter((c) => states.includes(c.state));
-  return { waiting: of("needs"), ready: of("finished", "failed"), working: of("working"), quiet: projects.flatMap((p) => p.quiet) };
-}
 
 export function inboxPage(pane: Pane): Child[] {
   const { waiting, ready, working, quiet } = turnsOf(pane);

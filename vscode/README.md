@@ -12,6 +12,7 @@ All your projects and their Claude Code chats in one VS Code window. Start a cha
 - **Build, review, fix.** Choose **Review it when it's done** for a chat, and a fresh one looks at the work then. The first chat fixes what that found.
 - **Who waited for whom.** The Lines tab shows when your chats worked today and when they waited for you, what they waited for, and what would help: to allow a command for good, or to be reminded.
 - **What you keep saying becomes a rule.** The Lessons tab finds what you have told Claude again and again, such as “too long” or “did you open it?”. One click makes a rule or a check of it, and later the tab shows whether that holds.
+- **An exam for a new skill.** Before a new review skill takes the place of the old one, both look at old pull requests with mistakes that you know of. You see what the new one finds more, and what it loses.
 - **How much of your plan is used.** One line under the list, such as "Plan: 62% used, resets at 21:00". It stands out once little is left.
 - **Everything else belongs to the project you clicked.** Its files, Source Control, open tabs, chat and terminal take the place of the last project's. The chats in the other projects keep working, and when you come back, everything is as you left it.
 - **Claude Code's own chat, with room.** When you open a file, the file gets a place beside it, and when you close it, the chat has the room again. The terminal is a long bar below both. One project can have several chats at once.
@@ -38,6 +39,7 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | See what a chat did after it was done | Look at the **Lines** tab. Chats of the last three days are there in grey |
 | See what your chats waited for, and change that | Click **What they waited for** at the top of the **Lines** tab |
 | Stop saying the same thing again and again | Open the **Lessons** tab, and click **Make it a rule** or **Make it a check** |
+| See whether a new skill is better than the old one | Click **Try a new skill…** at the bottom of the **Lessons** tab |
 | Be told again about a chat that waits | Click the gear and turn on **Once more, if I haven't looked after 10 minutes** |
 | Find a chat, or start one from anywhere | Press `Ctrl+Shift+J` on a Mac, or `Ctrl+Alt+J` elsewhere, or click the first button above the pane |
 | See the keys | Click the gear above the pane. They are at the top |
@@ -83,7 +85,7 @@ What you write goes to Claude word for word, in a new chat of that project. You 
 - **If you close VS Code,** the chat goes on until it is done or has to ask something. One that had to ask is listed as interrupted when you come back.
 - **Several at once** is fine, also in one project. If two chats that are at work change the same file, a line under them says so. **Compare** shows the file as it was before the two of them and as it is now.
 
-The list that `Ctrl+Shift+J` (`Ctrl+Alt+J` elsewhere) opens on top of whatever you are doing starts chats, too: type `@shop-app` and a short task. It also finds chats, old ones too, and projects.
+The list that `Ctrl+Shift+J` (`Ctrl+Alt+J` elsewhere) opens on top of whatever you are doing starts chats, too: type `@shop-app` and a short task. It also finds projects and chats, and old chats too once you type.
 
 ![The list on top of the window, with chats that need you, chats that are ready, one at work and the projects](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-popout.png)
 
@@ -167,6 +169,42 @@ Collie offers the one that fits, and the other one is under a right-click. If yo
 **Do your rules hold?** shows them with what happened since: whether you had to say it again, and how often a check stopped Claude. It also has rules that were in a project before, if you had to say them all the same. Where words alone don't hold a rule, there is **Make it a check**, and where a check misses something, **Mend it**. A rule that you have reworded yourself, or taken out, has **Forget it**.
 
 Claude reads your messages in a chat of its own, which can't change anything. That uses a little of your plan, and doesn't happen by itself once 80% of it is used. To turn it off, click the gear.
+
+### The exam
+
+A new skill can read better and still lose something that the old one always found. **Try a new skill…**, at the bottom of the Lessons tab, lets both review the same old pull requests, and compares what they find with the mistakes that you know of. It works for skills that review a change.
+
+![The exam of a review skill: one sentence says that the new skill finds more but misses a big mistake that the old one finds, and a table shows for each known mistake how often each skill found it in three tries](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-exam.png)
+
+You choose the new skill, the pull requests, what the new skill should replace in each project, and whether each one looks once or three times. Collie says how many reviews that makes, and nothing starts before you say so. They run one after the other while you work, and what was done stays when you stop it or close VS Code. From 80% of your plan on, the exam waits. The reviews by the old skill are used again for 30 days, as long as it hasn't changed.
+
+- **A dot is one try:** full for found, half for half found, empty for missed.
+- **Lost** means that the old skill finds it and the new one never does. Below the table is why, as far as the two skills explain it.
+- **The new skill names it** is for a mistake that the skill describes itself, for example because it was written after it. That says little about how well it reviews.
+- **Put that question back, and try again** has Claude add what was lost to the new skill, and shows you the change. The new skill then looks again at the pull requests where it had lost something.
+- **Use the new one** has a chat in each project put it in the place of the old one, and change whatever names that. The changes are in your Inbox, and nothing is committed. **Keep the old one** changes nothing.
+
+Both skills get the same model, the one from your Claude Code settings, and the project's `CLAUDE.md` as it was then. They also get the rules in the project's `.claude` folder, and the other skills that they name. Each review runs in a folder of its own, where it can read and write, and nowhere else: it can't see your list of known mistakes, use the internet or run programs, also not the skill's own scripts. Collie deletes that folder afterwards.
+
+**The old pull requests** are in a folder that you make once. Two or three are a start:
+
+```
+cases/shop-118/head.tar.gz    the code with the change, without .git
+cases/shop-118/change.patch   the change: git diff --binary BEFORE AFTER
+cases/shop-118/pr-body.md     its description, if you like
+cases/shop-118/ci.md          what the checks said, if you like
+cases/SHA256SUMS              if you like: Collie refuses a case that has changed since
+answers/shop-118.md           what is known to be wrong
+results/                      Collie writes what each skill found here
+```
+
+A case is called like its project, or like the start of its name up to a hyphen, and has a number: `shop-118` for `shop-app`. Its file in `answers` has a table with these columns. **Weight** is `big`, `small`, `nit` or `question`, and Collie leaves out rows with anything else. What you write below the table helps to tell found from half found.
+
+```
+| # | Weight | What is wrong | Where |
+|---|---|---|---|
+| 1 | big | An expired card can still pay | `src/pay.js:12` |
+```
 
 ### How much of your plan is used
 
@@ -311,7 +349,7 @@ Chats on SSH hosts and in Codespaces aren't listed.
 
 Every 3 seconds, or every 15 while VS Code isn't in front and no chat works or waits, Collie runs `claude agents --json --all`, which is [Claude Code's supported way](https://code.claude.com/docs/en/agent-view.md#read-session-state-from-a-script) to read what its sessions are doing. Several VS Code windows share one reading, and only the window in front shows the notification.
 
-Collie itself sends nothing anywhere. What goes to Anthropic, Claude Code sends: the chats you start, the reviews you ask for, the comparisons with what you asked for, and the question how much of your plan is used.
+Collie itself sends nothing anywhere. What goes to Anthropic, Claude Code sends: the chats you start, the reviews and exams you ask for, the comparisons with what you asked for, the messages that you wrote for the Lessons tab, and the question how much of your plan is used.
 
 Some things rest on more than that command:
 
@@ -333,6 +371,7 @@ Some things rest on more than that command:
 - **Which window has a container open.** Collie reads the project's folder from the address VS Code gives the window. That format isn't documented. If it changes, the agents still show up, but a click can't find their window.
 
 - **What you keep saying.** Collie takes the messages that you typed from the transcripts, up to 70,000 characters, and the projects' `CLAUDE.md` files and `.claude/rules`. It checks what Claude makes of them: at least two of your messages, a quote that is really in one of them, and a rule that is really in the file. For checks, Collie counts the message that each one has to begin with, such as `[check: did-you-open-it]`, where Claude Code writes down that a hook has stopped it.
+- **The exam.** Collie keeps a copy of each skill that it tries. Fresh chats compare a review with the known mistakes, and say why something was lost. A mistake only counts as found with a finding to go by, and a reason only with a line that is really in the skill. Neither the reviews nor those chats see your own rules, skills and servers.
 - **What you said to a chat.** If you answer in Claude Code's chat and not in Collie, Collie reads from the transcript whether you said yes. The rule for **Always allow…** comes with the question, in the [hook](https://code.claude.com/docs/en/hooks#permissionrequest).
 
 ## What is proven
@@ -410,6 +449,15 @@ Tested the same way with Collie 0.16.0, partly with an invented week of work: th
 
 Tested the same way with Collie 0.17.0, with invented messages, and with the stand-in in the place of the Claude that reads them: finding the messages in old and new chats, by itself and with **Look now**; making a rule, and a check in two projects at once, which the real Claude Code then ran, and which stopped it; a rule that had to be said again, and making a check of it; **Mend it**; **Not a rule** and **Take back**; opening a chat from a quote; a panel as narrow as 270.
 
+Tested the same way with Collie 0.18.0, with invented pull requests, and with a stand-in for what the reviews and the comparisons answer:
+
+- **Starting an exam** with a skill for all projects, one that a project has and one from any folder, against the project's old skill and against the same skill as it was last committed; on one and on several pull requests, looking once and three times; and what was there from last time wasn't done again.
+- **Stopping and going on,** also after VS Code was closed in the middle of a review, at 85% of the plan, where it went on by itself later, and with a pull request that had been changed, which it refused.
+- **What a review may do.** The real Claude Code didn't let a review or its helpers read the folder with the answers, nor write outside the folder of the review.
+- **Put that question back,** which changed the new skill, and had it look again only where it had lost something.
+- **Use the new one,** with a chat in each project, **Keep the old one,** and **Open the results.**
+- **The Inbox,** with the chat that has waited longest on top, whichever project it's in, and an old chat found by typing in the list on top, and opened from there.
+
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
@@ -428,7 +476,8 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 to 0.17.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.18.0 in VS Code on a Mac
+- [ ] An exam with a real Claude: how well it tells found from half found, how long it takes, and how much of the plan it uses
 - [ ] What a real Claude finds in real messages for the Lessons tab, and the checks that it writes
 - [ ] A whole day of real work on the Lines tab, with a lunch break and a night in it
 - [ ] What a real chat finds when it compares the work with what you asked for, how often it is wrong, and how much of the plan that uses

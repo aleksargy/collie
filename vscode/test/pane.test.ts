@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { Bucket } from "../src/ledger.ts";
 import type { Note } from "../src/notes.ts";
 import { askOf } from "../src/asks.ts";
+import { turnsOf } from "../src/inbox.ts";
 import { paneOf, readDays, readNotify, readSeconds, type About, type Facts } from "../src/pane.ts";
 import { isBlank, type Row } from "../src/rows.ts";
 
@@ -40,6 +41,7 @@ const facts = (rows: Row[], more: Partial<Facts> = {}): Facts => ({
   reasons: [],
   reminds: false,
   lessons: { lead: "", about: "", isReading: false, said: [], held: [], refused: [] },
+  exam: { text: "", isThere: false },
   findsLessons: true,
   hasLine: false,
   now: 100 * MIN,
@@ -67,6 +69,12 @@ test("whoever waits longest comes first, and chats are under their project", () 
   assert.deepEqual(projects.map((p) => [p.name, p.place, p.here, p.notify]), [["api", "dev container", false, "all"], ["blog", "main", false, "off"], ["shop", "main", true, "all"]]);
   assert.deepEqual(projects[2]!.chats.map((c) => [c.title, c.doing, c.ago]), [["new", "asks for permission", "2m"], ["done", "ready for you", "3m"], ["busy", "working", "1m"]]);
   assert.deepEqual(projects[2]!.quiet.map((c) => c.title), ["asleep"]);
+});
+
+test("in the Inbox, whoever waits longest comes first, whatever project it is in", () => {
+  const rows = [row("/p/api", "short", "needs", 2), row("/p/shop", "long", "needs", 30), row("/p/api", "before", "finished", 8), row("/p/shop", "just now", "finished", 1), row("/p/api", "asleep", "quiet", 50)];
+  const { waiting, ready, quiet } = turnsOf(paneOf(facts(rows, { chosen: ["/p/api", "/p/shop"] })));
+  assert.deepEqual([waiting, ready, quiet].map((all) => all.map((c) => c.title)), [["long", "short"], ["just now", "before"], ["asleep"]]);
 });
 
 test("lists only what someone chose, or put into a group", () => {

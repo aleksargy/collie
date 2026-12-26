@@ -237,6 +237,7 @@ path.bridge.full { fill: var(--yellow); stroke: var(--base); stroke-width: 2; st
 .time .source { flex: none; font-size: 11.5px; color: var(--quiet); }
 .point + .times { padding: 0 16px 4px 43px; }
 [data-page="Lessons"] .hint { padding: 10px 16px; }
+.lesson.exam { padding-top: 0; }
 [data-page="Lessons"] .point { align-items: flex-start; }
 [data-page="Lessons"] .point > .icon { margin-top: 1px; }
 [data-page="Lessons"] .point > .icon.yes { color: var(--green); }

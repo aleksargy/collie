@@ -7,6 +7,7 @@ import { groupOf, type Groups } from "./groups.ts";
 import type { Panes } from "./shared.ts";
 import type { Bucket } from "./ledger.ts";
 import type { Findings } from "./inspection.ts";
+import type { ExamLine } from "./examLines.ts";
 import type { LessonsPage } from "./lessonLines.ts";
 import type { PlanLine } from "./limits.ts";
 import { idOf, type Note } from "./notes.ts";
@@ -152,6 +153,7 @@ export interface Pane {
   comparesWork: boolean;
   /** What the person keeps saying to Claude, and whether their rules hold. */
   lessons: LessonsPage;
+  exam: ExamLine;
   /** Whether Claude looks for that by itself. */
   findsLessons: boolean;
   systemNotifications: boolean;
@@ -172,7 +174,7 @@ export type PageName = "Projects" | "Inbox" | "Lines" | "Lessons" | "Notes" | "S
 
 /** What the page tells Collie: what was clicked. */
 export type Click =
-  | { do: "ready" | "setUp" | "pickProjects" | "newGroup" | "allSettings" | "testNotification" | "startOver" | "trust" | "findLessons" }
+  | { do: "ready" | "setUp" | "pickProjects" | "newGroup" | "allSettings" | "testNotification" | "startOver" | "trust" | "findLessons" | "newExam" | "showExam" }
   | { do: "open" | "seen" | "chatChanges" | "review" | "stop" | "handOver" | "choose" | "check" | "runTests" | "sendMissing"; root: string; name: string }
   | { do: "sendBack"; root: string; name: string; why?: Reason | undefined }
   /** About a point that nobody has settled. */
@@ -263,7 +265,7 @@ export function listedProjects(chosen: string[], groups: Groups): string[] {
 }
 
 export function paneOf(facts: Facts): Pane {
-  const { groups, chosen, archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, day, findsLessons, hasLine, lessons, plan, reasons, reminds } = facts;
+  const { groups, chosen, archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, day, exam, findsLessons, hasLine, lessons, plan, reasons, reminds } = facts;
   const rows = sortRows([...facts.rows]);
   const roots = listedProjects(chosen, groups);
   const projects = roots.map((root) => projectFor(facts, rows, root)).sort((a, b) => a.name.localeCompare(b.name));
@@ -275,7 +277,7 @@ export function paneOf(facts: Facts): Pane {
     sections: sections.filter((s) => s.projects.length),
     elsewhere: sortRows([...facts.elsewhere]).map((r) => chatOf(facts, r)),
     points: pointsOf(facts.points, roots), left: pointsOf(facts.left, roots),
-    archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasLine, plan, day, reasons, reminds, lessons, findsLessons,
+    archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasLine, plan, day, reasons, reminds, lessons, exam, findsLessons,
   }; // prettier-ignore
 }
 

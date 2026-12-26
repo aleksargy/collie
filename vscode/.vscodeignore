@@ -1,7 +1,9 @@
 **
 !dist/extension.js
 !dist/pane.js
+!dist/exam.js
 !dist/reading.js
+!media/exam.css
 !media/icon.png
 !media/collie.svg
 !media/pane.css

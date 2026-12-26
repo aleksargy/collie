@@ -1,5 +1,6 @@
 // The fourth page: what the person keeps saying to Claude, and whether the rules that came of it hold.
 
+import type { ExamLine } from "../examLines.ts";
 import type { HeldLine, LessonLine, SaidLine } from "../lessonLines.ts";
 import type { Pane } from "../pane.ts";
 import { icon } from "./icons.ts";
@@ -9,7 +10,7 @@ import { fold, isUnfolded, send } from "./state.ts";
 const MAKE = { rule: "Make it a rule", check: "Make it a check" } as const;
 const make = (how: "rule" | "check", id: string) => () => send({ do: how === "rule" ? "makeRule" : "makeCheck", id });
 
-export function lessonsPage({ lessons }: Pane): Child[] {
+export function lessonsPage({ exam, lessons }: Pane): Child[] {
   const { lead, about, isReading, said, held, refused } = lessons;
   return [
     el("section", { class: "day" }, el("p", {}, lead), el("p", { class: "sum" }, about, !isReading && " ", !isReading && button("findLessons", "act", () => send({ do: "findLessons" }), "Look now"))),
@@ -17,7 +18,14 @@ export function lessonsPage({ lessons }: Pane): Child[] {
     ...(held.length ? [el("h2", { class: "label" }, "Do your rules hold?"), ...held.flatMap(heldRow)] : []),
     (said.length > 0 || held.length > 0) && el("p", { class: "hint" }, "A rule is a sentence that Claude reads. A check is a small program that stops it."),
     ...(refused.length ? folder("refused", "Not a rule", String(refused.length), () => refused.map(refusedRow), "label") : []),
+    el("h2", { class: "label" }, "Exam for a new skill"),
+    ...examRow(exam),
   ];
+}
+
+function examRow({ text, isThere }: ExamLine): Child[] {
+  const [open, create] = [() => send({ do: "showExam" }), () => send({ do: "newExam" })];
+  return [el("section", { class: "lesson exam" }, el("p", { class: "source" }, text), el("div", { class: "actions" }, isThere && action("exam:open", "Open", open), action("exam:new", isThere ? "Try another skill…" : "Try a new skill…", create)))];
 }
 
 function saidRow({ id, said, often, where, becomes, ways, times }: LessonLine): Child[] {

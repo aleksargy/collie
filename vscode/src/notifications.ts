@@ -76,6 +76,13 @@ export class Notifications {
     await this.say(row, "finished", windows.all().some((w) => w.focused));
   }
 
+  /** Collie itself is done with something. */
+  async sayDone(title: string, text: string, show: () => void): Promise<void> {
+    const go = "Show Me";
+    void inform(`${title}: ${text}`, go).then((choice) => choice === go && show());
+    if (!this.collie.windows.all().some((w) => w.focused) && this.collie.settings.systemNotifications) await this.sayOnMac(title, text);
+  }
+
   /** `when` is for one that it says again. */
   private async say(row: Row, kind: EventKind, vscodeInFront: boolean, when = ""): Promise<void> {
     const { answers, asks, chats, navigation, settings, shared } = this.collie;

@@ -5,6 +5,7 @@ import * as fs from "node:fs";
 import * as vscode from "vscode";
 import type { Theme } from "./themes.ts";
 import { conversationIn } from "./transcripts.ts";
+import { foldersOf, pageHtml } from "./webPage.ts";
 
 export interface Chat {
   /** Of its row. */
@@ -93,28 +94,14 @@ export class Reading implements vscode.Disposable {
   }
 
   private open(title: string): vscode.WebviewPanel {
-    const [media, dist] = ["media", "dist"].map((dir) => vscode.Uri.joinPath(this.around.extension, dir)) as [vscode.Uri, vscode.Uri];
-    const tab = vscode.window.createWebviewPanel("collie.reading", title, vscode.ViewColumn.One, { enableScripts: true, enableFindWidget: true, retainContextWhenHidden: true, localResourceRoots: [media, dist] });
+    const tab = vscode.window.createWebviewPanel("collie.reading", title, vscode.ViewColumn.One, { enableScripts: true, enableFindWidget: true, retainContextWhenHidden: true, localResourceRoots: foldersOf(this.around.extension) });
     const { webview } = tab;
     webview.onDidReceiveMessage(() => this.draw());
     tab.onDidDispose(() => {
       if (this.tab === tab) this.forget();
     });
-    const file = (dir: vscode.Uri, name: string) => String(webview.asWebviewUri(vscode.Uri.joinPath(dir, name)));
-    // What was said can hold any HTML. It can't run anything, load anything or send anything.
-    const allow = `default-src 'none'; base-uri 'none'; form-action 'none'; style-src ${webview.cspSource}; script-src ${webview.cspSource}`;
-    webview.html = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="${allow}">
-<meta name="viewport" content="width=device-width">
-<link rel="stylesheet" href="${file(media, "themes.css")}">
-<link rel="stylesheet" href="${file(media, "reading.css")}">
-<title>Collie</title>
-</head>
-<body data-theme="${this.around.theme()}"><script src="${file(dist, "reading.js")}"></script></body>
-</html>`;
+    // What was said can hold any HTML.
+    webview.html = pageHtml(webview, this.around.extension, "reading", this.around.theme());
     return tab;
   }
 }

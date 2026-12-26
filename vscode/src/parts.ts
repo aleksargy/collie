@@ -8,6 +8,7 @@ import type { ChatPane } from "./chatPane.ts";
 import type { Chats } from "./chats.ts";
 import type { ClaudeCode } from "./claudeCode.ts";
 import type { ContainerAgents } from "./containers.ts";
+import type { Exams } from "./exams.ts";
 import type { GroupDialogs } from "./groupDialogs.ts";
 import type { Handoffs } from "./handoffs.ts";
 import type { Inspection } from "./inspection.ts";
@@ -66,6 +67,8 @@ export interface Parts {
   readonly times: Times;
   /** What the person keeps saying, and the rules that came of it. */
   readonly lessons: Lessons;
+  /** Tries a new skill before it takes the place of an old one. */
+  readonly exams: Exams;
   /** What the chats ask. */
   readonly asks: Asks;
   readonly answers: Answers;

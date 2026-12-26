@@ -1,8 +1,9 @@
 // Runs inside Collie's pane. It draws what Collie sends, and sends back what was clicked. The pages are in page/.
 
 import { accentOf } from "./accent.ts";
+import { turnsOf } from "./inbox.ts";
 import { box, openBox, updateBox } from "./page/box.ts";
-import { focusFirst, inboxPage, onInboxKey, turnsOf } from "./page/inbox.ts";
+import { focusFirst, inboxPage, onInboxKey } from "./page/inbox.ts";
 import { lessonsPage } from "./page/lessons.ts";
 import { linesPage } from "./page/lines.ts";
 import { notesPage } from "./page/notes.ts";
