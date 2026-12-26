@@ -34,7 +34,7 @@ state.draw = () => {
   // Drawing again would close a menu that is open, and take away what is just being clicked.
   if (isPressed || document.activeElement?.matches("main select") || document.querySelector(".menu")) return;
   // The box draws itself.
-  const now = JSON.stringify([drawing, kept.page, kept.turned, kept.notesOf]);
+  const now = JSON.stringify([drawing, kept.page, kept.turned, kept.notesOf, kept.sendsBack]);
   if (now === drawn) return;
   drawn = now;
   const { pane, theme } = drawing;

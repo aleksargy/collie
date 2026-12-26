@@ -233,6 +233,13 @@ export class Stage {
     return { command: [one.startOf(root), claude], ...(way.is === "ready" ? { container: way.entrance.container } : {}) };
   }
 
+  /** Whether a chat can start there without a question to the person, and without starting a container. */
+  async isReadyFor(root: string): Promise<boolean> {
+    if (!this.isHere || !this.collie.one.isTrusted(root) || this.ways.isDown(root)) return false;
+    const { is } = await this.ways.find(root);
+    return is === "here" || is === "ready";
+  }
+
   // Dev containers
 
   /** What to run for Claude Code in a terminal, if the project is in a container. */

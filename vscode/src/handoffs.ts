@@ -7,21 +7,14 @@ import { complain, inform } from "./messages.ts";
 import type { Parts } from "./parts.ts";
 import { projectOf } from "./projects.ts";
 import type { Row } from "./rows.ts";
-import type { End } from "./runs.ts";
+import { readerArgs, type End } from "./runs.ts";
 import { SharedMap } from "./sharedMap.ts";
-import { fixText, NOTES_SCHEMA, nextStage, readNotes, reviewText, type Handoff, type Past } from "./steps.ts";
+import { fixText, NOTES_SCHEMA, nextStage, readNotes, reviewText, type Handoff, type Note, type Past } from "./steps.ts";
 import { conversationIn } from "./transcripts.ts";
 
 const KEEP_MS = 30 * 24 * 60 * 60_000;
 /** The ways to work that Claude Code's extension can start a chat with, besides asking for everything. */
 const MODES = ["acceptEdits", "plan", "auto", "dontAsk"];
-/** The reviewer reads, and changes nothing. What isn't here is denied without a question. */
-const REVIEWER = [
-  "--permission-mode=dontAsk",
-  "--allowedTools", "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*)",
-  "--disallowedTools", "Edit,Write,NotebookEdit",
-  "--json-schema", NOTES_SCHEMA,
-]; // prettier-ignore
 /** Of what the person said in a chat, so much goes to the one that reviews it. */
 const LAST_WORDS = 5;
 
@@ -49,12 +42,12 @@ export class Handoffs {
 
   // Chats that Collie runs
 
-  /** A new chat. False if it couldn't start, and then the person knows why. */
-  async start(root: string, text: string): Promise<boolean> {
-    return (await this.run(root, text)) !== undefined;
+  /** A new chat. Undefined if it couldn't start, and then the person knows why. */
+  start(root: string, text: string): Promise<string | undefined> {
+    return this.run(root, text);
   }
 
-  /** Undefined if it couldn't start. `chat` is one that goes on. */
+  /** `chat` is one that goes on. */
   private async run(root: string, text: string, chat?: { session: string; title: string }): Promise<string | undefined> {
     const { runs, stage } = this.collie;
     const where = await stage.commandFor(root);
@@ -145,7 +138,7 @@ export class Handoffs {
     if (!where) return this.enter(session, "done");
     const task = conversationIn(chats.transcriptOf(entry.agent) ?? chats.fileOf(root, session), 200).filter((s) => s.who === "person").map((s) => s.text);
     const files = changes.map((c) => ({ file: path.relative(root, c.file), done: c.count }));
-    const run = runs.start(where.command, { root, text: reviewText(task.slice(-LAST_WORDS), files), reviews: session, title: `Review: ${title}`, container: where.container, args: REVIEWER });
+    const run = runs.start(where.command, { root, text: reviewText(task.slice(-LAST_WORDS), files), reviews: session, title: `Review: ${title}`, container: where.container, args: readerArgs(NOTES_SCHEMA) });
     this.enter(session, "review", { reviewer: { window: process.pid, session: run.session } });
     const { answer, problem, isStopped } = await run.ended;
 
@@ -161,6 +154,13 @@ export class Handoffs {
     // As long as nobody has the chat open, it can go on by itself.
     if (notes.length && now.entry.agent.pid === undefined && (await this.handOver(session))) return;
     await notifications.sayReviewed(now);
+  }
+
+  /** The notes that the chat doesn't have yet. From now on they are no longer waiting for it. */
+  takeNotes(session: string): Note[] {
+    const { notes = [] } = this.of(session) ?? {};
+    if (notes.length) this.enter(session, "done");
+    return notes;
   }
 
   /** Gives the notes of the review to the chat that built it. */

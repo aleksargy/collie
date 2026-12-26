@@ -98,7 +98,7 @@ export class PopOut implements vscode.Disposable {
   }
 
   private item(row: Row): Item {
-    const { answers, asks, changedFiles, chats, navigation, work } = this.collie;
+    const { answers, asks, changedFiles, inspection, navigation, work } = this.collie;
     const { bucket, entry, project, title, key, root } = row;
     const session = entry.agent.sessionId ?? "";
     const ask = bucket === "needs" ? asks.of(session)?.ask : undefined;
@@ -109,7 +109,7 @@ export class PopOut implements vscode.Disposable {
       ...(done ? ([[icon("diff-multiple"), "Show What It Changed", async () => {
         const author = await changedFiles.authorOf(root, nameOf(entry.agent));
         if (author && (await navigation.go(root))) await changedFiles.show(author);
-      }], [icon("check-all"), "Accept", () => chats.see([row])]] as [vscode.ThemeIcon, string, () => unknown][]) : []),
+      }], [icon("check-all"), "Accept", () => inspection.accept(row)]] as [vscode.ThemeIcon, string, () => unknown][]) : []),
     ]; // prettier-ignore
     const isFailed = bucket === "finished" && entry.failed;
     return {

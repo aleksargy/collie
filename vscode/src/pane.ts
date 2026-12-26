@@ -6,10 +6,13 @@ import type { Ask } from "./asks.ts";
 import { groupOf, type Groups } from "./groups.ts";
 import type { Panes } from "./shared.ts";
 import type { Bucket } from "./ledger.ts";
+import type { Findings } from "./inspection.ts";
 import type { PlanLine } from "./limits.ts";
 import { idOf, type Note } from "./notes.ts";
+import { placeOf, sayPoint, sourceOf, type Point, type PointKind } from "./points.ts";
 import type { Folder } from "./projectFolders.ts";
 import { projectOf } from "./projects.ts";
+import type { Proof, Reason } from "./proof.ts";
 import { ago, sortRows, type Row } from "./rows.ts";
 import { stepOf, type Handoff, type Past } from "./steps.ts";
 import type { Theme } from "./themes.ts";
@@ -38,6 +41,12 @@ export interface Chat {
   done?: Done;
   /** What a fresh chat found: how many notes, and whether the chat has them. */
   review?: { notes: number; isHandedOver: boolean };
+  /** What is known for certain about it, now that it is done. */
+  proofs?: Proof[];
+  /** How Claude itself puts it. */
+  says?: string;
+  /** How much of what the person asked for isn't there. */
+  missing?: number;
   past: PastLine[];
   /** Claude is done, and Collie still knows enough about it. */
   canReview?: boolean;
@@ -62,6 +71,20 @@ export interface PastLine {
 export interface Clash {
   chats: string[];
   files: string[];
+}
+
+/** Something that was found, and that nobody has settled. */
+export interface PointLine {
+  id: string;
+  root: string;
+  kind: PointKind;
+  text: string;
+  /** The project, and the chat that it is from. */
+  source: string;
+  /** Where it is in the project. Empty if it isn't about one place. */
+  place: string;
+  /** Why the person leaves it. */
+  why?: string;
 }
 
 /** A chat that isn't running any more. */
@@ -111,6 +134,11 @@ export interface Pane {
   archiveAfter: number;
   /** The chats that are at work, wait or have finished in projects that aren't listed. */
   elsewhere: Chat[];
+  /** What was found and never settled, the newest first, and what the person left on purpose. */
+  points: PointLine[];
+  left: PointLine[];
+  /** Whether a fresh chat compares finished work with what the person asked for. */
+  comparesWork: boolean;
   systemNotifications: boolean;
   isMac: boolean;
   panes: Panes;
@@ -130,13 +158,16 @@ export type PageName = "Projects" | "Inbox" | "Lines" | "Notes" | "Settings";
 /** What the page tells Collie: what was clicked. */
 export type Click =
   | { do: "ready" | "setUp" | "pickProjects" | "newGroup" | "allSettings" | "testNotification" | "startOver" | "trust" }
-  | { do: "open" | "seen" | "chatChanges" | "review" | "stop" | "handOver" | "choose" | "sendBack"; root: string; name: string }
+  | { do: "open" | "seen" | "chatChanges" | "review" | "stop" | "handOver" | "choose" | "check" | "runTests" | "sendMissing"; root: string; name: string }
+  | { do: "sendBack"; root: string; name: string; why?: Reason | undefined }
+  /** About a point that nobody has settled. */
+  | { do: "settle" | "leave" | "takeBack" | "showPoint"; root: string; id: string }
   | { do: "start"; root: string; text: string }
   | { do: "planReview"; root: string; name: string; on: boolean }
   /** `object` is what the person saw, so that a yes is never one to something else. */
   | { do: "reply"; name: string; object: string; yes: boolean }
   | { do: "compare"; root: string; chats: string[]; file: string }
-  | { do: "asksPlan" | "hasLine"; value: boolean }
+  | { do: "asksPlan" | "hasLine" | "comparesWork"; value: boolean }
   | { do: "archive"; root: string; name: string; on: boolean }
   | { do: "archiveAfter"; days: number }
   | { do: "add" | "go" | "newChat" | "openAlone" | "moveToGroup" | "takeOff"; root: string }
@@ -167,6 +198,7 @@ export interface About {
   ask?: Ask | undefined;
   handoff?: Handoff | undefined;
   done?: Done | undefined;
+  findings?: Findings | undefined;
   /** The file it worked on last. */
   file?: string | undefined;
   isOnShow: boolean;
@@ -174,7 +206,9 @@ export interface About {
   canStop?: boolean;
 }
 
-export interface Facts extends Omit<Pane, "sections" | "elsewhere"> {
+export interface Facts extends Omit<Pane, "sections" | "elsewhere" | "points" | "left"> {
+  points: [string, Point][];
+  left: [string, Point][];
   /** `key` is that of a row. An old chat has none. */
   aboutOf: (session: string | undefined, key?: string) => About;
   overlaps: Overlap[];
@@ -207,7 +241,7 @@ export function listedProjects(chosen: string[], groups: Groups): string[] {
 }
 
 export function paneOf(facts: Facts): Pane {
-  const { groups, chosen, archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, hasLine, plan } = facts;
+  const { groups, chosen, archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasLine, plan } = facts;
   const rows = sortRows([...facts.rows]);
   const roots = listedProjects(chosen, groups);
   const projects = roots.map((root) => projectFor(facts, rows, root)).sort((a, b) => a.name.localeCompare(b.name));
@@ -218,8 +252,19 @@ export function paneOf(facts: Facts): Pane {
   return {
     sections: sections.filter((s) => s.projects.length),
     elsewhere: sortRows([...facts.elsewhere]).map((r) => chatOf(facts, r)),
-    archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, hasLine, plan,
+    points: pointsOf(facts.points, roots), left: pointsOf(facts.left, roots),
+    archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasLine, plan,
   }; // prettier-ignore
+}
+
+/** Nobody reads further than this. */
+const MOST_POINTS = 50;
+
+function pointsOf(points: [string, Point][], roots: string[]): PointLine[] {
+  return points.filter(([, p]) => roots.includes(p.root)).slice(0, MOST_POINTS).map(([id, p]) => {
+    const { root, kind, settled } = p;
+    return { id, root, kind, text: sayPoint(p), source: `${projectOf(root).name} · ${sourceOf(p)}`, place: placeOf(p), ...(settled?.why ? { why: settled.why } : {}) };
+  });
 }
 
 function projectFor(facts: Facts, rows: Row[], root: string): Project {
@@ -258,7 +303,7 @@ function notesOf({ notes }: Facts, root: string): NoteLine[] {
 function chatOf(facts: Facts, r: Row): Chat {
   const { agent, failed } = r.entry;
   const about = facts.aboutOf(agent.sessionId, r.key);
-  const { ask, handoff, done, isOnShow } = about;
+  const { ask, findings, handoff, done, isOnShow } = about;
   const step = stepOf(handoff);
   const reviewed = handoff?.past.findLast((p) => p.what === "reviewed");
   const isAtWork = r.bucket === "needs" || r.bucket === "working";
@@ -277,6 +322,7 @@ function chatOf(facts: Facts, r: Row): Chat {
     ...(step === undefined ? {} : { step }),
     ...(r.bucket === "needs" && ask ? { ask: { kind: ask.kind, verb: ask.verb, object: ask.object, isWhole: ask.isWhole } } : {}),
     ...(done ? { done } : {}),
+    ...(r.bucket === "finished" && findings ? { proofs: findings.proofs, says: findings.says, missing: findings.missing.length } : {}),
     ...(reviewed && handoff!.now !== "review" ? { review: { notes: reviewed.notes ?? 0, isHandedOver: !handoff!.notes } } : {}),
     ...(isOnShow ? { isOnShow } : {}),
   }; // prettier-ignore

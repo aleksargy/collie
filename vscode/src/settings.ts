@@ -85,6 +85,15 @@ export class Settings {
     return this.set("planUsage", on);
   }
 
+  /** Whether a fresh chat compares finished work with what the person asked for. */
+  get comparesWork(): boolean {
+    return this.all.get("compareWork", true);
+  }
+
+  setComparesWork(on: boolean): Promise<void> {
+    return this.set("compareWork", on);
+  }
+
   /** Whether the box for a new chat is always there, at the bottom of Collie's panel. */
   get hasLine(): boolean {
     return this.all.get("alwaysShowBox", false);

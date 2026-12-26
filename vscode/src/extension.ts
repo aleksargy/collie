@@ -13,6 +13,7 @@ import { Comments } from "./comments.ts";
 import { ContainerAgents, findDocker } from "./containers.ts";
 import { GroupDialogs } from "./groupDialogs.ts";
 import { Handoffs } from "./handoffs.ts";
+import { Inspection } from "./inspection.ts";
 import { RoomForFiles } from "./layout.ts";
 import { complain } from "./messages.ts";
 import { Meter } from "./meter.ts";
@@ -90,6 +91,7 @@ class Collie implements vscode.Disposable, Parts {
   readonly work = new Work();
   readonly runs: Runs;
   readonly handoffs: Handoffs;
+  readonly inspection: Inspection;
   readonly asks = new Asks((problem) => this.log.warn(`Questions: ${problem}`));
   readonly answers: Answers;
   readonly meter: Meter;
@@ -136,6 +138,7 @@ class Collie implements vscode.Disposable, Parts {
     this.terminals = new Terminals(this);
     this.openFiles = new OpenFiles(this);
     this.handoffs = new Handoffs(this);
+    this.inspection = new Inspection(this);
     this.answers = new Answers(this);
     this.meter = new Meter(this);
     this.chats = new Chats(this);
@@ -310,6 +313,7 @@ class Collie implements vscode.Disposable, Parts {
     const now = Date.now();
     await this.work.look(all.filter((r) => r.bucket !== "quiet" || now - r.at < HISTORY_MS));
     await this.handoffs.follow();
+    await this.inspection.look();
   }
 
   lookAgain(): void {
@@ -409,12 +413,13 @@ class Collie implements vscode.Disposable, Parts {
 
   /** `key` is that of the chat's row, if it has one. */
   private aboutOf(session: string | undefined, key?: string): About {
-    const { asks, chatPane, chats, handoffs, stage, work } = this;
+    const { asks, chatPane, chats, handoffs, inspection, stage, work } = this;
     const row = key === undefined ? undefined : chats.known.find((r) => r.key === key);
     return {
       ask: asks.of(session)?.ask,
       handoff: handoffs.of(session),
       done: key === undefined ? undefined : work.doneBy(key),
+      findings: row && inspection.of(row),
       file: row && work.lastFile(row.key, row.root),
       canStop: handoffs.atWorkFor(session) !== undefined,
       isOnShow: key === undefined ? stage.isHere && session !== undefined && chatPane.session === session : chatPane.onShow.key === key,
@@ -437,6 +442,9 @@ class Collie implements vscode.Disposable, Parts {
         overlaps: this.work.overlaps,
         plan: this.meter.plan(),
         asksPlan: settings.asksPlan,
+        points: this.inspection.open(),
+        left: this.inspection.left,
+        comparesWork: settings.comparesWork,
         hasLine: settings.hasLine,
         rows: chats.rows,
         archived: chats.archived,

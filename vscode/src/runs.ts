@@ -59,6 +59,14 @@ export interface End {
 
 const ALWAYS = ["--output-format", "stream-json", "--verbose", "--input-format", "stream-json", "--setting-sources=user,project,local"];
 
+/** For a chat that reads, changes nothing, and gives its answer in the form of `schema`. What isn't here is denied without a question. */
+export const readerArgs = (schema: string) => [
+  "--permission-mode=dontAsk",
+  "--allowedTools", "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*)",
+  "--disallowedTools", "Edit,Write,NotebookEdit",
+  "--json-schema", schema,
+]; // prettier-ignore
+
 /** Claude Code keeps a copy of each file before it changes it. It has to be asked to when no person is there. */
 const COPIES = { CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING: "true" };
 

@@ -30,6 +30,9 @@ export function settingsPage(pane: Pane): Child[] {
     el("h2", {}, "Tell me when a chat is done or needs me"),
     ...projects.map((p) => el("div", { class: "row" }, span("what", p.name), select(`notify:${p.root}`, `Notifications from ${p.name}`, NOTIFY, p.notify, (value) => send({ do: "notify", root: p.root, value: value as Notify })))),
     pane.isMac && el("div", { class: "row" }, choice("checkbox", "system", pane.systemNotifications, "Also on the Mac, while I'm in another app", (on) => send({ do: "systemNotifications", value: on })), pane.systemNotifications && button("test", "act end", () => send({ do: "testNotification" }), "Test")),
+    el("h2", {}, "When a chat is done"),
+    el("div", { class: "row" }, choice("checkbox", "comparesWork", pane.comparesWork, "Compare it with what I asked for", (on) => send({ do: "comparesWork", value: on }))),
+    el("p", { class: "hint" }, "A fresh chat does that, unless you have looked first. It can only read. That uses a little of your plan, and stops once 80% is used."),
     el("h2", {}, "Claude plan"),
     el("div", { class: "row" }, choice("checkbox", "asksPlan", pane.asksPlan, "Show how much of it is used", (on) => send({ do: "asksPlan", value: on }))),
     el("p", { class: "hint" }, "Collie asks Claude Code every few minutes while its panel is open, and Claude Code asks Anthropic, as with /usage."),
@@ -77,6 +80,6 @@ function keys(isMac: boolean): HTMLElement[] {
       ["Terminal", [ctrl!, "`"]],
     ),
     ...part("In the box for a new chat", ["Start it", ["⏎"]], ["A new line", [shift!, "⏎"]], ["What you wrote last", ["↑"]], ["Close it, and keep what is in it", ["Esc"]]),
-    ...part("In the Inbox", ["Next and previous", ["↓"], ["↑"]], ["Allow or answer", ["⏎"]], ["Deny", ["D"]], ["Accept, comment, send back", ["A"], ["C"], ["S"]], ["Open the chat", ["O"]]),
+    ...part("In the Inbox", ["Next and previous", ["↓"], ["↑"]], ["Allow or answer", ["⏎"]], ["Deny", ["D"]], ["Accept, comment, send back", ["A"], ["C"], ["S"]], ["Run the tests", ["T"]], ["Open the chat", ["O"]]),
   ];
 }

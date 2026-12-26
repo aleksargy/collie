@@ -137,6 +137,7 @@ export function chatItems({ root, name, state: how, canReview, canStop, isReview
     canStop === true && ["Stop Claude", () => send({ do: "stop", root, name })],
     canReview === true && [review ? "Review it again" : "Have a fresh chat review it", () => send({ do: "review", root, name })],
     isReviewPlanned !== undefined && [isReviewPlanned ? "Don't review it after all" : "Review it when it's done", () => send({ do: "planReview", root, name, on: !isReviewPlanned })],
+    isDone && ["Compare it with what I asked for", () => send({ do: "check", root, name })],
     isDone && ["Send it back…", () => send({ do: "sendBack", root, name })],
     isDone && ["Mark as seen", () => send({ do: "seen", root, name })],
     isArchived !== undefined && how !== "working" && how !== "needs" && [isArchived ? "Take out of the archive" : "Archive", () => send({ do: "archive", root, name, on: !isArchived })],

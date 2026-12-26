@@ -8,6 +8,7 @@ All your projects and their Claude Code chats in one VS Code window. Start a cha
 - **Start a chat from where you are.** Click the **+** beside a project and write what Claude should do. The chat starts in that project, and you stay in yours.
 - **Answer without going there.** When a chat asks for a permission, **Allow** and **Deny** are right under it. When it has a question, you choose the answer from a list.
 - **An inbox.** Everything that is your turn, in all projects: what waits for an answer, and what is ready for you to look at.
+- **Proof beside what Claude says.** Did the tests run after the last change, and did they pass? Is all there that you asked for? And what Claude found but never settled stays on a list until you say that it's fine.
 - **Build, review, fix.** Choose **Review it when it's done** for a chat, and a fresh one looks at the work then. The first chat fixes what that found.
 - **How much of your plan is used.** One line under the list, such as "Plan: 62% used, resets at 21:00". It stands out once little is left.
 - **Everything else belongs to the project you clicked.** Its files, Source Control, open tabs, chat and terminal take the place of the last project's. The chats in the other projects keep working, and when you come back, everything is as you left it.
@@ -17,7 +18,7 @@ All your projects and their Claude Code chats in one VS Code window. Start a cha
 - **Comment on a change.** Click a line in a diff and write what you think of it. It goes to the chat that made the change.
 - **What Claude wrote down.** The Notes tab lists the notes that Claude keeps in each project, for you to read, correct or delete.
 
-![The Inbox with two chats that wait for an answer and three to look at, and the Lines tab with a line for each chat, a side line for the review, and older chats in grey](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-pages.png)
+![The Inbox with two chats that wait for an answer and three to look at, each with what is proven about it, and the Lines tab with a line for each chat, a side line for the review, and older chats in grey](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-pages.png)
 
 ## Install
 
@@ -48,6 +49,9 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | Say yes or no to what a chat wants to do | Click **Allow** or **Deny** under it. In the **Inbox**, press `Enter` or `D` |
 | Stop a chat that you started from Collie | Right-click it and choose **Stop Claude** |
 | Look at what is done | Go through the **Inbox**: **Accept**, **Comment** or **Send back** |
+| Know what a chat ran, and what it printed | Click **Show** under it in the **Inbox** |
+| Have a chat's work compared with what you asked for | That happens by itself. To ask for it, right-click the chat and choose **Compare it with what I asked for** |
+| Settle what was found and left | In the **Inbox**, below **Found, but never settled**: **Fix** or **Leave…** |
 | See what changed in a project | Look at **Source Control**, below the files |
 | See what one chat changed | Right-click it and choose **Show what it changed** |
 | Comment on a change | Point at a line in a diff and click the **+** beside its number. Write something and click **Add to Chat** |
@@ -96,9 +100,30 @@ It has everything that is your turn, whichever project it is in. `↑` and `↓`
 
 - **Accept** says that you have seen it. It doesn't commit anything.
 - **Comment** opens the changes of the chat, where you can [comment on a line](#comment-on-a-change).
-- **Send back** asks what should be different, and gives that to the chat. If the chat is open in Claude Code's chat, your text goes into its box, and you send it.
+- **Send back** asks what was wrong, such as **Half done** or **Too long**, and you can add to it. That goes to the chat. If the chat is open in Claude Code's chat, your text goes into its box, and you send it.
 
 The number on the tab counts what waits for you and what is ready. The number on Collie's icon only counts the chats that need an answer.
+
+### Proof
+
+Claude says that it is done, and most of the time that is true. Under each chat in the Inbox that has changed something is what is known for certain:
+
+- **Whether tests ran after the last change,** and whether they passed. Collie reads that from what Claude Code wrote down, not from what Claude says about it. The same goes for type checks, lint and builds. **Show** has the command and the end of what it printed. If no test ran, **Run the tests** tells the chat to do that. Projects without tests have no such line, and neither have chats that only changed texts.
+- **Whether a fresh chat reviewed it,** what came of its notes, and whether the work changed again after that.
+- **Whether all is there that you asked for.** A fresh chat reads what you wrote and looks in the code. It can only read. If something isn't there, **Send back what's missing** says so to the first chat.
+
+![Three chats that are done. One has the line "Tests, review and all that you asked for", and another one "No test ran in this chat" with the button Run the tests. Below them, two things that were found but never settled, with the buttons Fix and Leave](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-proof.png)
+
+If all of it is fine, that is one line. The comparison starts by itself when a chat is done, but not if you have looked at the chat before, and not from 80% of your plan on. It uses some of your plan. To turn it off, click the gear and look under **When a chat is done**. You can still ask for it with a right-click on the chat.
+
+### Found, but never settled
+
+Below the chats, the Inbox lists what was found and then forgotten: a note of a review that you accepted the work without, a problem that Claude named in passing ("I left that for later"), a TODO that a chat wrote, and a test that it turned off. Each says which project and which chat it is from, and a click opens the place in the code.
+
+- **Fix** gives it to the chat that it is from, or to a new one if that is long over. If it turns out that it isn't settled, it is back on the list.
+- **Leave…** asks why that is fine, and you can leave the answer empty. It is under **Left on purpose** then, with **Take back**.
+
+A TODO goes off the list by itself once its line is gone from the file, and so does a test that is on again. Collie only lists what chats leave from this version on, and nothing that was in your code before.
 
 ### Build, review, fix
 
@@ -255,12 +280,13 @@ Chats on SSH hosts and in Codespaces aren't listed.
 
 Every 3 seconds, or every 15 while VS Code isn't in front and no chat works or waits, Collie runs `claude agents --json --all`, which is [Claude Code's supported way](https://code.claude.com/docs/en/agent-view.md#read-session-state-from-a-script) to read what its sessions are doing. Several VS Code windows share one reading, and only the window in front shows the notification.
 
-Collie itself sends nothing anywhere. What goes to Anthropic, Claude Code sends: the chats you start, the reviews you ask for, and the question how much of your plan is used.
+Collie itself sends nothing anywhere. What goes to Anthropic, Claude Code sends: the chats you start, the reviews you ask for, the comparisons with what you asked for, and the question how much of your plan is used.
 
 Some things rest on more than that command:
 
 - **Titles.** A new chat is called something like `my-app-3f` until Claude Code gives it a title. Until then Collie shows your first message, which it reads from the transcript. That format is internal to Claude Code. If it changes, you see `my-app-3f` again. Collie also reads there whether a chat failed or was stopped. If that changes, those count as finished.
 - **What an agent changed.** Collie reads the edits from the transcript, and the earlier version of a file from the copy Claude Code keeps for [rewinding](https://code.claude.com/docs/en/checkpointing). There is no such copy for a subagent's edits, so there it takes the last commit from before the edit. If git doesn't know the file, Collie says that it can't show what changed. The formats are internal to Claude Code. If they change, Collie says that the chat left no changed files.
+- **What a chat ran.** Collie reads the commands and what they printed from the transcript, and tells tests from other commands by their name, such as `npm test`, `pytest` or `make check`. It says that it can't tell how a check went if neither the exit code nor what was printed says so. If the format changes, or your tests have a name that Collie doesn't know, it says that no test ran.
 - **Where notes are.** Claude Code documents the folder and `MEMORY.md`. The name it gives a project's folder isn't documented. If that changes, notes don't show up, except in a folder that the project's settings name.
 - **Where an agent runs.** Collie follows the agent's process up to the terminal or window that started it, with `ps`, or `/proc` in a container.
 - **Which program runs a chat outside VS Code.** Claude Code keeps a file about each of its processes, under `~/.claude/sessions`, which says that, and the chat's number on claude.ai. It isn't documented. If it changes, Collie says "another program" and has no link, and doesn't notice when VS Code cut off a chat.
@@ -338,10 +364,19 @@ Tested the same way with Collie 0.13.0:
 
 Tested the same way with Collie 0.14.0, with a stand-in for what Claude Code says about the plan: the line about the plan with a lot left, with little left, and with little left of the week; the same in the other tabs and in the list on top; turning it off and on; an answer without a plan; and an update from 0.13.0 with its Usage tab open, after which the Projects tab was there. The numbers of a real plan were last seen with 0.11.0, on the Mac. And with 0.14.1: the list without the tokens of each chat, also in a narrow pane.
 
+Tested the same way with Collie 0.15.0, with a stand-in for what the fresh chats answer:
+
+- **Tests** that passed, that failed, that ran before the last change, and that never ran, with what they printed; **Run the tests**; and the same for a chat in a dev container.
+- **The comparison:** all there, something missing and sending that back, turned off, and asked for with a right-click. The fresh chat couldn't write a file.
+- **What was wrong,** with the mouse and with the keys.
+- **Found, but never settled:** two notes of a review, a TODO, and a test that was turned off; opening the place, **Fix**, **Leave…** and **Take back**; and one that wasn't settled and came back.
+- **A panel as narrow as 270.**
+
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
 
+- Collie knows that a check ran and how it ended, not whether it checks anything useful. A test that Claude wrote so that it always passes counts as passed.
 - Collie reads every few seconds. So a question can show up a moment after the chat asks it, and two chats can have changed the same file for up to 5 seconds before the warning comes.
 - What begins and ends within 3 seconds goes by without a notification: the first answer in a new chat, an answer right after you opened an old one, or a message that fails at once.
 - If no file is open and a chat asks about a change, Claude Code opens a diff. While Collie makes room for it, one to three letters that you type at that moment can go to the terminal.
@@ -355,7 +390,8 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 to 0.14.1 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.15.0 in VS Code on a Mac
+- [ ] What a real chat finds when it compares the work with what you asked for, how often it is wrong, and how much of the plan that uses
 - [ ] What a real reviewer finds, and what the first chat makes of it
 - [ ] The room for files on a Mac, and the update from 0.8.0 there
 - [ ] Starting over on a Mac

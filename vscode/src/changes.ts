@@ -10,6 +10,7 @@ import * as path from "node:path";
 import type { Agent } from "./agents.ts";
 import { toHost, type Container } from "./containers.ts";
 import { countLines, type Count } from "./count.ts";
+import { marksIn, type Mark } from "./marks.ts";
 import { run } from "./shell.ts";
 
 export interface Change {
@@ -22,6 +23,8 @@ export interface Change {
   before?: string;
   /** How many lines. Missing when nobody knows what was in it before. */
   count?: Count;
+  /** The TODOs and turned off tests that it left in the file. */
+  marks?: Mark[];
   /** When the agent first edited it, and when it last did. */
   at: string;
   last: string;
@@ -220,8 +223,10 @@ async function compare(file: string, inner: string, before: string | null | unde
   if (after === undefined) return before == null ? undefined : { file, inner, kind: "deleted", before, count: countLines(before, "") };
   if (before === undefined) return { file, inner, kind: "edited" };
   const count = countLines(before ?? "", after);
-  if (before === null) return { file, inner, kind: "new", before: "", count };
-  return plain(before) === plain(after) ? undefined : { file, inner, kind: "edited", before, count };
+  const marks = marksIn(file, plain(before ?? ""), plain(after));
+  const more = { count, ...(marks.length ? { marks } : {}) };
+  if (before === null) return { file, inner, kind: "new", before: "", ...more };
+  return plain(before) === plain(after) ? undefined : { file, inner, kind: "edited", before, ...more };
 }
 
 const plain = (s: string) => s.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");

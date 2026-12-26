@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "All your projects and their Claude Code chats in one window: start a chat in any of them, answer what they ask, and see what they changed and how many tokens that took.",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -283,6 +283,12 @@
           "default": false,
           "scope": "application",
           "description": "Always show the box for a new chat at the bottom of Collie's panel. Otherwise it opens with a key, or with the + beside a project."
+        },
+        "collie.compareWork": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "When a chat is done and you haven't looked at it yet, have a fresh chat compare what you asked for with what is there. It can only read, and uses a little of your Claude plan. Collie leaves it out once 80% of the plan is used."
         },
         "collie.planUsage": {
           "type": "boolean",

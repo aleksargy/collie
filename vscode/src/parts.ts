@@ -10,6 +10,7 @@ import type { ClaudeCode } from "./claudeCode.ts";
 import type { ContainerAgents } from "./containers.ts";
 import type { GroupDialogs } from "./groupDialogs.ts";
 import type { Handoffs } from "./handoffs.ts";
+import type { Inspection } from "./inspection.ts";
 import type { RoomForFiles } from "./layout.ts";
 import type { Meter } from "./meter.ts";
 import type { Navigation } from "./navigation.ts";
@@ -57,6 +58,8 @@ export interface Parts {
   /** The chats that Collie runs itself. */
   readonly runs: Runs;
   readonly handoffs: Handoffs;
+  /** What the chats did, once they are done. */
+  readonly inspection: Inspection;
   /** What the chats ask. */
   readonly asks: Asks;
   readonly answers: Answers;
