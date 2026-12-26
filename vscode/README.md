@@ -32,6 +32,7 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | Start a chat in another project, and stay in yours | Click the **+** beside that one, or press `Ctrl+Shift+C` on a Mac, `Ctrl+Alt+C` elsewhere. Write what Claude should do and press `Enter` |
 | Go to another project and start a chat there | Right-click the project and choose **New chat** |
 | Have a fresh chat review the work | Right-click the chat and choose **Review it when it's done**. For one that is done already, it is **Have a fresh chat review it** |
+| See what a chat did after it was done | Look at the **Lines** tab. Chats of the last three days are there in grey |
 | Find a chat, or start one from anywhere | Press `Ctrl+Shift+J` on a Mac, or `Ctrl+Alt+J` elsewhere, or click the first button above the pane |
 | See the keys | Click the gear above the pane. They are at the top |
 | Have VS Code's bars and buttons back | Click the gear. They are under **Window** |
@@ -106,6 +107,10 @@ Right-click a chat that is at work and choose **Review it when it's done**. That
 If you have the first chat open by then, Collie doesn't write in it behind your back. The chat gets a button **Fix**, which puts the notes into its box. If nothing was changed or nothing was found, the steps end there. You choose it for each chat and each time, and **Don't review it after all** takes it back. A review uses tokens of its own. They don't count for the chat it reviews.
 
 The **Lines** tab shows this as a line for each chat, with a side line for the review.
+
+### Lines
+
+The **Lines** tab has a line for each chat that works, waits or is done, and below them, in grey, the chats that were done in the last three days, the newest first. Each says how many lines it changed, and the lines under it say whether a fresh chat reviewed it and what that found. **Changes** shows what it changed, and a click on its title opens it. So you can still see what a chat did after it left the Inbox.
 
 ### Usage
 
@@ -329,6 +334,11 @@ Tested the same way with Collie 0.12.0:
 - **Notes** in the usual folder, in one that the project's settings name, and in a running and a stopped container: listing, opening and deleting them. After an update from 0.11.0 with two shared notes, the copies were ordinary notes.
 - **Groups,** and starting over.
 
+Tested the same way with Collie 0.13.0:
+
+- **Chats of projects off the list** stay out of the Inbox and the counts.
+- **Lines** with the chats of the last days in grey, and what they changed.
+
 The automatic tests (`npm test`) pass on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
@@ -346,7 +356,7 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 and 0.13.0 in VS Code on a Mac
 - [ ] What a real reviewer finds, and what the first chat makes of it
 - [ ] The room for files on a Mac, and the update from 0.8.0 there
 - [ ] Starting over on a Mac

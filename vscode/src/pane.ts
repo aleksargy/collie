@@ -26,6 +26,8 @@ export interface Chat {
   state: Bucket | "failed";
   /** When something last happened in it, for example "4m". */
   ago: string;
+  /** The same as a time. */
+  at: number;
   tokens: number;
   /** 1 to 3 while it is built, reviewed and fixed, 4 after that. */
   step?: number;
@@ -89,6 +91,8 @@ export interface Project {
   chats: Chat[];
   /** All others, the newest first. Whether one is running makes no difference to anyone. */
   quiet: Chat[];
+  /** Those of the quiet ones that something happened in lately, for the Lines tab. */
+  history: Chat[];
   archive: Chat[];
   notes: NoteLine[];
   /** The name of the project that has this one's notes, if that is another one. */
@@ -239,6 +243,7 @@ function projectFor(facts: Facts, rows: Row[], root: string): Project {
     here: root === here,
     chats: active,
     quiet,
+    history: quiet.filter((c) => facts.now - c.at < HISTORY_MS).slice(0, MOST_HISTORY),
     archive,
     tokens: [...active, ...quiet, ...archive].reduce((n, c) => n + c.tokens, 0),
     clashes: facts.overlaps.filter((o) => o.root === root).map(({ chats, files }) => ({ chats, files })),
@@ -266,6 +271,7 @@ function chatOf(facts: Facts, r: Row): Chat {
     name: nameOf(agent), title: r.title, root: r.root, project: r.project, tokens,
     state: r.bucket === "finished" && failed ? "failed" : r.bucket,
     ago: isUnknown ? "" : ago(facts.now - r.at),
+    at: r.at,
     doing: doingOf(r, about),
     past: pastOf(handoff?.past ?? [], facts.now),
     ...(r.bucket === "finished" || r.bucket === "quiet" ? { canReview: true } : {}),
@@ -297,8 +303,8 @@ function pastOf(past: Past[], now: number): PastLine[] {
 }
 
 function oldChatOf(facts: Facts, { root, session, title, at }: OldChat, project: string): Chat {
-  const { tokens, isOnShow } = facts.aboutOf(session);
-  return { name: session, title, root, project, state: "quiet", ago: ago(facts.now - at), tokens, doing: "", past: [], ...(isOnShow ? { isOnShow } : {}) };
+  const { tokens, isOnShow, handoff } = facts.aboutOf(session);
+  return { name: session, title, root, project, state: "quiet", ago: ago(facts.now - at), at, tokens, doing: "", past: pastOf(handoff?.past ?? [], facts.now), ...(isOnShow ? { isOnShow } : {}) };
 }
 
 /** The settings are typed by hand too, so only take what they can be. */
@@ -312,6 +318,9 @@ export function readSeconds(value: unknown): number {
 }
 
 export const ARCHIVE_AFTER = 14;
+/** For so long, the Lines tab still shows a chat that is done, and how it went. */
+export const HISTORY_MS = 3 * 24 * 60 * 60_000;
+const MOST_HISTORY = 12;
 
 export function readDays(value: unknown): number {
   return typeof value === "number" && value >= 0 ? value : ARCHIVE_AFTER;
