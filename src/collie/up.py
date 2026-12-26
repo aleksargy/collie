@@ -35,6 +35,7 @@ class Report:
     started: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
     failed: list[tuple[str, str]] = field(default_factory=list)
+    waiting: list[str] = field(default_factory=list)  # agents that are up but blocked on something at startup
     agents_ready: int = 0
 
     @property
@@ -137,13 +138,17 @@ def bring_up(
         return report
 
     tabs_created_at = time.monotonic()
-    for job, error in _start_all(herdr, jobs, sleep):
-        if error is None:
+    for job, (ok, detail) in _start_all(herdr, jobs, sleep):
+        if ok and not detail:
             report.agents_ready += 1
             say(f"  ✓ {job.name} is ready ({job.kind}, pane {job.pane_id})")
+        elif ok:
+            report.agents_ready += 1
+            report.waiting.append(job.name)
+            say(f"  ◐ {job.name} is up ({job.kind}, pane {job.pane_id}) but {detail}")
         else:
-            say(f"  ✗ {job.name}: {error}")
-            report.failed.append((job.project, f"{job.name}: {error}"))
+            say(f"  ✗ {job.name}: {detail}")
+            report.failed.append((job.project, f"{job.name}: {detail}"))
 
     if tab_commands:
         wait = SHELL_GRACE_SECONDS - (time.monotonic() - tabs_created_at)
@@ -215,22 +220,31 @@ def _start_all(herdr: Herdr, jobs: list[AgentJob], sleep: Callable[[float], None
             yield futures[future], future.result()
 
 
-def _start_one(herdr: Herdr, job: AgentJob, sleep: Callable[[float], None]) -> str | None:
-    """Start one agent, retrying while its new shell is still booting. Returns an error or None."""
+def _start_one(herdr: Herdr, job: AgentJob, sleep: Callable[[float], None]) -> tuple[bool, str]:
+    """Start one agent, retrying while its new shell is still booting.
+
+    Returns (started, detail). A started agent has an empty detail, or a note when herdr
+    registered it but says it is blocked, which is what `agent_not_ready` means: the agent
+    is live under its name and waiting for someone to look at it.
+    """
     deadline = time.monotonic() + START_RETRY_SECONDS
     delay = 0.25
     while True:
         try:
             herdr.agent_start(job.name, job.kind, job.pane_id, list(job.args))
-            return None
+            return True, ""
         except HerdrError as e:
             if e.code == "agent_pane_busy" and time.monotonic() + delay < deadline:
                 sleep(delay)
                 delay = min(delay * 2, 2.0)
                 continue
+            if e.code == "agent_pane_busy":
+                return False, "its pane never became an available shell"
             if e.code == "agent_name_taken":
-                return "another live agent already has this name"
-            return e.message
+                return False, "another live agent already has this name"
+            if e.code == "agent_not_ready":
+                return True, "herdr says it is blocked at startup. Look at it in herdr."
+            return False, e.message
 
 
 def _why(e: Exception) -> str:

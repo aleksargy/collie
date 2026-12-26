@@ -2,7 +2,8 @@
 
 Every call is an argv list (never a shell string), and herdr answers in JSON:
 `{"id": ..., "result": {...}}` on stdout, or `{"error": {"code", "message"}}`
-on stderr with exit status 1. Usage errors exit with status 2.
+on stderr with exit status 1. Usage errors exit with status 2. A few commands
+that only send input to a pane print nothing at all on success.
 """
 
 from __future__ import annotations
@@ -73,6 +74,9 @@ class Herdr:
         proc = self._run(args, timeout)
         if proc.returncode != 0:
             raise _error(proc, list(args))
+        if not proc.stdout.strip():
+            # `pane run`, `pane send-text` and `pane report-metadata` succeed silently (herdr 0.9.5).
+            return {}
         try:
             data = json.loads(proc.stdout)
         except json.JSONDecodeError:

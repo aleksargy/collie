@@ -468,6 +468,8 @@ def run(cfg: Config, *, popup: bool = False, herdr: Herdr | None = None) -> None
             message = "Everything is already up."
         else:
             message = lines[0] if lines else "Nothing to bring up."
+        if report.waiting:
+            message += " Waiting for you: " + ", ".join(report.waiting) + "."
         if report.failed:
             message += " Problems: " + "; ".join(f"{p}: {why}" for p, why in report.failed)
         return message

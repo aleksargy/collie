@@ -114,6 +114,8 @@ def cmd_up(args: argparse.Namespace) -> int:
     else:
         print(f"\n🐕 {projects} up, {agents} ready.", end="")
         print(f" {len(report.skipped)} already up." if report.skipped else "")
+        if report.waiting:
+            print(f"◐ Waiting for you in herdr: {', '.join(report.waiting)}")
     if report.failed:
         print(f"✗ {plural(len(report.failed), 'problem')}:", file=sys.stderr)
         for project, why in report.failed:
