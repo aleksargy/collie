@@ -23,7 +23,7 @@ export function linesPage({ sections, day, reasons }: Pane): Child[] {
 
 function lead({ lead: text, since, worked, waited }: DayLines): HTMLElement {
   const mark = (look: string) => el("i", { class: `mark ${look}`, "aria-hidden": "true" });
-  return el("section", { class: "day" }, el("p", {}, text), el("p", { class: "sum" }, `Since ${since}, all together: `, mark("works"), `${worked} at work, `, mark("waits"), `${waited} waiting for you`));
+  return el("section", { class: "day" }, el("p", {}, text), el("p", { class: "sum" }, `Since ${since}, all together: `, mark("works"), `${worked} at work, `, mark("waits"), `${waited} waiting`));
 }
 
 /** What the bars under the chats have in common. */

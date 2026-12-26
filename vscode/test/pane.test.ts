@@ -39,6 +39,8 @@ const facts = (rows: Row[], more: Partial<Facts> = {}): Facts => ({
   times: undefined,
   reasons: [],
   reminds: false,
+  lessons: { lead: "", about: "", isReading: false, said: [], held: [], refused: [] },
+  findsLessons: true,
   hasLine: false,
   now: 100 * MIN,
   archiveAfter: 14,

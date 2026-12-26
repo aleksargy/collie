@@ -11,6 +11,7 @@ All your projects and their Claude Code chats in one VS Code window. Start a cha
 - **Proof beside what Claude says.** Did the tests run after the last change, and did they pass? Is all there that you asked for? And what Claude found but never settled stays on a list until you say that it's fine.
 - **Build, review, fix.** Choose **Review it when it's done** for a chat, and a fresh one looks at the work then. The first chat fixes what that found.
 - **Who waited for whom.** The Lines tab shows when your chats worked today and when they waited for you, what they waited for, and what would help: to allow a command for good, or to be reminded.
+- **What you keep saying becomes a rule.** The Lessons tab finds what you have told Claude again and again, such as “too long” or “did you open it?”. One click makes a rule or a check of it, and later the tab shows whether that holds.
 - **How much of your plan is used.** One line under the list, such as "Plan: 62% used, resets at 21:00". It stands out once little is left.
 - **Everything else belongs to the project you clicked.** Its files, Source Control, open tabs, chat and terminal take the place of the last project's. The chats in the other projects keep working, and when you come back, everything is as you left it.
 - **Claude Code's own chat, with room.** When you open a file, the file gets a place beside it, and when you close it, the chat has the room again. The terminal is a long bar below both. One project can have several chats at once.
@@ -36,6 +37,7 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | Have a fresh chat review the work | Right-click the chat and choose **Review it when it's done**. For one that is done already, it is **Have a fresh chat review it** |
 | See what a chat did after it was done | Look at the **Lines** tab. Chats of the last three days are there in grey |
 | See what your chats waited for, and change that | Click **What they waited for** at the top of the **Lines** tab |
+| Stop saying the same thing again and again | Open the **Lessons** tab, and click **Make it a rule** or **Make it a check** |
 | Be told again about a chat that waits | Click the gear and turn on **Once more, if I haven't looked after 10 minutes** |
 | Find a chat, or start one from anywhere | Press `Ctrl+Shift+J` on a Mac, or `Ctrl+Alt+J` elsewhere, or click the first button above the pane |
 | See the keys | Click the gear above the pane. They are at the top |
@@ -149,6 +151,22 @@ At the top, one sentence says who waited for whom today, such as "Your chats wai
 - **Questions:** what Claude asked, and what you said. **Write it down** has a new chat put your answer into the project's `CLAUDE.md`, and its change is in the Inbox like any other.
 
 Collie writes this down itself while its window is open, in its own folder on your computer, and keeps it for a week. So on the first day there is little to see.
+
+### Lessons
+
+About once a week, Claude reads what you wrote in your chats in the last 30 days, in the projects on your list, and finds what you had to say more than once. **Look now** does it at once. Claude only says which messages belong together. The quotes and the numbers are Collie's own, and a click on "5 times" shows each of those messages, with its chat.
+
+![The Lessons tab with three things that were said more than once, each with a button to make a rule or a check of it, and below them three rules: two that hold, and one that had to be said again four times](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-lessons.png)
+
+- **Make it a rule** has a new chat write one sentence into the project's `CLAUDE.md`, or into `CLAUDE.local.md` if it is only for you.
+- **Make it a check** has a new chat write a small program that stops Claude when it breaks the rule, as a [hook](https://code.claude.com/docs/en/hooks) of the project. Claude tries it out and tells you about it. Read it before you accept it: from then on, Claude Code runs it by itself.
+- **Not a rule** takes it off the list, and it doesn't come back. You find it under that name at the bottom, with **Take back**.
+
+Collie offers the one that fits, and the other one is under a right-click. If you said it in several projects, each gets a chat of its own. What those chats changed is in your Inbox like any other work.
+
+**Do your rules hold?** shows them with what happened since: whether you had to say it again, and how often a check stopped Claude. It also has rules that were in a project before, if you had to say them all the same. Where words alone don't hold a rule, there is **Make it a check**, and where a check misses something, **Mend it**. A rule that you have reworded yourself, or taken out, has **Forget it**.
+
+Claude reads your messages in a chat of its own, which can't change anything. That uses a little of your plan, and doesn't happen by itself once 80% of it is used. To turn it off, click the gear.
 
 ### How much of your plan is used
 
@@ -314,6 +332,7 @@ Some things rest on more than that command:
 - **Trust.** Claude Code asks once per window whether you trust its first folder. So Collie tells it that the empty folder is fine, asks you about each project itself, and has Claude Code write down your answer. Until you say yes, the script starts no chats in that project. How Claude Code reads and writes this isn't documented.
 - **Which window has a container open.** Collie reads the project's folder from the address VS Code gives the window. That format isn't documented. If it changes, the agents still show up, but a click can't find their window.
 
+- **What you keep saying.** Collie takes the messages that you typed from the transcripts, up to 70,000 characters, and the projects' `CLAUDE.md` files and `.claude/rules`. It checks what Claude makes of them: at least two of your messages, a quote that is really in one of them, and a rule that is really in the file. For checks, Collie counts the message that each one has to begin with, such as `[check: did-you-open-it]`, where Claude Code writes down that a hook has stopped it.
 - **What you said to a chat.** If you answer in Claude Code's chat and not in Collie, Collie reads from the transcript whether you said yes. The rule for **Always allow…** comes with the question, in the [hook](https://code.claude.com/docs/en/hooks#permissionrequest).
 
 ## What is proven
@@ -389,6 +408,8 @@ Tested the same way with Collie 0.15.0, with a stand-in for what the fresh chats
 
 Tested the same way with Collie 0.16.0, partly with an invented week of work: the sentence, the bars and the hours, also in a narrow panel; what was written down after a yes, a no and an answer in Claude Code's chat, and after a yes in Collie; **Always allow…**, **Write it down** and **Remind me**, with the second notification after a few seconds instead of 10 minutes.
 
+Tested the same way with Collie 0.17.0, with invented messages, and with the stand-in in the place of the Claude that reads them: finding the messages in old and new chats, by itself and with **Look now**; making a rule, and a check in two projects at once, which the real Claude Code then ran, and which stopped it; a rule that had to be said again, and making a check of it; **Mend it**; **Not a rule** and **Take back**; opening a chat from a quote; a panel as narrow as 270.
+
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
@@ -407,7 +428,8 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 to 0.16.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.17.0 in VS Code on a Mac
+- [ ] What a real Claude finds in real messages for the Lessons tab, and the checks that it writes
 - [ ] A whole day of real work on the Lines tab, with a lunch break and a night in it
 - [ ] What a real chat finds when it compares the work with what you asked for, how often it is wrong, and how much of the plan that uses
 - [ ] What a real reviewer finds, and what the first chat makes of it

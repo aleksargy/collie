@@ -40,7 +40,7 @@ test("offers names while someone types one, those that begin with it first", () 
 
 test("a box that says itself which project it is for takes the name off the text", () => {
   const name = (text: string) => nameAtStart(text, projects);
-  assert.deepEqual(name("@portal Hi Guys,\n\nthe login"), { root: "/p/portal", length: "@intact ".length });
+  assert.deepEqual(name("@portal Hi Guys,\n\nthe login"), { root: "/p/portal", length: "@portal ".length });
   assert.deepEqual(name("@ap retry"), { root: "/p/api-server", length: "@tg ".length });
   assert.equal(name("@portal"), undefined, "whoever types it isn't done yet");
   assert.equal(name("@shop "), undefined, "it can still be the shop app");

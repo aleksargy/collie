@@ -43,18 +43,18 @@ export class Handoffs {
   // Chats that Collie runs
 
   /** A new chat. Undefined if it couldn't start, and then the person knows why. */
-  start(root: string, text: string): Promise<string | undefined> {
-    return this.run(root, text);
+  start(root: string, text: string, title?: string): Promise<string | undefined> {
+    return this.run(root, text, undefined, title);
   }
 
   /** `chat` is one that goes on. */
-  private async run(root: string, text: string, chat?: { session: string; title: string }): Promise<string | undefined> {
+  private async run(root: string, text: string, chat?: { session: string; title: string }, title?: string): Promise<string | undefined> {
     const { runs, stage } = this.collie;
     const where = await stage.commandFor(root);
     if (!where) return undefined;
     const mode = vscode.workspace.getConfiguration("claudeCode").get<string>("initialPermissionMode", "");
     const args = ["--permission-prompt-tool=stdio", ...(MODES.includes(mode) ? [`--permission-mode=${mode}`] : [])];
-    const run = runs.start(where.command, { root, text, container: where.container, args, chat });
+    const run = runs.start(where.command, { root, text, container: where.container, args, chat, ...(title === undefined ? {} : { title }) });
     void run.ended.then((end) => this.complainAbout(root, end));
     this.collie.lookAgain();
     return run.session;

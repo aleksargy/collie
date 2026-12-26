@@ -153,7 +153,7 @@ function blocksIn(message: unknown): Block[] {
 }
 
 /** What the person said in this message. Empty if it holds something else, like the result of a tool. */
-function wordsIn(message: unknown): string {
+export function wordsIn(message: unknown): string {
   const texts = blocksIn(message).flatMap((b) => (b.type === "text" && b.text?.trim()) || []);
   // Editors put context in tags before the person's own words. Commands like /clear are in tags too.
   const own = texts.find((t) => !WRAPPED.test(t));

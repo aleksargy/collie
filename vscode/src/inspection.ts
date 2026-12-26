@@ -275,6 +275,11 @@ export class Inspection {
     return [...this.points.all].filter(([, p]) => p.settled?.how === "left").sort(([, a], [, b]) => b.settled!.at - a.settled!.at);
   }
 
+  /** What the person sent back lately, and why. */
+  get sentBack(): SentBack[] {
+    return [...this.back.all.values()];
+  }
+
   /** Takes the chat's work as it is. What a review found in it stays as a point. */
   accept(row: Row): void {
     this.keepNotes(row);

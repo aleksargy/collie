@@ -7,6 +7,7 @@ import { groupOf, type Groups } from "./groups.ts";
 import type { Panes } from "./shared.ts";
 import type { Bucket } from "./ledger.ts";
 import type { Findings } from "./inspection.ts";
+import type { LessonsPage } from "./lessonLines.ts";
 import type { PlanLine } from "./limits.ts";
 import { idOf, type Note } from "./notes.ts";
 import { placeOf, sayPoint, sourceOf, type Point, type PointKind } from "./points.ts";
@@ -149,6 +150,10 @@ export interface Pane {
   reminds: boolean;
   /** Whether a fresh chat compares finished work with what the person asked for. */
   comparesWork: boolean;
+  /** What the person keeps saying to Claude, and whether their rules hold. */
+  lessons: LessonsPage;
+  /** Whether Claude looks for that by itself. */
+  findsLessons: boolean;
   systemNotifications: boolean;
   isMac: boolean;
   panes: Panes;
@@ -163,11 +168,11 @@ export interface Pane {
   plan?: PlanLine | undefined;
 }
 
-export type PageName = "Projects" | "Inbox" | "Lines" | "Notes" | "Settings";
+export type PageName = "Projects" | "Inbox" | "Lines" | "Lessons" | "Notes" | "Settings";
 
 /** What the page tells Collie: what was clicked. */
 export type Click =
-  | { do: "ready" | "setUp" | "pickProjects" | "newGroup" | "allSettings" | "testNotification" | "startOver" | "trust" }
+  | { do: "ready" | "setUp" | "pickProjects" | "newGroup" | "allSettings" | "testNotification" | "startOver" | "trust" | "findLessons" }
   | { do: "open" | "seen" | "chatChanges" | "review" | "stop" | "handOver" | "choose" | "check" | "runTests" | "sendMissing"; root: string; name: string }
   | { do: "sendBack"; root: string; name: string; why?: Reason | undefined }
   /** About a point that nobody has settled. */
@@ -180,7 +185,9 @@ export type Click =
   /** About something that chats wait for. `question` is what one asked. */
   | { do: "allowAlways"; root: string; id: string }
   | { do: "writeDown"; root: string; question: string; task: string }
-  | { do: "asksPlan" | "hasLine" | "comparesWork" | "reminds"; value: boolean }
+  /** About something that the person keeps saying. */
+  | { do: "makeRule" | "makeCheck" | "fixCheck" | "refuseLesson" | "takeLessonBack"; id: string }
+  | { do: "asksPlan" | "hasLine" | "comparesWork" | "reminds" | "findsLessons"; value: boolean }
   | { do: "archive"; root: string; name: string; on: boolean }
   | { do: "archiveAfter"; days: number }
   | { do: "add" | "go" | "newChat" | "openAlone" | "moveToGroup" | "takeOff"; root: string }
@@ -256,7 +263,7 @@ export function listedProjects(chosen: string[], groups: Groups): string[] {
 }
 
 export function paneOf(facts: Facts): Pane {
-  const { groups, chosen, archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, day, hasLine, plan, reasons, reminds } = facts;
+  const { groups, chosen, archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, day, findsLessons, hasLine, lessons, plan, reasons, reminds } = facts;
   const rows = sortRows([...facts.rows]);
   const roots = listedProjects(chosen, groups);
   const projects = roots.map((root) => projectFor(facts, rows, root)).sort((a, b) => a.name.localeCompare(b.name));
@@ -268,7 +275,7 @@ export function paneOf(facts: Facts): Pane {
     sections: sections.filter((s) => s.projects.length),
     elsewhere: sortRows([...facts.elsewhere]).map((r) => chatOf(facts, r)),
     points: pointsOf(facts.points, roots), left: pointsOf(facts.left, roots),
-    archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasLine, plan, day, reasons, reminds,
+    archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasLine, plan, day, reasons, reminds, lessons, findsLessons,
   }; // prettier-ignore
 }
 

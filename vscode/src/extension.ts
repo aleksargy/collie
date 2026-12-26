@@ -15,6 +15,7 @@ import { GroupDialogs } from "./groupDialogs.ts";
 import { Handoffs } from "./handoffs.ts";
 import { Inspection } from "./inspection.ts";
 import { RoomForFiles } from "./layout.ts";
+import { Lessons } from "./lessons.ts";
 import { complain } from "./messages.ts";
 import { Meter } from "./meter.ts";
 import { Navigation } from "./navigation.ts";
@@ -95,6 +96,7 @@ class Collie implements vscode.Disposable, Parts {
   readonly handoffs: Handoffs;
   readonly inspection: Inspection;
   readonly times: Times;
+  readonly lessons: Lessons;
   readonly asks = new Asks((problem) => this.log.warn(`Questions: ${problem}`));
   readonly answers: Answers;
   readonly meter: Meter;
@@ -143,6 +145,7 @@ class Collie implements vscode.Disposable, Parts {
     this.handoffs = new Handoffs(this);
     this.inspection = new Inspection(this);
     this.times = new Times(this);
+    this.lessons = new Lessons(this);
     this.answers = new Answers(this);
     this.meter = new Meter(this);
     this.chats = new Chats(this);
@@ -319,6 +322,7 @@ class Collie implements vscode.Disposable, Parts {
     await this.handoffs.follow();
     await this.inspection.look();
     await this.times.look();
+    this.lessons.look();
   }
 
   lookAgain(): void {
@@ -455,6 +459,8 @@ class Collie implements vscode.Disposable, Parts {
         day: times && dayLines(times),
         reasons: this.times.reasons(),
         reminds: settings.remindAfter > 0,
+        lessons: this.lessons.page(),
+        findsLessons: settings.findsLessons,
         hasLine: settings.hasLine,
         rows: chats.rows,
         archived: chats.archived,

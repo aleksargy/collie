@@ -1,4 +1,4 @@
-// The fifth page: what Claude wrote down in one project.
+// The fifth tab: what Claude wrote down in one project.
 
 import type { NoteLine, Pane, Project } from "../pane.ts";
 import { button, el, onRightClick, select, type Child } from "./parts.ts";

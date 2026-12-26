@@ -12,6 +12,7 @@ import type { GroupDialogs } from "./groupDialogs.ts";
 import type { Handoffs } from "./handoffs.ts";
 import type { Inspection } from "./inspection.ts";
 import type { RoomForFiles } from "./layout.ts";
+import type { Lessons } from "./lessons.ts";
 import type { Meter } from "./meter.ts";
 import type { Navigation } from "./navigation.ts";
 import type { Notifications } from "./notifications.ts";
@@ -63,6 +64,8 @@ export interface Parts {
   readonly inspection: Inspection;
   /** When each chat worked, and when it waited for the person. */
   readonly times: Times;
+  /** What the person keeps saying, and the rules that came of it. */
+  readonly lessons: Lessons;
   /** What the chats ask. */
   readonly asks: Asks;
   readonly answers: Answers;

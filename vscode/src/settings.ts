@@ -106,6 +106,15 @@ export class Settings {
     return this.set("remindAfterMinutes", on ? REMIND_MIN : 0);
   }
 
+  /** Whether Claude reads once a week what the person keeps saying. */
+  get findsLessons(): boolean {
+    return this.all.get("findLessons", true);
+  }
+
+  setFindsLessons(on: boolean): Promise<void> {
+    return this.set("findLessons", on);
+  }
+
   /** Whether the box for a new chat is always there, at the bottom of Collie's panel. */
   get hasLine(): boolean {
     return this.all.get("alwaysShowBox", false);

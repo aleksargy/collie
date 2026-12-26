@@ -3,6 +3,7 @@
 import { accentOf } from "./accent.ts";
 import { box, openBox, updateBox } from "./page/box.ts";
 import { focusFirst, inboxPage, onInboxKey, turnsOf } from "./page/inbox.ts";
+import { lessonsPage } from "./page/lessons.ts";
 import { linesPage } from "./page/lines.ts";
 import { notesPage } from "./page/notes.ts";
 import { button, closeMenu, el, focus, span, type Child } from "./page/parts.ts";
@@ -12,9 +13,9 @@ import { keep, note, send, state } from "./page/state.ts";
 import type { Drawing, Order, PageName, Pane } from "./pane.ts";
 import { zoomOf, type Widths } from "./sizes.ts";
 
-const PAGES: Record<PageName, (pane: Pane) => Child[]> = { Projects: projectsPage, Inbox: inboxPage, Lines: linesPage, Notes: notesPage, Settings: settingsPage };
+const PAGES: Record<PageName, (pane: Pane) => Child[]> = { Projects: projectsPage, Inbox: inboxPage, Lines: linesPage, Lessons: lessonsPage, Notes: notesPage, Settings: settingsPage };
 /** Settings are behind the gear above. */
-const TABS: PageName[] = ["Projects", "Inbox", "Lines", "Notes"];
+const TABS: PageName[] = ["Projects", "Inbox", "Lines", "Lessons", "Notes"];
 
 // It can be a page from before an update, which isn't there any more.
 if (!(state.kept.page in PAGES)) note({ page: "Projects" });
