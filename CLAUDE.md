@@ -13,6 +13,8 @@ Work through [docs/roadmap.md](docs/roadmap.md) from the top: launcher, then das
 - Tick a box, or write "verified" in a doc, only for something you saw working against the real tool, with the date and versions. The docs are how we know what is proven. If the real tool can't run where you are, say so and leave the box alone.
 - Don't start on anything in `docs/later/`, the release steps or the known gaps, or add dependencies for them, unless asked. An unproven core is a bad base for more features.
 
+The VS Code extension in `vscode/` is separate from all of the above: TypeScript, no herdr, none of the Python code. It is the current direction. [vscode/README.md](vscode/README.md) lists what is proven and what isn't, and the same rule applies there: tick a box only for something you saw work.
+
 ## Read before you touch
 
 - `herdr.py`, `up.py`, `dash.py` or the fake herdr: [docs/herdr.md](docs/herdr.md) lists which herdr behaviour is only assumed.
@@ -25,7 +27,9 @@ Work through [docs/roadmap.md](docs/roadmap.md) from the top: launcher, then das
 
 `collie up` starts real agents and `collie init` writes into `~/.config`. For experiments, point `COLLIE_CONFIG` and `COLLIE_STATE_DIR` at throwaway paths and start with `collie up --dry-run`. The roadmap has a scratch setup.
 
-`.claude/settings.json` denies pushes to `main`, force pushes, merges and publishing, because those can't be taken back. If one is refused, don't look for another spelling. Push a branch and leave the rest to Alex.
+Alex does every push. `.claude/settings.json` denies pushes, merges and publishing. If one is refused, don't look for another spelling: commit to a branch and give Alex the command.
+
+Commits and pull requests carry Alex's name only: no Claude as author or co-author, no session link, no "Generated with" line, and no `claude/` in branch names.
 
 ## Rules, and why
 

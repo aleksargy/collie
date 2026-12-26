@@ -1,0 +1,376 @@
+{
+  "name": "collie",
+  "displayName": "Collie",
+  "description": "All your projects and their Claude Code chats in one window: start a chat in any of them, answer what they ask, and see what they changed and how many tokens that took.",
+  "version": "0.12.0",
+  "publisher": "aleksargy",
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aleksargy/collie.git",
+    "directory": "vscode"
+  },
+  "engines": {
+    "vscode": "^1.94.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "claude",
+    "agents",
+    "sessions"
+  ],
+  "icon": "media/icon.png",
+  "main": "./dist/extension.js",
+  "extensionKind": [
+    "ui",
+    "workspace"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onWebviewPanel:collie.cockpit"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "collie",
+          "title": "Collie",
+          "icon": "media/collie.svg"
+        }
+      ]
+    },
+    "views": {
+      "collie": [
+        {
+          "id": "collie.pane",
+          "name": "Collie",
+          "type": "webview",
+          "icon": "media/collie.svg",
+          "contextualTitle": "Collie",
+          "initialSize": 150
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "collie.show",
+        "title": "Show Collie",
+        "category": "Collie",
+        "icon": "$(arrow-left)"
+      },
+      {
+        "command": "collie.popOut",
+        "title": "Find a Chat…",
+        "category": "Collie",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "collie.startChat",
+        "title": "Start a Chat in Any Project…",
+        "category": "Collie"
+      },
+      {
+        "command": "collie.next",
+        "title": "Go to the Chat That Needs You",
+        "category": "Collie"
+      },
+      {
+        "command": "collie.newChat",
+        "title": "New Chat in This Project",
+        "category": "Collie"
+      },
+      {
+        "command": "collie.settings",
+        "title": "Settings and Keys",
+        "category": "Collie",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "collie.pickProjects",
+        "title": "Choose Projects…",
+        "category": "Collie"
+      },
+      {
+        "command": "collie.newGroup",
+        "title": "New Group of Projects…",
+        "category": "Collie"
+      },
+      {
+        "command": "collie.setUp",
+        "title": "Set Up the Window",
+        "category": "Collie"
+      },
+      {
+        "command": "collie.undoSetUp",
+        "title": "Put VS Code's Panes Back",
+        "category": "Collie"
+      },
+      {
+        "command": "collie.startOver",
+        "title": "Start Over…",
+        "category": "Collie"
+      },
+      {
+        "command": "collie.addComment",
+        "title": "Add to Chat",
+        "category": "Collie",
+        "enablement": "!commentIsEmpty"
+      },
+      {
+        "command": "collie.refresh",
+        "title": "Refresh",
+        "category": "Collie",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "collie.showLog",
+        "title": "Show Log",
+        "category": "Collie"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "collie.show",
+          "when": "collie.isBare && view =~ /^workbench\\.(view\\.search|scm\\.history|views\\.extensions\\.installed)$/",
+          "group": "navigation@-99"
+        },
+        {
+          "command": "collie.popOut",
+          "when": "view == collie.pane",
+          "group": "navigation@1"
+        },
+        {
+          "command": "collie.settings",
+          "when": "view == collie.pane",
+          "group": "navigation@2"
+        },
+        {
+          "command": "collie.refresh",
+          "when": "view == collie.pane",
+          "group": "2_collie@1"
+        },
+        {
+          "command": "collie.setUp",
+          "when": "view == collie.pane",
+          "group": "1_collie@1"
+        },
+        {
+          "command": "collie.undoSetUp",
+          "when": "view == collie.pane && collie.isSetUp",
+          "group": "1_collie@2"
+        },
+        {
+          "command": "collie.showLog",
+          "when": "view == collie.pane",
+          "group": "2_collie@2"
+        },
+        {
+          "command": "collie.startOver",
+          "when": "view == collie.pane",
+          "group": "3_collie@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "collie.undoSetUp",
+          "when": "collie.isSetUp"
+        },
+        {
+          "command": "collie.addComment",
+          "when": "false"
+        }
+      ],
+      "comments/commentThread/context": [
+        {
+          "command": "collie.addComment",
+          "when": "commentController == collie.comments",
+          "group": "inline@1"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Collie",
+      "properties": {
+        "collie.projects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "application",
+          "description": "The folders of the projects to list, besides those in a group. Easier to change in Collie's panel, with Choose projects…."
+        },
+        "collie.notifications": {
+          "type": "string",
+          "enum": [
+            "all",
+            "needsYou",
+            "off"
+          ],
+          "enumDescriptions": [
+            "When an agent needs you, finishes or fails.",
+            "Only when an agent needs you or fails.",
+            "Never. Collie's panel still shows it."
+          ],
+          "default": "all",
+          "scope": "application",
+          "description": "When to show a notification."
+        },
+        "collie.projectNotifications": {
+          "type": "object",
+          "default": {},
+          "scope": "application",
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "all",
+              "needsYou",
+              "off"
+            ]
+          },
+          "description": "Projects that differ from the setting above: the project's folder, and all, needsYou or off. Easier to change with the gear above Collie's panel."
+        },
+        "collie.archiveAfterDays": {
+          "type": "number",
+          "default": 14,
+          "minimum": 0,
+          "scope": "application",
+          "description": "After how many days without a word a chat goes to the archive of its project by itself. 0 for never. Chats in the archive are only out of the way, not deleted."
+        },
+        "collie.calm": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Hide what VS Code shows around the work, in Collie's window: the bar with the icons, the status bar, the buttons at the top, Copilot, and the path and the small map of a file."
+        },
+        "collie.theme": {
+          "type": "string",
+          "enum": [
+            "vscode",
+            "collie",
+            "borderCollie",
+            "tokyoNight",
+            "gruvbox",
+            "nord",
+            "rosePine",
+            "everforest"
+          ],
+          "enumItemLabels": [
+            "Follow VS Code",
+            "Collie",
+            "Border Collie",
+            "Tokyo Night",
+            "Gruvbox",
+            "Nord",
+            "Rosé Pine",
+            "Everforest"
+          ],
+          "default": "vscode",
+          "scope": "application",
+          "description": "The colours of Collie's panel."
+        },
+        "collie.alwaysShowBox": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Always show the box for a new chat at the bottom of Collie's panel. Otherwise it opens with a key, or with the + beside a project."
+        },
+        "collie.planUsage": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Show how much of your Claude plan's limits is used. While its panel is open, Collie asks Claude Code every few minutes, and Claude Code asks Anthropic, as with /usage."
+        },
+        "collie.systemNotifications": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Also show a macOS notification while you are in another app. A click on it goes to the chat."
+        },
+        "collie.refreshSeconds": {
+          "type": "number",
+          "default": 3,
+          "minimum": 1,
+          "maximum": 60,
+          "scope": "application",
+          "description": "How often to check on the agents, in seconds."
+        },
+        "collie.devContainers": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Also list the agents inside running dev containers, and work on those projects inside their containers. Collie does both through docker."
+        },
+        "collie.claudePath": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "Full path to the claude command. Leave empty to let Collie find it."
+        },
+        "collie.groups": {
+          "type": "object",
+          "default": {},
+          "scope": "application",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "Your groups of projects: a name, and the folders in it. Easier to change with the gear above Collie's panel."
+        }
+      }
+    },
+    "terminal": {
+      "profiles": [
+        {
+          "id": "collie.terminal",
+          "title": "Project",
+          "icon": "terminal"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "collie.startChat",
+        "key": "ctrl+alt+c",
+        "mac": "ctrl+shift+c"
+      },
+      {
+        "command": "collie.next",
+        "key": "ctrl+alt+n",
+        "mac": "ctrl+shift+n"
+      },
+      {
+        "command": "collie.popOut",
+        "key": "ctrl+alt+j",
+        "mac": "ctrl+shift+j"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "npm run build:extension && npm run build:pages",
+    "build:extension": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --outfile=dist/extension.js",
+    "build:pages": "esbuild pane=src/panePage.ts reading=src/readingPage.ts --bundle --format=iife --target=chrome120 --outdir=dist",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.page.json",
+    "test": "node --test \"test/*.test.ts\"",
+    "check": "npm run typecheck && npm test && npm run build",
+    "package": "npm run build && vsce package --no-dependencies --out collie.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.94.0",
+    "@vscode/vsce": "^3.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
+  }
+}

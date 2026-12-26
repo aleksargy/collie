@@ -1,0 +1,118 @@
+// What happens when someone clicks in Collie's pane.
+
+import * as vscode from "vscode";
+import { readNotify, type Click } from "./pane.ts";
+import type { Parts } from "./parts.ts";
+import { askForTrust } from "./setUp.ts";
+import { readTheme } from "./themes.ts";
+import { START } from "./windows.ts";
+
+/** Projects and chats that Collie doesn't know are ignored. */
+export async function obey(click: Click, collie: Parts): Promise<void> {
+  const { answers, changedFiles, chats, groups, handoffs, navigation, notes, notifications, projectList, room, runs, settings, setUp, stage, windows } = collie;
+  if ("root" in click && !projectList.has(click.root) && !chats.elsewhere.some((r) => r.root === click.root)) return;
+  switch (click.do) {
+    case "open":
+      return navigation.openNamed(click.root, click.name);
+    case "seen": {
+      const row = chats.named(click.name);
+      return row && chats.see([row]);
+    }
+    case "chatChanges": {
+      const author = await changedFiles.authorOf(click.root, click.name);
+      if (!author || (stage.isHere && projectList.has(click.root) && !(await navigation.go(click.root)))) return;
+      return changedFiles.show(author);
+    }
+    case "compare":
+      return changedFiles.compare(click.root, click.chats, click.file);
+    case "start": {
+      let isStarted = false;
+      try {
+        isStarted = await handoffs.start(click.root, click.text);
+      } finally {
+        // Nobody should have to write it again.
+        if (!isStarted) collie.order({ write: true, root: click.root, text: click.text });
+      }
+      return;
+    }
+    case "reply":
+      return answers.replyTo(click.name, click.object, click.yes);
+    case "choose": {
+      const row = chats.named(click.name);
+      return row && !(await answers.choose(row.entry.agent.sessionId ?? "", `${row.project}: ${row.title}`)) ? navigation.open(row) : undefined;
+    }
+    case "review": {
+      const row = chats.named(click.name);
+      return row && handoffs.review(row);
+    }
+    case "planReview": {
+      const row = chats.named(click.name);
+      return row && handoffs.planReview(row, click.on);
+    }
+    case "stop":
+      return runs.stop(handoffs.atWorkFor(chats.named(click.name)?.entry.agent.sessionId));
+    case "handOver":
+      return void (await handoffs.handOver(click.name));
+    case "sendBack": {
+      const row = chats.named(click.name);
+      const text = row && (await askWhatToChange(row.title));
+      return text ? void (await handoffs.tell(row, text)) : undefined;
+    }
+    case "archive":
+      return chats.archive(click.root, click.name, click.on);
+    case "archiveAfter":
+      return settings.setArchiveAfter(click.days);
+    case "add":
+      return projectList.add(click.root);
+    case "go":
+      return void (await navigation.go(click.root));
+    case "newChat":
+      return void (await navigation.go(click.root, START));
+    case "openAlone":
+      return (await projectList.isThere(click.root)) ? windows.openAlone(click.root) : undefined;
+    case "takeOff":
+      return projectList.takeOff(click.root);
+    case "moveToGroup":
+      return groups.move(click.root);
+    case "openNote":
+      return notes.open(click.root, click.id);
+    case "deleteNote":
+      return notes.delete(click.root, click.id);
+    case "notify":
+      return settings.setNotify(click.root, readNotify(click.value, "all"));
+    case "theme":
+      return settings.setTheme(readTheme(click.value));
+    case "size":
+      room.measured(click);
+      return setUp.widen();
+    case "asksPlan":
+      return settings.setAsksPlan(click.value === true);
+    case "hasLine":
+      return settings.setHasLine(click.value === true);
+    case "calm":
+      return settings.setCalm(click.value === true);
+    case "systemNotifications":
+      return settings.setSystemNotifications(click.value === true);
+    case "testNotification":
+      return notifications.test();
+    case "chooseProjects":
+    case "renameGroup":
+    case "removeGroup":
+      return groups.change(click.group, click.do);
+    case "newGroup":
+      return groups.create();
+    case "pickProjects":
+      return projectList.pick();
+    case "setUp":
+      return setUp.start();
+    case "trust":
+      return askForTrust();
+    case "startOver":
+      return setUp.startOver();
+    case "allSettings":
+      return vscode.commands.executeCommand("workbench.action.openSettings", "@ext:aleksargy.collie");
+  }
+}
+
+const askWhatToChange = (title: string) =>
+  vscode.window.showInputBox({ title: `Send “${title}” back`, prompt: "What should be different? This goes to the chat.", ignoreFocusOut: true });
