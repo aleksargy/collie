@@ -1,4 +1,4 @@
-// What someone types to start a chat: "@intact fix the login bug" is for the project intact. Without a project, it is for
+// What someone types to start a chat: "@shop-app fix the login bug" is for the project shop-app. Without a project, it is for
 // the one on show. The task goes to Claude word for word.
 
 /** A title with more characters than this wouldn't fit anywhere. */

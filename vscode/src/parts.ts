@@ -27,6 +27,7 @@ import type { SetUp } from "./setUp.ts";
 import type { Shared } from "./shared.ts";
 import type { Stage } from "./stage.ts";
 import type { Terminals } from "./terminals.ts";
+import type { Times } from "./times.ts";
 import type { Windows } from "./windows.ts";
 import type { Work } from "./work.ts";
 
@@ -60,6 +61,8 @@ export interface Parts {
   readonly handoffs: Handoffs;
   /** What the chats did, once they are done. */
   readonly inspection: Inspection;
+  /** When each chat worked, and when it waited for the person. */
+  readonly times: Times;
   /** What the chats ask. */
   readonly asks: Asks;
   readonly answers: Answers;

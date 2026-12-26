@@ -10,6 +10,7 @@ All your projects and their Claude Code chats in one VS Code window. Start a cha
 - **An inbox.** Everything that is your turn, in all projects: what waits for an answer, and what is ready for you to look at.
 - **Proof beside what Claude says.** Did the tests run after the last change, and did they pass? Is all there that you asked for? And what Claude found but never settled stays on a list until you say that it's fine.
 - **Build, review, fix.** Choose **Review it when it's done** for a chat, and a fresh one looks at the work then. The first chat fixes what that found.
+- **Who waited for whom.** The Lines tab shows when your chats worked today and when they waited for you, what they waited for, and what would help: to allow a command for good, or to be reminded.
 - **How much of your plan is used.** One line under the list, such as "Plan: 62% used, resets at 21:00". It stands out once little is left.
 - **Everything else belongs to the project you clicked.** Its files, Source Control, open tabs, chat and terminal take the place of the last project's. The chats in the other projects keep working, and when you come back, everything is as you left it.
 - **Claude Code's own chat, with room.** When you open a file, the file gets a place beside it, and when you close it, the chat has the room again. The terminal is a long bar below both. One project can have several chats at once.
@@ -18,7 +19,7 @@ All your projects and their Claude Code chats in one VS Code window. Start a cha
 - **Comment on a change.** Click a line in a diff and write what you think of it. It goes to the chat that made the change.
 - **What Claude wrote down.** The Notes tab lists the notes that Claude keeps in each project, for you to read, correct or delete.
 
-![The Inbox with two chats that wait for an answer and three to look at, each with what is proven about it, and the Lines tab with a line for each chat, a side line for the review, and older chats in grey](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-pages.png)
+![The Inbox with two chats that wait for an answer and three to look at, each with what is proven about it, and the Lines tab with a line for each chat, a side line for the review, a bar for when each chat worked and waited, and older chats in grey](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-pages.png)
 
 ## Install
 
@@ -34,6 +35,8 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | Go to another project and start a chat there | Right-click the project and choose **New chat** |
 | Have a fresh chat review the work | Right-click the chat and choose **Review it when it's done**. For one that is done already, it is **Have a fresh chat review it** |
 | See what a chat did after it was done | Look at the **Lines** tab. Chats of the last three days are there in grey |
+| See what your chats waited for, and change that | Click **What they waited for** at the top of the **Lines** tab |
+| Be told again about a chat that waits | Click the gear and turn on **Once more, if I haven't looked after 10 minutes** |
 | Find a chat, or start one from anywhere | Press `Ctrl+Shift+J` on a Mac, or `Ctrl+Alt+J` elsewhere, or click the first button above the pane |
 | See the keys | Click the gear above the pane. They are at the top |
 | Have VS Code's bars and buttons back | Click the gear. They are under **Window** |
@@ -136,6 +139,16 @@ The **Lines** tab shows this as a line for each chat, with a side line for the r
 ### Lines
 
 The **Lines** tab has a line for each chat that works, waits or is done, and below them, in grey, the chats that were done in the last three days, the newest first. Each says how many lines it changed, and the lines under it say whether a fresh chat reviewed it and what that found. **Changes** shows what it changed, and a click on its title opens it. So you can still see what a chat did after it left the Inbox.
+
+At the top, one sentence says who waited for whom today, such as "Your chats waited for you longer than they worked." The bar under each chat shows when: filled while Claude was at work, and yellow with an outline while it waited for you. That can be for an answer, or for you to look at what it had finished. A day begins when you are back from a break of more than four hours. While you do nothing in VS Code for more than two hours, nothing counts as waiting, and neither does a finished chat that is in front of you.
+
+**What they waited for** adds up the last seven days:
+
+- **Permissions:** which command, how often and for how long, and whether you always said yes. From the third yes on there is **Always allow…**. It asks once more, and then writes the rule that Claude Code suggests into the project's `.claude/settings.local.json`. Collie never offers that for commands that can't be undone or that leave your computer, such as `git push`, `rm` or `curl`.
+- **Finished work:** **Remind me** turns on a second notification, 10 minutes after the first one, if you haven't looked by then.
+- **Questions:** what Claude asked, and what you said. **Write it down** has a new chat put your answer into the project's `CLAUDE.md`, and its change is in the Inbox like any other.
+
+Collie writes this down itself while its window is open, in its own folder on your computer, and keeps it for a week. So on the first day there is little to see.
 
 ### How much of your plan is used
 
@@ -301,6 +314,8 @@ Some things rest on more than that command:
 - **Trust.** Claude Code asks once per window whether you trust its first folder. So Collie tells it that the empty folder is fine, asks you about each project itself, and has Claude Code write down your answer. Until you say yes, the script starts no chats in that project. How Claude Code reads and writes this isn't documented.
 - **Which window has a container open.** Collie reads the project's folder from the address VS Code gives the window. That format isn't documented. If it changes, the agents still show up, but a click can't find their window.
 
+- **What you said to a chat.** If you answer in Claude Code's chat and not in Collie, Collie reads from the transcript whether you said yes. The rule for **Always allow…** comes with the question, in the [hook](https://code.claude.com/docs/en/hooks#permissionrequest).
+
 ## What is proven
 
 Seen on a Mac on 2026-12-22, with Collie 0.1.0, desktop VS Code and the Claude Code extension 2.1.353: it installs from the file, and a chat in another window's Claude Code panel shows up with its title. The same day with Collie 0.1.1 and Docker Desktop: chats in a real dev container show up under their project in the list of a normal window, one of them as Working. And with Collie 0.6.0: Collie's one window is set up, a click changes the project in it, and the terminal of a real dev container opens in it. The chats of that container didn't show up, because they were too big for 0.6.0. With 0.6.1 they did, and so did the files they had changed. On 2026-12-23, with Collie 0.8.0 on macOS 26.6: the window with the terminal bar. Its notifications came from Script Editor, because Collie couldn't make its app. The repaired app of 0.9.0 was made and sent a notification, and macOS asked whether Collie may.
@@ -372,6 +387,8 @@ Tested the same way with Collie 0.15.0, with a stand-in for what the fresh chats
 - **Found, but never settled:** two notes of a review, a TODO, and a test that was turned off; opening the place, **Fix**, **Leave…** and **Take back**; and one that wasn't settled and came back.
 - **A panel as narrow as 270.**
 
+Tested the same way with Collie 0.16.0, partly with an invented week of work: the sentence, the bars and the hours, also in a narrow panel; what was written down after a yes, a no and an answer in Claude Code's chat, and after a yes in Collie; **Always allow…**, **Write it down** and **Remind me**, with the second notification after a few seconds instead of 10 minutes.
+
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
@@ -390,7 +407,8 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 to 0.15.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.16.0 in VS Code on a Mac
+- [ ] A whole day of real work on the Lines tab, with a lunch break and a night in it
 - [ ] What a real chat finds when it compares the work with what you asked for, how often it is wrong, and how much of the plan that uses
 - [ ] What a real reviewer finds, and what the first chat makes of it
 - [ ] The room for files on a Mac, and the update from 0.8.0 there

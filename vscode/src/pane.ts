@@ -16,6 +16,8 @@ import type { Proof, Reason } from "./proof.ts";
 import { ago, sortRows, type Row } from "./rows.ts";
 import { stepOf, type Handoff, type Past } from "./steps.ts";
 import type { Theme } from "./themes.ts";
+import type { DayLines, ReasonLine } from "./waitLines.ts";
+import { barsOf, type Bar, type Day } from "./waits.ts";
 import type { Done, Overlap } from "./work.ts";
 
 export type Notify = "all" | "needsYou" | "off";
@@ -48,6 +50,8 @@ export interface Chat {
   /** How much of what the person asked for isn't there. */
   missing?: number;
   past: PastLine[];
+  /** When it worked today, and when it waited for the person. */
+  bars?: Bar[];
   /** Claude is done, and Collie still knows enough about it. */
   canReview?: boolean;
   /** Whether a fresh chat reviews it once Claude is done. Missing when nobody can choose that now. */
@@ -137,6 +141,12 @@ export interface Pane {
   /** What was found and never settled, the newest first, and what the person left on purpose. */
   points: PointLine[];
   left: PointLine[];
+  /** Who waited for whom today. Missing as long as there is little to say. */
+  day?: DayLines | undefined;
+  /** What the chats waited for lately. */
+  reasons: ReasonLine[];
+  /** Whether Collie says once more that a chat has waited for a while. */
+  reminds: boolean;
   /** Whether a fresh chat compares finished work with what the person asked for. */
   comparesWork: boolean;
   systemNotifications: boolean;
@@ -167,7 +177,10 @@ export type Click =
   /** `object` is what the person saw, so that a yes is never one to something else. */
   | { do: "reply"; name: string; object: string; yes: boolean }
   | { do: "compare"; root: string; chats: string[]; file: string }
-  | { do: "asksPlan" | "hasLine" | "comparesWork"; value: boolean }
+  /** About something that chats wait for. `question` is what one asked. */
+  | { do: "allowAlways"; root: string; id: string }
+  | { do: "writeDown"; root: string; question: string; task: string }
+  | { do: "asksPlan" | "hasLine" | "comparesWork" | "reminds"; value: boolean }
   | { do: "archive"; root: string; name: string; on: boolean }
   | { do: "archiveAfter"; days: number }
   | { do: "add" | "go" | "newChat" | "openAlone" | "moveToGroup" | "takeOff"; root: string }
@@ -209,6 +222,8 @@ export interface About {
 export interface Facts extends Omit<Pane, "sections" | "elsewhere" | "points" | "left"> {
   points: [string, Point][];
   left: [string, Point][];
+  /** When the chats worked today, and when they waited. */
+  times: Day | undefined;
   /** `key` is that of a row. An old chat has none. */
   aboutOf: (session: string | undefined, key?: string) => About;
   overlaps: Overlap[];
@@ -241,7 +256,7 @@ export function listedProjects(chosen: string[], groups: Groups): string[] {
 }
 
 export function paneOf(facts: Facts): Pane {
-  const { groups, chosen, archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasLine, plan } = facts;
+  const { groups, chosen, archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, day, hasLine, plan, reasons, reminds } = facts;
   const rows = sortRows([...facts.rows]);
   const roots = listedProjects(chosen, groups);
   const projects = roots.map((root) => projectFor(facts, rows, root)).sort((a, b) => a.name.localeCompare(b.name));
@@ -253,7 +268,7 @@ export function paneOf(facts: Facts): Pane {
     sections: sections.filter((s) => s.projects.length),
     elsewhere: sortRows([...facts.elsewhere]).map((r) => chatOf(facts, r)),
     points: pointsOf(facts.points, roots), left: pointsOf(facts.left, roots),
-    archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasLine, plan,
+    archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasLine, plan, day, reasons, reminds,
   }; // prettier-ignore
 }
 
@@ -325,7 +340,13 @@ function chatOf(facts: Facts, r: Row): Chat {
     ...(r.bucket === "finished" && findings ? { proofs: findings.proofs, says: findings.says, missing: findings.missing.length } : {}),
     ...(reviewed && handoff!.now !== "review" ? { review: { notes: reviewed.notes ?? 0, isHandedOver: !handoff!.notes } } : {}),
     ...(isOnShow ? { isOnShow } : {}),
+    ...barsFor(facts, agent.sessionId),
   }; // prettier-ignore
+}
+
+function barsFor({ times }: Facts, session: string | undefined): { bars?: Bar[] } {
+  const bars = times ? barsOf(times, session) : [];
+  return bars.length ? { bars } : {};
 }
 
 function doingOf({ bucket, entry: { agent, failed } }: Row, { handoff, file }: About): string {
@@ -347,7 +368,7 @@ function pastOf(past: Past[], now: number): PastLine[] {
 
 function oldChatOf(facts: Facts, { root, session, title, at }: OldChat, project: string): Chat {
   const { isOnShow, handoff } = facts.aboutOf(session);
-  return { name: session, title, root, project, state: "quiet", ago: ago(facts.now - at), at, doing: "", past: pastOf(handoff?.past ?? [], facts.now), ...(isOnShow ? { isOnShow } : {}) };
+  return { name: session, title, root, project, state: "quiet", ago: ago(facts.now - at), at, doing: "", past: pastOf(handoff?.past ?? [], facts.now), ...(isOnShow ? { isOnShow } : {}), ...barsFor(facts, session) };
 }
 
 /** The settings are typed by hand too, so only take what they can be. */

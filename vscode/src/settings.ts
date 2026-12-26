@@ -6,6 +6,9 @@ import { readFolders, readGroups, type Groups } from "./groups.ts";
 import { readDays, readNotify, readSeconds, type Notify } from "./pane.ts";
 import { readTheme, type Theme } from "./themes.ts";
 
+/** What the switch in Collie's panel sets. */
+export const REMIND_MIN = 10;
+
 export class Settings {
   /** While the setting is being written. */
   private newTheme: Theme | undefined;
@@ -92,6 +95,15 @@ export class Settings {
 
   setComparesWork(on: boolean): Promise<void> {
     return this.set("compareWork", on);
+  }
+
+  /** In minutes. 0 for never. */
+  get remindAfter(): number {
+    return Math.max(0, Number(this.all.get("remindAfterMinutes")) || 0);
+  }
+
+  setReminds(on: boolean): Promise<void> {
+    return this.set("remindAfterMinutes", on ? REMIND_MIN : 0);
   }
 
   /** Whether the box for a new chat is always there, at the bottom of Collie's panel. */

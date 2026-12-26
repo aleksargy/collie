@@ -7,7 +7,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { OWN, type Agent } from "./agents.ts";
-import { askOf, type Asks, type Decision } from "./asks.ts";
+import { askOf, rulesIn, type Asks, type Decision } from "./asks.ts";
 import { childEnv } from "./claude.ts";
 import type { Container } from "./containers.ts";
 import { SharedMap } from "./sharedMap.ts";
@@ -151,7 +151,7 @@ export class Runs {
   private hear(id: string, child: ChildProcess, root: string, said: Record<string, unknown>): End | undefined {
     const { type, request_id, request, result, is_error, structured_output } = said;
     if (type === "control_request") {
-      const { subtype, tool_name, input = {} } = request as { subtype?: string; tool_name?: string; input?: Record<string, unknown> };
+      const { subtype, tool_name, input = {}, permission_suggestions } = request as { subtype?: string; tool_name?: string; input?: Record<string, unknown>; permission_suggestions?: unknown };
       const reply = (response: object) => child.stdin!.write(`${JSON.stringify({ type: "control_response", response: { request_id, ...response } })}\n`);
       if (subtype !== "can_use_tool") return void reply({ subtype: "error", error: "Collie doesn't know this." });
       const answer = async (decision: Decision) => {
@@ -159,7 +159,8 @@ export class Runs {
         reply({ subtype: "success", response: decision.behavior === "allow" ? { updatedInput: input, ...decision } : decision });
         this.moved(id);
       };
-      this.asks.set(id, { ask: askOf(id, String(tool_name), input, root), answer });
+      const rules = rulesIn(permission_suggestions);
+      this.asks.set(id, { ask: { ...askOf(id, String(tool_name), input, root), ...(rules.length ? { rules } : {}) }, answer });
       this.moved(id);
     }
     if (type === "control_cancel_request") {

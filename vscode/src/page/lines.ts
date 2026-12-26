@@ -3,17 +3,68 @@
 
 import { graphOf, type Graph, type GraphChat } from "../lineGraph.ts";
 import type { Chat, Pane, PastLine, Project } from "../pane.ts";
+import type { DayLines, QuestionLine, ReasonLine } from "../waitLines.ts";
+import type { Bar } from "../waits.ts";
 import { svg } from "./icons.ts";
-import { action, answersTo, button, chatItems, clashRow, diff, el, onRightClick, plural, questionOf, span, type Child } from "./parts.ts";
-import { send } from "./state.ts";
+import { action, answersTo, button, chatItems, clashRow, code, diff, el, folder, onRightClick, plural, questionOf, span, type Child } from "./parts.ts";
+import { fold, isUnfolded, send } from "./state.ts";
 
-export function linesPage({ sections }: Pane): Child[] {
+export function linesPage({ sections, day, reasons }: Pane): Child[] {
   const projects = sections.flatMap((s) => s.projects).filter((p) => p.chats.length || p.history.length);
-  if (!projects.length) return [el("p", { class: "empty" }, "No chat is at work, and none was in the last three days. When one is, its line is here, and so is the chat that reviews it.")];
+  if (!projects.length) return [...waitedFor(reasons), el("p", { class: "empty" }, "No chat is at work, and none was in the last three days. When one is, its line is here, and so is the chat that reviews it.")];
   const graphs = projects.map(graphFor);
   // All titles begin at the same place.
   const width = Math.max(...graphs.map((g) => g.width));
-  return projects.map((p, i) => projectLines(p, { ...graphs[i]!, width }));
+  const hasBars = projects.some((p) => [...p.chats, ...p.history].some((c) => c.bars));
+  return [day && lead(day), ...waitedFor(reasons), day && hasBars && hours(day, width), ...projects.map((p, i) => projectLines(p, { ...graphs[i]!, width }))];
+}
+
+// Who waited for whom
+
+function lead({ lead: text, since, worked, waited }: DayLines): HTMLElement {
+  const mark = (look: string) => el("i", { class: `mark ${look}`, "aria-hidden": "true" });
+  return el("section", { class: "day" }, el("p", {}, text), el("p", { class: "sum" }, `Since ${since}, all together: `, mark("works"), `${worked} at work, `, mark("waits"), `${waited} waiting for you`));
+}
+
+/** What the bars under the chats have in common. */
+function hours({ hours: all }: DayLines, width: number): HTMLElement {
+  const scale = el("div", { class: "scale" }, ...all.map(({ text, at }) => {
+    const e = span("", text);
+    e.style.left = `${at}%`;
+    return e;
+  }));
+  const e = el("div", { class: "hours", "aria-hidden": "true" }, scale);
+  e.style.paddingLeft = `${width}px`;
+  return e;
+}
+
+function bar(bars: Bar[]): HTMLElement {
+  const parts = bars.map(({ isWait, left, width }) => {
+    const e = el("i", { class: isWait ? "waits" : "works" });
+    e.style.left = `${left}%`;
+    e.style.width = `${width}%`;
+    return e;
+  });
+  return el("div", { class: "bar", "aria-hidden": "true" }, ...parts);
+}
+
+function waitedFor(reasons: ReasonLine[]): Child[] {
+  return reasons.length ? [el("section", { class: "reasons" }, ...folder("reasons", "What they waited for in the last 7 days", "", () => reasons.flatMap(reasonRow), "label"))] : [];
+}
+
+function reasonRow({ id, root = "", text, object, about, help, questions = [] }: ReasonLine): Child[] {
+  const isOpen = questions.length > 0 && isUnfolded(`reason:${id}`);
+  const helps =
+    help === "allow" ? action(`reason:allow:${id}`, "Always allow…", () => send({ do: "allowAlways", root, id }))
+    : help === "remind" ? action("reason:remind", "Remind me", () => send({ do: "reminds", value: true }))
+    : questions.length ? action(`reason:show:${id}`, isOpen ? "Hide" : "Show", () => fold(`reason:${id}`))
+    : undefined; // prettier-ignore
+  const row = el("div", { class: "point" }, el("div", { class: "grow" }, span("text", text, object && " ", object && code(object)), span("source", about)), helps);
+  return [row, ...(isOpen ? questions.map(questionRow) : [])];
+}
+
+function questionRow({ root, question, about, task }: QuestionLine): HTMLElement {
+  return el("div", { class: "point inner" }, el("div", { class: "grow" }, span("text", `“${question}”`), span("source", about)), task && action(`reason:write:${root}:${question}`, "Write it down", () => send({ do: "writeDown", root, question, task })));
 }
 
 function graphFor({ chats, history, clashes }: Project): Graph {
@@ -28,10 +79,10 @@ function projectLines({ root, name, place, chats, history, clashes }: Project, g
   return el("section", {}, el("h2", { class: "of" }, el("b", {}, name), place), e);
 }
 
-const toGraph = ({ state, step, past }: Chat): GraphChat => ({ look: state === "finished" ? "done" : state === "failed" ? "failed" : state, isAside: state === "working" && step === 2, past });
+const toGraph = ({ state, step, past, bars }: Chat): GraphChat => ({ hasBar: Boolean(bars), look: state === "finished" ? "done" : state === "failed" ? "failed" : state, isAside: state === "working" && step === 2, past });
 
 function head(chat: Chat): HTMLElement {
-  const { root, name, title, state: how, ago, doing, done, review } = chat;
+  const { root, name, title, state: how, ago, bars, doing, done, review } = chat;
   const at = { root, name };
   const waits = how === "finished" && review && !review.isHandedOver;
   const isGone = how === "quiet";
@@ -44,9 +95,10 @@ function head(chat: Chat): HTMLElement {
     : []; // prettier-ignore
   const e = el(
     "div",
-    { class: isGone ? "head gone" : "head" },
+    { class: `head${isGone ? " gone" : ""}${bars ? " timed" : ""}` },
     el("div", { class: "top" }, button(`line:${name}`, "title what", () => send({ do: "open", ...at }), title), span("ago", ago)),
     el("div", { class: "about" }, span("what", ...about), ...buttons),
+    bars && bar(bars),
   );
   return onRightClick(e, ...chatItems(chat));
 }

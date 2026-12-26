@@ -14,6 +14,8 @@ export class Answers {
   private readonly collie: Parts;
   /** When the person last answered each chat. */
   private readonly answeredAt = new Map<string, number>();
+  /** What they said to each chat last, when they did that in Collie. */
+  readonly last = new Map<string, { at: number; decision: Decision }>();
 
   constructor(collie: Parts) {
     this.collie = collie;
@@ -28,6 +30,7 @@ export class Answers {
 
   private async give(open: Open, decision: Decision): Promise<void> {
     this.answeredAt.set(open.ask.session, Date.now());
+    this.last.set(open.ask.session, { at: Date.now(), decision });
     await open.answer(decision);
     this.collie.redraw();
     this.collie.lookAgain();

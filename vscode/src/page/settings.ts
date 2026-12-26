@@ -30,6 +30,7 @@ export function settingsPage(pane: Pane): Child[] {
     el("h2", {}, "Tell me when a chat is done or needs me"),
     ...projects.map((p) => el("div", { class: "row" }, span("what", p.name), select(`notify:${p.root}`, `Notifications from ${p.name}`, NOTIFY, p.notify, (value) => send({ do: "notify", root: p.root, value: value as Notify })))),
     pane.isMac && el("div", { class: "row" }, choice("checkbox", "system", pane.systemNotifications, "Also on the Mac, while I'm in another app", (on) => send({ do: "systemNotifications", value: on })), pane.systemNotifications && button("test", "act end", () => send({ do: "testNotification" }), "Test")),
+    el("div", { class: "row" }, choice("checkbox", "reminds", pane.reminds, "Once more, if I haven't looked after 10 minutes", (on) => send({ do: "reminds", value: on }))),
     el("h2", {}, "When a chat is done"),
     el("div", { class: "row" }, choice("checkbox", "comparesWork", pane.comparesWork, "Compare it with what I asked for", (on) => send({ do: "comparesWork", value: on }))),
     el("p", { class: "hint" }, "A fresh chat does that, unless you have looked first. It can only read. That uses a little of your plan, and stops once 80% is used."),

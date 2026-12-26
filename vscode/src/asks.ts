@@ -37,6 +37,8 @@ export interface Ask {
   isWhole: boolean;
   questions: Question[];
   input: Record<string, unknown>;
+  /** What Claude Code would write into the project's settings so that it doesn't ask again, for example `Bash(npm test *)`. */
+  rules?: string[];
 }
 
 /** What the person decided. `answers` are those to the questions, by their text. */
@@ -101,6 +103,14 @@ function questionsIn(input: Record<string, unknown>): Question[] {
     const choices = options.flatMap((o) => (typeof o?.label === "string" ? [{ label: o.label, description: String(o.description ?? "") }] : []));
     return [{ question: q.question, choices, isMulti: q.multiSelect === true }];
   });
+}
+
+/** Claude Code suggests what to allow for good. Only what goes into the project's own settings counts here. */
+export function rulesIn(suggestions: unknown): string[] {
+  const all = Array.isArray(suggestions) ? (suggestions as Record<string, unknown>[]) : [];
+  return all.filter((s) => s?.type === "addRules" && s.behavior === "allow" && s.destination === "localSettings" && Array.isArray(s.rules)).flatMap((s) =>
+    (s.rules as Record<string, unknown>[]).flatMap(({ toolName, ruleContent }) => (typeof toolName !== "string" ? [] : [typeof ruleContent === "string" ? `${toolName}(${ruleContent})` : toolName])),
+  );
 }
 
 /** `answers` has the text of each question, and what the person chose or wrote. */
@@ -254,9 +264,10 @@ const keyOf = (place: string, id: string) => `${place} ${id}`;
 
 /** What Claude Code tells the hook. */
 export function readHook(json: string): Ask | undefined {
-  const { session_id, agent_id, tool_name, tool_input, cwd } = parse(json);
+  const { session_id, agent_id, tool_name, tool_input, cwd, permission_suggestions } = parse(json);
   if (typeof session_id !== "string" || typeof tool_name !== "string") return undefined;
-  const ask = askOf(session_id, tool_name, (tool_input ?? {}) as Record<string, unknown>, String(cwd ?? ""));
+  const rules = rulesIn(permission_suggestions);
+  const ask = { ...askOf(session_id, tool_name, (tool_input ?? {}) as Record<string, unknown>, String(cwd ?? "")), ...(rules.length ? { rules } : {}) };
   return typeof agent_id === "string" ? { ...ask, helper: agent_id } : ask;
 }
 

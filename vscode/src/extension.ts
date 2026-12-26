@@ -35,6 +35,8 @@ import { SetUp } from "./setUp.ts";
 import { RUNS, Shared, speaker } from "./shared.ts";
 import { Stage } from "./stage.ts";
 import { Terminals } from "./terminals.ts";
+import { Times } from "./times.ts";
+import { dayLines, today } from "./waitLines.ts";
 import { Windows } from "./windows.ts";
 import { Work } from "./work.ts";
 
@@ -92,6 +94,7 @@ class Collie implements vscode.Disposable, Parts {
   readonly runs: Runs;
   readonly handoffs: Handoffs;
   readonly inspection: Inspection;
+  readonly times: Times;
   readonly asks = new Asks((problem) => this.log.warn(`Questions: ${problem}`));
   readonly answers: Answers;
   readonly meter: Meter;
@@ -139,6 +142,7 @@ class Collie implements vscode.Disposable, Parts {
     this.openFiles = new OpenFiles(this);
     this.handoffs = new Handoffs(this);
     this.inspection = new Inspection(this);
+    this.times = new Times(this);
     this.answers = new Answers(this);
     this.meter = new Meter(this);
     this.chats = new Chats(this);
@@ -314,6 +318,7 @@ class Collie implements vscode.Disposable, Parts {
     await this.work.look(all.filter((r) => r.bucket !== "quiet" || now - r.at < HISTORY_MS));
     await this.handoffs.follow();
     await this.inspection.look();
+    await this.times.look();
   }
 
   lookAgain(): void {
@@ -429,6 +434,7 @@ class Collie implements vscode.Disposable, Parts {
   private drawing(): Drawing {
     const { chats, projectList, settings, stage, windows } = this;
     const { theme } = settings;
+    const times = today(this.times.all(), Date.now());
     const problem = {
       ok: undefined,
       noClaude: "Collie can't find Claude Code on this computer. Install the Claude Code extension or the claude command. If you have it, put its path in the setting “Collie: Claude Path”.",
@@ -445,6 +451,10 @@ class Collie implements vscode.Disposable, Parts {
         points: this.inspection.open(),
         left: this.inspection.left,
         comparesWork: settings.comparesWork,
+        times,
+        day: times && dayLines(times),
+        reasons: this.times.reasons(),
+        reminds: settings.remindAfter > 0,
         hasLine: settings.hasLine,
         rows: chats.rows,
         archived: chats.archived,

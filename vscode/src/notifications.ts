@@ -10,10 +10,12 @@ import { inform, warn } from "./messages.ts";
 import type { Parts } from "./parts.ts";
 import type { Row } from "./rows.ts";
 import { speaker } from "./shared.ts";
+import { lasting } from "./waits.ts";
 import { find } from "./where.ts";
 
 /** A notification later than this is no longer news. */
 const NEWS_MS = 30_000;
+const MOST_LATE_MS = 30 * 60_000;
 
 export class Notifications {
   private readonly collie: Parts;
@@ -47,6 +49,22 @@ export class Notifications {
       // Which chat the side bar shows is partly a guess, so there the list still says that it finished.
       else if (!inFront && !onShow) await this.say(row, event.kind, all.some((w) => w.focused));
     }
+    if (settings.remindAfter) await this.remind(settings.remindAfter * 60_000, all.some((w) => w.focused));
+  }
+
+  /** Once more, about a chat that has waited for so long without a look. */
+  private async remind(after: number, vscodeInFront: boolean): Promise<void> {
+    const { chatPane, chats, settings, shared } = this.collie;
+    for (const row of chats.rows) {
+      const { since } = row.entry;
+      const wanted = settings.notifyOf(row.root);
+      if (since === undefined || (row.bucket !== "needs" && row.bucket !== "finished")) continue;
+      if (wanted === "off" || (wanted === "needsYou" && row.bucket === "finished" && !row.entry.failed)) continue;
+      const late = Date.now() - since - after;
+      // One that has waited since yesterday is no longer a reason to interrupt anyone.
+      if (late < 0 || late > MOST_LATE_MS || row.key === chatPane.onShow.key) continue;
+      if (shared.claim(`${row.key}-again`, since)) await this.say(row, row.bucket === "needs" ? "needs" : row.entry.failed ? "failed" : "finished", vscodeInFront, ` ${lasting(Date.now() - since)} ago`);
+    }
   }
 
   /** A fresh chat has looked at its work. By now, that it finished is no longer news by itself. */
@@ -58,10 +76,12 @@ export class Notifications {
     await this.say(row, "finished", windows.all().some((w) => w.focused));
   }
 
-  private async say(row: Row, kind: EventKind, vscodeInFront: boolean): Promise<void> {
+  /** `when` is for one that it says again. */
+  private async say(row: Row, kind: EventKind, vscodeInFront: boolean, when = ""): Promise<void> {
     const { answers, asks, chats, navigation, settings, shared } = this.collie;
     const ask = kind === "needs" ? asks.of(row.entry.agent.sessionId)?.ask : undefined;
-    const what = { needs: ask ? sentenceOf(ask) : waitingText(row.entry.agent), finished: "has finished", failed: "stopped with an error" }[kind];
+    const now = { needs: ask ? sentenceOf(ask) : waitingText(row.entry.agent), finished: "has finished", failed: "stopped with an error" }[kind];
+    const what = !when ? now : kind === "needs" ? `still ${now}` : `${kind === "finished" ? "finished" : now}${when}, and you haven't looked at it`;
     const [allow, deny, show] = ["Allow", "Deny", "Show Me"];
     void inform(`${row.project}: “${row.title}” ${what}.`, ...(ask?.isWhole ? [allow, deny] : []), show).then((choice) => {
       if (choice === show) void navigation.open(chats.rows.find((r) => r.key === row.key) ?? row);

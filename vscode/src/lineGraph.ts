@@ -40,9 +40,12 @@ export interface GraphChat {
   past: { isAside: boolean }[];
   /** Whether a fresh chat is at it right now. */
   isAside: boolean;
+  /** Whether a bar is under it that says when it worked. */
+  hasBar?: boolean;
 }
 
 export const HEAD = 42;
+export const BAR = 9;
 export const PAST = 24;
 export const BRIDGE = 26;
 const LEFT = 13;
@@ -64,12 +67,12 @@ export function graphOf(chats: GraphChat[], overlaps: [number, number][] = []): 
   const x = (lane: number) => LEFT + lane * gap;
   const dots: Dot[] = [];
   const paths: Path[] = [];
-  const all = chats.reduce((n, { past }) => n + HEAD + past.length * PAST, 0) + overlaps.length * BRIDGE;
+  const all = chats.reduce((n, { past, hasBar }) => n + HEAD + (hasBar ? BAR : 0) + past.length * PAST, 0) + overlaps.length * BRIDGE;
   let y = 0;
   chats.forEach((chat, i) => {
     const lane = lanes[i]!;
     const own = [{ isAside: chat.isAside, look: chat.look, at: y + 13 }];
-    y += HEAD;
+    y += HEAD + (chat.hasBar ? BAR : 0);
     for (const { isAside } of chat.past) {
       own.push({ isAside, look: "past", at: y + PAST / 2 });
       y += PAST;

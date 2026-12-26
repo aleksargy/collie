@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "All your projects and their Claude Code chats in one window: start a chat in any of them, answer what they ask, and see what they changed and how many tokens that took.",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -289,6 +289,13 @@
           "default": true,
           "scope": "application",
           "description": "When a chat is done and you haven't looked at it yet, have a fresh chat compare what you asked for with what is there. It can only read, and uses a little of your Claude plan. Collie leaves it out once 80% of the plan is used."
+        },
+        "collie.remindAfterMinutes": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "scope": "application",
+          "description": "Tell you once more when a chat has waited for you, or been done, for so many minutes and you haven't looked at it. 0 for never."
         },
         "collie.planUsage": {
           "type": "boolean",
