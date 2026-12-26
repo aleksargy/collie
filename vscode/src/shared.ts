@@ -238,6 +238,7 @@ export class Shared {
   }
 
   tidy(now: number, entries: State["entries"]): void {
+    fs.rmSync(path.join(this.dir, "tokens.json"), { force: true }); // up to 0.14.0, Collie counted tokens there
     for (const f of list(path.join(this.dir, "seen"))) {
       if (!entries[f]) fs.rmSync(path.join(this.dir, "seen", f), { force: true });
     }

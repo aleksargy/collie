@@ -30,7 +30,7 @@ const facts = (rows: Row[], more: Partial<Facts> = {}): Facts => ({
   folderOf: () => ({ isGone: false, branch: "main" }),
   notifyOf: (root) => (root === "/p/blog" ? "off" : "all"),
   isDown: () => false,
-  aboutOf: () => ({ tokens: 0, isOnShow: false }),
+  aboutOf: () => ({ isOnShow: false }),
   overlaps: [],
   asksPlan: true,
   hasLine: false,
@@ -84,7 +84,7 @@ test("a project whose folder is gone says so, also when its container runs", () 
 test("a chat that failed says so", () => {
   const failed = row("/p/shop", "x", "finished", 0, { sessionId: "s1" });
   failed.entry.failed = true;
-  assert.deepEqual(projectsOf(facts([failed], { chosen: ["/p/shop"] }))[0]!.chats[0], { name: "s1", title: "x", root: "/p/shop", project: "shop", state: "failed", ago: "now", at: failed.at, doing: "stopped with an error", tokens: 0, past: [], canReview: true });
+  assert.deepEqual(projectsOf(facts([failed], { chosen: ["/p/shop"] }))[0]!.chats[0], { name: "s1", title: "x", root: "/p/shop", project: "shop", state: "failed", ago: "now", at: failed.at, doing: "stopped with an error", past: [], canReview: true });
 });
 
 test("a heading for each group, and one for the rest", () => {
@@ -144,15 +144,15 @@ test("a project lists its quiet chats by when something was last said, running o
   assert.deepEqual([name, root], ["id of newer", "/p/shop"]);
 });
 
-test("a chat says what it asks, what it changed, how far it is and what it took", () => {
+test("a chat says what it asks, what it changed and how far it is", () => {
   const rows = [row("/p/shop", "asks", "needs", 1, { sessionId: "a" }), row("/p/shop", "reviewed", "finished", 2, { sessionId: "b" }), row("/p/shop", "in review", "working", 3, { sessionId: "c" })];
   const at = 100 * MIN;
   const abouts: Record<string, Partial<About>> = {
-    a: { ask: askOf("a", "Bash", { command: "npm test" }), tokens: 5 },
-    b: { done: { added: 3, removed: 1, files: 2 }, isOnShow: true, tokens: 7, handoff: { root: "/p/shop", now: "done", since: 0, wantsReview: true, past: [{ what: "built", at: at - 9 * MIN, done: { added: 2, removed: 0, files: 1 } }, { what: "reviewed", at: at - 5 * MIN, notes: 1 }, { what: "fixed", at: at - 2 * MIN, notes: 1 }] } },
+    a: { ask: askOf("a", "Bash", { command: "npm test" }) },
+    b: { done: { added: 3, removed: 1, files: 2 }, isOnShow: true, handoff: { root: "/p/shop", now: "done", since: 0, wantsReview: true, past: [{ what: "built", at: at - 9 * MIN, done: { added: 2, removed: 0, files: 1 } }, { what: "reviewed", at: at - 5 * MIN, notes: 1 }, { what: "fixed", at: at - 2 * MIN, notes: 1 }] } },
     c: { file: "src/a.ts", handoff: { root: "/p/shop", now: "review", since: 0, wantsReview: true, past: [{ what: "built", at }] } },
   };
-  const aboutOf = (session: string | undefined): About => ({ tokens: 0, isOnShow: false, ...abouts[session!] });
+  const aboutOf = (session: string | undefined): About => ({ isOnShow: false, ...abouts[session!] });
   const overlaps = [{ root: "/p/shop", chats: ["a", "c"], files: ["src/a.ts"] }];
   const [shop] = projectsOf(facts(rows, { chosen: ["/p/shop"], aboutOf, overlaps }));
   const [asks, reviewed, inReview] = shop!.chats;
@@ -161,7 +161,7 @@ test("a chat says what it asks, what it changed, how far it is and what it took"
   assert.deepEqual(reviewed!.past.map((p) => [p.text, p.ago, p.isAside, p.done?.added]), [["went through the note", "2m", false, undefined], ["a fresh chat reviewed it: 1 note", "5m", true, undefined], ["built", "9m", false, 2]]);
   assert.deepEqual([inReview!.step, inReview!.doing, inReview!.review], [2, "a fresh chat is reviewing", undefined]);
   assert.deepEqual([asks, reviewed, inReview].map((c) => [c!.canReview, c!.isReviewPlanned]), [[undefined, false], [true, undefined], [undefined, undefined]]);
-  assert.deepEqual([shop!.tokens, shop!.clashes], [12, [{ chats: ["a", "c"], files: ["src/a.ts"] }]]);
+  assert.deepEqual(shop!.clashes, [{ chats: ["a", "c"], files: ["src/a.ts"] }]);
 });
 
 test("a number of seconds that makes no sense counts as the usual one, and never as no pause at all", () => {

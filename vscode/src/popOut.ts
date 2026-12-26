@@ -3,7 +3,6 @@
 import * as vscode from "vscode";
 import { nameOf } from "./agents.ts";
 import { sentenceOf } from "./asks.ts";
-import { short } from "./count.ts";
 import type { Parts } from "./parts.ts";
 import { projectOf } from "./projects.ts";
 import { ago, sortRows, type Row } from "./rows.ts";
@@ -99,7 +98,7 @@ export class PopOut implements vscode.Disposable {
   }
 
   private item(row: Row): Item {
-    const { answers, asks, changedFiles, chats, meter, navigation, work } = this.collie;
+    const { answers, asks, changedFiles, chats, navigation, work } = this.collie;
     const { bucket, entry, project, title, key, root } = row;
     const session = entry.agent.sessionId ?? "";
     const ask = bucket === "needs" ? asks.of(session)?.ask : undefined;
@@ -115,7 +114,7 @@ export class PopOut implements vscode.Disposable {
     const isFailed = bucket === "finished" && entry.failed;
     return {
       label: title,
-      description: [project, done && `+${done.added} −${done.removed}`, short(meter.tokensOf(session)), ago(Date.now() - row.at)].filter(Boolean).join(" · "),
+      description: [project, done && `+${done.added} −${done.removed}`, ago(Date.now() - row.at)].filter(Boolean).join(" · "),
       ...(ask ? { detail: sentenceOf(ask) } : {}),
       iconPath: isFailed ? icon("error", "terminal.ansiRed") : looks[bucket],
       buttons: buttons.map(([iconPath, tooltip]) => ({ iconPath, tooltip })),

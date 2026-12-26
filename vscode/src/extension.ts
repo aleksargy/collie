@@ -256,7 +256,6 @@ class Collie implements vscode.Disposable, Parts {
 
   dispose(): void {
     this.stop();
-    this.meter.save();
     for (const d of this.disposables) d.dispose();
   }
 
@@ -410,10 +409,9 @@ class Collie implements vscode.Disposable, Parts {
 
   /** `key` is that of the chat's row, if it has one. */
   private aboutOf(session: string | undefined, key?: string): About {
-    const { asks, chatPane, chats, handoffs, meter, stage, work } = this;
+    const { asks, chatPane, chats, handoffs, stage, work } = this;
     const row = key === undefined ? undefined : chats.known.find((r) => r.key === key);
     return {
-      tokens: meter.tokensOf(session),
       ask: asks.of(session)?.ask,
       handoff: handoffs.of(session),
       done: key === undefined ? undefined : work.doneBy(key),

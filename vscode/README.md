@@ -2,7 +2,7 @@
 
 All your projects and their Claude Code chats in one VS Code window. Start a chat in any of them, answer what they ask, and see what they changed, without leaving what you are doing.
 
-![A VS Code window with the Material Theme High Contrast: on the left Collie's panel with four projects, their chats and the tokens of each, two of the chats asking something with the buttons Allow, Deny and Answer, and the files and Source Control below it. Next to it a file, Claude Code's chat, and the terminal as a long bar below both](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode.png)
+![A VS Code window with the Material Theme High Contrast: on the left Collie's panel with four projects and their chats, two of the chats asking something with the buttons Allow, Deny and Answer, and the files and Source Control below it. Next to it a file, Claude Code's chat, and the terminal as a long bar below both](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode.png)
 
 - **One panel for all projects.** It lists chats in the Claude Code panel, `claude` in a terminal and background agents, whichever window they are in. That includes chats in [dev containers](https://code.visualstudio.com/docs/devcontainers/containers).
 - **Start a chat from where you are.** Click the **+** beside a project and write what Claude should do. The chat starts in that project, and you stay in yours.
@@ -104,7 +104,7 @@ The number on the tab counts what waits for you and what is ready. The number on
 
 Right-click a chat that is at work and choose **Review it when it's done**. That works for every chat in Collie's window. Its work then goes through three steps, and the three dots beside the chat show how far it is. First the chat does what you asked for. Then a fresh one, which knows only your words and the changed files, looks for mistakes. It can read and look at the git history, but not change anything. What it notes goes back to the first chat, which fixes what is right and says why it leaves the rest.
 
-If you have the first chat open by then, Collie doesn't write in it behind your back. The chat gets a button **Fix**, which puts the notes into its box. If nothing was changed or nothing was found, the steps end there. You choose it for each chat and each time, and **Don't review it after all** takes it back. A review uses tokens of its own. They don't count for the chat it reviews.
+If you have the first chat open by then, Collie doesn't write in it behind your back. The chat gets a button **Fix**, which puts the notes into its box. If nothing was changed or nothing was found, the steps end there. You choose it for each chat and each time, and **Don't review it after all** takes it back. A review uses tokens of its own.
 
 The **Lines** tab shows this as a line for each chat, with a side line for the review.
 
@@ -117,8 +117,6 @@ The **Lines** tab has a line for each chat that works, waits or is done, and bel
 A Claude plan has a limit for five hours, which begin with your first message, and one for the week. The line under your projects says how much of the five hours is used and when they start anew. Point at it to see the week as well. From 80% on, the line turns yellow and is there in every tab, so you can put off a big task. If the week is closer to its limit than the five hours, the line is about the week.
 
 Only Anthropic knows these numbers. So while its panel is open, Collie asks Claude Code every few minutes, and Claude Code asks Anthropic, as it does for `/usage`. That uses no tokens. To turn it off, click the gear. With an API key instead of a plan, or without an answer, there is no such line.
-
-The numbers beside the chats are tokens, counted from the files that Claude Code keeps of each chat. Most of them usually come from the cache, which is much cheaper than the rest. So a high number doesn't have to be expensive. Chats in a dev container count too, once Collie has [copied](#dev-containers) them.
 
 ### Set up the window
 
@@ -273,7 +271,6 @@ Some things rest on more than that command:
 - **Asking and answering.** Claude Code runs [hooks](https://code.claude.com/docs/en/hooks#permissionrequest) before it asks for a permission, and takes whichever answer comes first, theirs or yours. Collie's script adds one to the chats of Collie's window. It writes the question into `~/.claude/collie-asks` and waits there for Collie. Your own hooks and settings stay as they are. When you answer in the chat, Claude Code doesn't tell the hook, so Collie notices it and ends the hook.
 - **Chats that you start from Collie.** Collie runs `claude` for them [without a screen](https://code.claude.com/docs/en/headless), through the same script as the others. How it asks for permission and stops there is only partly documented.
 - **How much of the plan is used.** Claude Code tells it to a program that runs it, in a way that isn't documented. If that changes, the line about it is gone.
-- **Tokens.** They are in the transcripts, too. Claude Code deletes these after 30 days, unless you change that, so Collie can't count further back.
 - **Starting chats in the right project.** Claude Code starts every chat in the first folder of a window ([issue 104879](https://github.com/anthropics/claude-code/issues/104879)). In Collie's window that is an empty, hidden folder that never changes. Collie's script, which Claude Code starts its chats through, goes to the project first, or into its container. The setting for that is documented, but what Claude Code passes to the script isn't. While the setting is on, chats can't read what you ran in VS Code's terminals (looked up in 2.1.355).
 - **Trust.** Claude Code asks once per window whether you trust its first folder. So Collie tells it that the empty folder is fine, asks you about each project itself, and has Claude Code write down your answer. Until you say yes, the script starts no chats in that project. How Claude Code reads and writes this isn't documented.
 - **Which window has a container open.** Collie reads the project's folder from the address VS Code gives the window. That format isn't documented. If it changes, the agents still show up, but a click can't find their window.
@@ -339,7 +336,7 @@ Tested the same way with Collie 0.13.0:
 - **Chats of projects off the list** stay out of the Inbox and the counts.
 - **Lines** with the chats of the last days in grey, and what they changed.
 
-Tested the same way with Collie 0.14.0, with a stand-in for what Claude Code says about the plan: the line about the plan with a lot left, with little left, and with little left of the week; the same in the other tabs and in the list on top; turning it off and on; an answer without a plan; and an update from 0.13.0 with its Usage tab open, after which the Projects tab was there. The numbers of a real plan were last seen with 0.11.0, on the Mac.
+Tested the same way with Collie 0.14.0, with a stand-in for what Claude Code says about the plan: the line about the plan with a lot left, with little left, and with little left of the week; the same in the other tabs and in the list on top; turning it off and on; an answer without a plan; and an update from 0.13.0 with its Usage tab open, after which the Projects tab was there. The numbers of a real plan were last seen with 0.11.0, on the Mac. And with 0.14.1: the list without the tokens of each chat, also in a narrow pane.
 
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
@@ -358,7 +355,7 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 to 0.14.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.14.1 in VS Code on a Mac
 - [ ] What a real reviewer finds, and what the first chat makes of it
 - [ ] The room for files on a Mac, and the update from 0.8.0 there
 - [ ] Starting over on a Mac

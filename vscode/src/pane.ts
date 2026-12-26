@@ -1,5 +1,5 @@
-// What Collie's pane shows: your projects with their chats, what needs you, who handed what to whom, how many tokens
-// that took, the notes of one project at a time, and the settings.
+// What Collie's pane shows: your projects with their chats, what needs you, who handed what to whom, the notes of one
+// project at a time, and the settings.
 
 import { nameOf, waitingShort, waitingText } from "./agents.ts";
 import type { Ask } from "./asks.ts";
@@ -28,7 +28,6 @@ export interface Chat {
   ago: string;
   /** The same as a time. */
   at: number;
-  tokens: number;
   /** 1 to 3 while it is built, reviewed and fixed, 4 after that. */
   step?: number;
   /** What it does, or waits for, in a few words. */
@@ -98,7 +97,6 @@ export interface Project {
   /** The name of the project that has this one's notes, if that is another one. */
   notesWith?: string;
   notify: Notify;
-  tokens: number;
   clashes: Clash[];
 }
 
@@ -166,7 +164,6 @@ export type Order =
 
 /** What Collie knows of a chat besides what is in its row. */
 export interface About {
-  tokens: number;
   ask?: Ask | undefined;
   handoff?: Handoff | undefined;
   done?: Done | undefined;
@@ -246,7 +243,6 @@ function projectFor(facts: Facts, rows: Row[], root: string): Project {
     quiet,
     history: quiet.filter((c) => facts.now - c.at < HISTORY_MS).slice(0, MOST_HISTORY),
     archive,
-    tokens: [...active, ...quiet, ...archive].reduce((n, c) => n + c.tokens, 0),
     clashes: facts.overlaps.filter((o) => o.root === root).map(({ chats, files }) => ({ chats, files })),
     notes: notesOf(facts, root),
     ...(notesWith === undefined ? {} : { notesWith }),
@@ -262,14 +258,14 @@ function notesOf({ notes }: Facts, root: string): NoteLine[] {
 function chatOf(facts: Facts, r: Row): Chat {
   const { agent, failed } = r.entry;
   const about = facts.aboutOf(agent.sessionId, r.key);
-  const { ask, handoff, done, tokens, isOnShow } = about;
+  const { ask, handoff, done, isOnShow } = about;
   const step = stepOf(handoff);
   const reviewed = handoff?.past.findLast((p) => p.what === "reviewed");
   const isAtWork = r.bucket === "needs" || r.bucket === "working";
   // When it was already there as Collie first looked, nobody knows since when.
   const isUnknown = r.bucket !== "quiet" && r.entry.since === undefined;
   return {
-    name: nameOf(agent), title: r.title, root: r.root, project: r.project, tokens,
+    name: nameOf(agent), title: r.title, root: r.root, project: r.project,
     state: r.bucket === "finished" && failed ? "failed" : r.bucket,
     ago: isUnknown ? "" : ago(facts.now - r.at),
     at: r.at,
@@ -304,8 +300,8 @@ function pastOf(past: Past[], now: number): PastLine[] {
 }
 
 function oldChatOf(facts: Facts, { root, session, title, at }: OldChat, project: string): Chat {
-  const { tokens, isOnShow, handoff } = facts.aboutOf(session);
-  return { name: session, title, root, project, state: "quiet", ago: ago(facts.now - at), at, tokens, doing: "", past: pastOf(handoff?.past ?? [], facts.now), ...(isOnShow ? { isOnShow } : {}) };
+  const { isOnShow, handoff } = facts.aboutOf(session);
+  return { name: session, title, root, project, state: "quiet", ago: ago(facts.now - at), at, doing: "", past: pastOf(handoff?.past ?? [], facts.now), ...(isOnShow ? { isOnShow } : {}) };
 }
 
 /** The settings are typed by hand too, so only take what they can be. */

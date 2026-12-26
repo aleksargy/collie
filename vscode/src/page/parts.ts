@@ -1,6 +1,5 @@
 // What the pages of Collie's pane are made of.
 
-import { short } from "../count.ts";
 import type { Chat, Clash } from "../pane.ts";
 import type { Done } from "../work.ts";
 import { icon } from "./icons.ts";
@@ -25,7 +24,6 @@ export const span = (look: string, ...children: Child[]) => el("span", { class: 
 export const code = (text: string) => el("code", {}, text);
 export const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 export const diff = ({ added, removed }: Pick<Done, "added" | "removed">) => span("diff", el("b", { class: "added" }, `+${added}`), " ", el("b", { class: "removed" }, `−${removed}`));
-export const tokens = (n: number) => span("tokens", short(n));
 
 /** How far a task is: built, reviewed, fixed. */
 export function pips(step: number | undefined): Child {

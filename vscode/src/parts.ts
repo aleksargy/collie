@@ -60,7 +60,7 @@ export interface Parts {
   /** What the chats ask. */
   readonly asks: Asks;
   readonly answers: Answers;
-  /** Counts the tokens. */
+  /** Knows how much of the plan is used. */
   readonly meter: Meter;
   readonly notifications: Notifications;
   readonly navigation: Navigation;

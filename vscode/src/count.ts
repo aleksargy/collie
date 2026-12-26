@@ -1,4 +1,4 @@
-// How many lines a change added and removed, and how to write big numbers short.
+// How many lines a change added and removed.
 
 export interface Count {
   added: number;
@@ -47,14 +47,4 @@ function sharedLines(a: string[], b: string[]): number {
     left.set(line, n - 1);
   }
   return same;
-}
-
-/** 412k, 1.4M. Undefined and 0 say nothing. */
-export function short(n: number | undefined): string {
-  if (!n) return "";
-  if (n < 1000) return String(n);
-  if (n < 999_500) return `${Math.round(n / 1000)}k`;
-  const [unit, sign] = n < 999_500_000 ? [1e6, "M"] : [1e9, "B"];
-  const value = n / unit;
-  return `${value < 99.95 ? value.toFixed(1) : Math.round(value)}${sign}`;
 }

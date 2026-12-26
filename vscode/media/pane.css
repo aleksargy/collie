@@ -31,9 +31,8 @@ main { flex: 1; min-height: 0; overflow: hidden auto; padding: 2px 0 12px; }
 .row { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 22px; padding: 0 14px; min-width: 0; }
 .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .end { flex: none; margin-left: auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); }
-.tokens, .ago, .step { flex: none; text-align: right; font-size: 12px; color: var(--quiet); }
+.ago, .step { flex: none; text-align: right; font-size: 12px; color: var(--quiet); }
 .step { display: flex; justify-content: flex-end; width: 32px; }
-.tokens { width: 46px; }
 .ago { width: 34px; color: var(--faint); }
 .columns { min-height: 24px; padding-left: 27px; font-size: 11px; }
 .columns > * { font-size: 11px; color: var(--faint); }
@@ -92,7 +91,6 @@ kbd { display: inline-block; min-width: 17px; padding: 0 4px; border: 1px solid 
 .go b { overflow: hidden; text-overflow: ellipsis; }
 .place { display: flex; align-items: center; gap: 3px; min-width: 3ch; flex: 0 1000 auto; overflow: hidden; font-size: 12px; color: var(--faint); }
 .place .icon { width: 12px; height: 12px; }
-.name .tokens { margin-right: 40px; }
 .name:hover, button.row:hover { background: var(--hover); }
 .plus { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 5px; color: var(--quiet); opacity: 0; }
 .plus:hover { background: var(--hover); color: var(--text); }
@@ -225,5 +223,5 @@ input { accent-color: var(--accent); vertical-align: -2px; margin: 0 4px 0 0; }
 }
 @media (max-width: 270px) {
   nav { gap: 7px; font-size: 12px; }
-  .row .tokens, .project-name { display: none; }
+  .project-name { display: none; }
 }

@@ -2,7 +2,7 @@
 
 import type { Chat, PageName, Pane, Project, Section } from "../pane.ts";
 import { icon, ring } from "./icons.ts";
-import { action, answersTo, button, chatItems, clashRow, el, folder, onRightClick, pips, plural, questionOf, span, tokens, type Child, type Item } from "./parts.ts";
+import { action, answersTo, button, chatItems, clashRow, el, folder, onRightClick, pips, plural, questionOf, span, type Child, type Item } from "./parts.ts";
 import { openBox } from "./box.ts";
 import { fold, isUnfolded, send, state } from "./state.ts";
 
@@ -26,7 +26,7 @@ export function projectsPage(pane: Pane): Child[] {
   ];
 }
 
-const columns = () => el("div", { class: "row columns", "aria-hidden": "true" }, span("what", "Chat"), span("step", "Step"), span("tokens", "Tokens"), span("ago", "Active"));
+const columns = () => el("div", { class: "row columns", "aria-hidden": "true" }, span("what", "Chat"), span("step", "Step"), span("ago", "Active"));
 
 /** Chats that have something to say, in projects that aren't on the list. */
 function elsewhere(chats: Chat[]): Child[] {
@@ -82,7 +82,7 @@ function projectPart(p: Project): HTMLElement {
   return el(
     "section",
     { class: here ? "project here" : "project" },
-    onRightClick(el("div", { class: "row name" }, isEmpty ? span("arrow") : arrow, go, signs, plus, tokens(p.tokens)), ...projectItems(root)),
+    onRightClick(el("div", { class: "row name" }, isEmpty ? span("arrow") : arrow, go, signs, plus), ...projectItems(root)),
     ...(isOpen ? chatsOf(p) : []),
   );
 }
@@ -104,7 +104,7 @@ function chatsOf({ root, here, chats, quiet, archive, clashes }: Project): Child
 /** The chat, and under it what it asks. Without `isArchived`, the chat has no archive to go to. */
 function chatRows(chat: Chat, isArchived?: boolean): HTMLElement[] {
   const { root, name, title, state: how, step, ago, isOnShow, review } = chat;
-  const row = button(`chat:${name}`, `row chat ${how}`, () => send({ do: "open", root, name }), ring(how), span("what", title), span("step", pips(step)), tokens(chat.tokens), span("ago", ago));
+  const row = button(`chat:${name}`, `row chat ${how}`, () => send({ do: "open", root, name }), ring(how), span("what", title), span("step", pips(step)), span("ago", ago));
   row.title = chat.doing ? `${title}\n${chat.doing}` : title;
   if (isOnShow) row.setAttribute("aria-current", "true");
   const under = (text: Child[], buttons: Child[]) => el("div", { class: "row asked" }, span("what", ...text), ...buttons);
