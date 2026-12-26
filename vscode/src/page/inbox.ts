@@ -9,10 +9,10 @@ import { send, state } from "./state.ts";
 /** Quiet chats are for looking back, and nobody looks back further than this here. */
 const MOST_QUIET = 20;
 
-/** Those of all projects, whoever has waited longest first. */
-export function turnsOf({ sections, elsewhere }: Pane): { waiting: Chat[]; ready: Chat[]; working: Chat[]; quiet: Chat[] } {
+/** Those of all projects on the person's list, whoever has waited longest first. Chats of other projects stay out. */
+export function turnsOf({ sections }: Pane): { waiting: Chat[]; ready: Chat[]; working: Chat[]; quiet: Chat[] } {
   const projects = sections.flatMap((s) => s.projects);
-  const all = [...projects.flatMap((p) => p.chats), ...elsewhere];
+  const all = projects.flatMap((p) => p.chats);
   const of = (...states: Chat["state"][]) => all.filter((c) => states.includes(c.state));
   return { waiting: of("needs"), ready: of("finished", "failed"), working: of("working"), quiet: projects.flatMap((p) => p.quiet) };
 }

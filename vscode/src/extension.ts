@@ -383,9 +383,10 @@ class Collie implements vscode.Disposable, Parts {
   /** How many chats need the person, have failed or finished and are at work: above the pane, on Collie's icon and in the status bar. */
   private showSums(): void {
     this.chatPane.follow();
-    const { rows, elsewhere, isKnown } = this.chats;
+    // Only the projects on the list count, as in the Inbox.
+    const { rows, isKnown } = this.chats;
     const count = (among: Row[], bucket: Row["bucket"]) => among.filter((r) => r.bucket === bucket).length;
-    const [needs, working] = (["needs", "working"] as const).map((b) => count([...rows, ...elsewhere], b)) as [number, number];
+    const [needs, working] = (["needs", "working"] as const).map((b) => count(rows, b)) as [number, number];
     const failed = count(rows.filter((r) => r.entry.failed), "finished");
     const finished = count(rows, "finished") - failed;
     void vscode.commands.executeCommand("setContext", "collie.isSetUp", this.shared.isSetUp);

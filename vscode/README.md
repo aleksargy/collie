@@ -165,7 +165,7 @@ Collie lists the projects you chose and the ones in a group. Every folder on the
 
 ### The chat that needs you
 
-`Ctrl+Shift+N` on a Mac, or `Ctrl+Alt+N` elsewhere, goes to the chat that has waited longest, in whichever project it is. The keyboard is in the chat then, so you can answer right away: `1`, and a moment later `Enter`, says yes to a permission. Press the key again for the next one. When nobody waits for you, it goes through the chats that have failed or finished since you last looked. It works wherever the keyboard is, also in a terminal of Collie's window. If the chat runs outside VS Code, the key opens it for reading, and you answer where it runs.
+`Ctrl+Shift+N` on a Mac, or `Ctrl+Alt+N` elsewhere, goes to the chat that has waited longest, in whichever of your projects it is. The keyboard is in the chat then, so you can answer right away: `1`, and a moment later `Enter`, says yes to a permission. Press the key again for the next one. When nobody waits for you, it goes through the chats that have failed or finished since you last looked. It works wherever the keyboard is, also in a terminal of Collie's window. If the chat runs outside VS Code, the key opens it for reading, and you answer where it runs.
 
 A chat that was at work when VS Code or its container stopped is listed as **interrupted**, for two days or until you open it. Click it and tell Claude to go on.
 
@@ -199,7 +199,7 @@ What counts is when you or Claude last said something in the chat. So a click on
 
 Claude Code also runs in terminals of their own, and in the Claude app. The Claude app's include the chats that a project on claude.ai starts on your computer, and those have no terminal at all. Collie can't bring such a chat into its window, because then two programs would write in the same chat. So a click opens a tab with the last things said in it, which keeps up with the chat. You can't write there, and what you type goes nowhere. If the chat can be reached on claude.ai, the tab has a link to it.
 
-A chat like that often runs in a folder that isn't on your list. While it works, needs you or has just finished, it shows up at the end, under **Not on your list**, with the name of its folder. It counts in the numbers above the list, but Collie doesn't notify you about it, because the program it runs in does that.
+A chat like that often runs in a folder that isn't on your list. While it works, needs you or has just finished, it shows up at the end, under **Not on your list**, with the name of its folder. It stays out of the Inbox, the numbers above the list and on Collie's icon, the key for the chat that needs you, and the notifications, because the program it runs in tells you about it. Put its project on your list to have it there too.
 
 ### What one chat changed
 

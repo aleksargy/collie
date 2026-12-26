@@ -88,8 +88,9 @@ export class PopOut implements vscode.Disposable {
   }
 
   private chats(): Item[] {
-    const { rows, elsewhere } = this.collie.chats;
-    const of = (bucket: Row["bucket"]) => sortRows([...rows, ...elsewhere].filter((r) => r.bucket === bucket)).map((r) => this.item(r));
+    // Only the projects on the list, as in the Inbox.
+    const { rows } = this.collie.chats;
+    const of = (bucket: Row["bucket"]) => sortRows(rows.filter((r) => r.bucket === bucket)).map((r) => this.item(r));
     const [needs, finished, working] = [of("needs"), of("finished"), of("working")];
     return [
       ...(needs.length ? [heading("Needs you"), ...needs] : []),
