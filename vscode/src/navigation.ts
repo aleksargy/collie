@@ -132,7 +132,8 @@ export class Navigation {
   async openNext(): Promise<void> {
     const { chatPane, chats } = this.collie;
     const here = this.last?.asked === this.asked ? this.last.key : chatPane.onShow.key;
-    const row = nextUp([...chats.rows, ...chats.elsewhere], here);
+    // Only the projects on the list, as in the Inbox.
+    const row = nextUp(chats.rows, here);
     if (!row) return void inform("No chat needs you right now.");
     const isLast = () => (this.last = { key: row.key, asked: this.asked });
     const going = this.open(row);
