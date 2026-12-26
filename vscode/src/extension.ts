@@ -437,7 +437,7 @@ class Collie implements vscode.Disposable, Parts {
       pane: paneOf({
         aboutOf: (session, key) => this.aboutOf(session, key),
         overlaps: this.work.overlaps,
-        usage: this.meter.usage(),
+        plan: this.meter.plan(),
         asksPlan: settings.asksPlan,
         hasLine: settings.hasLine,
         rows: chats.rows,

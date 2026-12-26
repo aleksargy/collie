@@ -6,13 +6,13 @@ import type { Ask } from "./asks.ts";
 import { groupOf, type Groups } from "./groups.ts";
 import type { Panes } from "./shared.ts";
 import type { Bucket } from "./ledger.ts";
+import type { PlanLine } from "./limits.ts";
 import { idOf, type Note } from "./notes.ts";
 import type { Folder } from "./projectFolders.ts";
 import { projectOf } from "./projects.ts";
 import { ago, sortRows, type Row } from "./rows.ts";
 import { stepOf, type Handoff, type Past } from "./steps.ts";
 import type { Theme } from "./themes.ts";
-import type { Usage } from "./usage.ts";
 import type { Done, Overlap } from "./work.ts";
 
 export type Notify = "all" | "needsYou" | "off";
@@ -123,10 +123,11 @@ export interface Pane {
   asksPlan: boolean;
   /** Whether the box for a new chat is always there. */
   hasLine: boolean;
-  usage: Usage;
+  /** How much of it that is. */
+  plan?: PlanLine | undefined;
 }
 
-export type PageName = "Projects" | "Inbox" | "Lines" | "Usage" | "Notes" | "Settings";
+export type PageName = "Projects" | "Inbox" | "Lines" | "Notes" | "Settings";
 
 /** What the page tells Collie: what was clicked. */
 export type Click =
@@ -209,7 +210,7 @@ export function listedProjects(chosen: string[], groups: Groups): string[] {
 }
 
 export function paneOf(facts: Facts): Pane {
-  const { groups, chosen, archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, hasLine, usage } = facts;
+  const { groups, chosen, archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, hasLine, plan } = facts;
   const rows = sortRows([...facts.rows]);
   const roots = listedProjects(chosen, groups);
   const projects = roots.map((root) => projectFor(facts, rows, root)).sort((a, b) => a.name.localeCompare(b.name));
@@ -220,7 +221,7 @@ export function paneOf(facts: Facts): Pane {
   return {
     sections: sections.filter((s) => s.projects.length),
     elsewhere: sortRows([...facts.elsewhere]).map((r) => chatOf(facts, r)),
-    archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, hasLine, usage,
+    archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, hasLine, plan,
   }; // prettier-ignore
 }
 

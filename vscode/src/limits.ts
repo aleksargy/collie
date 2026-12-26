@@ -1,9 +1,20 @@
 // How much of the plan's limits is used. Claude Code knows it for /usage, and tells it to a program that runs it. That isn't
-// documented (looked up in 2.1.358), so without an answer that fits, Collie shows tokens only.
+// documented (looked up in 2.1.358), so without an answer that fits, Collie says nothing about it.
 
 import { spawn } from "node:child_process";
 import { childEnv } from "./claude.ts";
-import type { Limit, Limits } from "./usage.ts";
+
+/** How much is used, in percent, and when it starts anew. */
+export interface Limit {
+  percent: number;
+  /** Missing before the first message. */
+  endsAt?: number;
+}
+
+export interface Limits {
+  fiveHours?: Limit;
+  week?: Limit;
+}
 
 const PATIENCE_MS = 20_000;
 
@@ -57,4 +68,35 @@ function limitIn(value: unknown): Limit | undefined {
   if (typeof utilization !== "number" || !(utilization >= 0)) return undefined;
   const endsAt = Date.parse(String(resets_at));
   return { percent: Math.min(100, Math.round(utilization)), ...(endsAt ? { endsAt } : {}) };
+}
+
+/** What Collie says about it. */
+export interface PlanLine {
+  text: string;
+  /** Both limits, for whoever points at the line. */
+  about: string;
+  /** Little enough is left that a big task may not fit in any more. */
+  isNear: boolean;
+}
+
+/** From so many percent on, the line stands out. */
+const NEAR = 80;
+
+/** One line about the limit that comes first: the five hours, or the week once that is nearly used up. Undefined if nobody knows. */
+export function planLine(limits: Limits, now: number): PlanLine | undefined {
+  // By now the five hours or the week from the last answer can be over, and nobody knows yet how it goes on.
+  const [fiveHours, week] = [limits.fiveHours, limits.week].map((l) => (l?.endsAt !== undefined && l.endsAt <= now ? undefined : l));
+  const isWeek = week !== undefined && week.percent >= NEAR && week.percent > (fiveHours?.percent ?? 0);
+  const first = isWeek ? week : fiveHours;
+  if (!first) return undefined;
+  const all = [fiveHours && `5 hours: ${fiveHours.percent}% used${resets(fiveHours, now)}`, week && `Week: ${week.percent}% used${resets(week, now)}`];
+  return { text: `Plan: ${first.percent}%${isWeek ? " of the week" : ""} used${resets(first, now)}`, about: all.filter(Boolean).join("\n"), isNear: first.percent >= NEAR };
+}
+
+/** The day as well, if that is more than half a day away. */
+function resets({ endsAt }: Limit, now: number): string {
+  if (endsAt === undefined) return "";
+  const at = new Date(endsAt);
+  const day = endsAt - now > 12 * 60 * 60_000 ? `${at.toLocaleDateString("en", { weekday: "long" })} ` : "";
+  return `, resets ${day}at ${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
 }

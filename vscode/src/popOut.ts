@@ -8,7 +8,6 @@ import type { Parts } from "./parts.ts";
 import { projectOf } from "./projects.ts";
 import { ago, sortRows, type Row } from "./rows.ts";
 import { offered, readLine } from "./typed.ts";
-import { windowText } from "./usage.ts";
 
 interface Item extends vscode.QuickPickItem {
   /** Undefined for a heading. */
@@ -42,7 +41,7 @@ export class PopOut implements vscode.Disposable {
     const pick = vscode.window.createQuickPick<Item>();
     this.open = pick;
     this.collie.meter.look();
-    pick.title = windowText(this.collie.meter.usage(), Date.now()) ?? "Collie";
+    pick.title = this.collie.meter.plan()?.text ?? "Collie";
     pick.placeholder = "Jump to a chat, or type @project and a task to start one";
     pick.matchOnDescription = true;
     const draw = () => (pick.items = this.itemsFor(pick.value));

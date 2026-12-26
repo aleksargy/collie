@@ -9,7 +9,7 @@ All your projects and their Claude Code chats in one VS Code window. Start a cha
 - **Answer without going there.** When a chat asks for a permission, **Allow** and **Deny** are right under it. When it has a question, you choose the answer from a list.
 - **An inbox.** Everything that is your turn, in all projects: what waits for an answer, and what is ready for you to look at.
 - **Build, review, fix.** Choose **Review it when it's done** for a chat, and a fresh one looks at the work then. The first chat fixes what that found.
-- **Where the tokens go.** For each chat, each project, the last five hours, today and the week. With a Claude plan, also how much of its limit is used.
+- **How much of your plan is used.** One line under the list, such as "Plan: 62% used, resets at 21:00". It stands out once little is left.
 - **Everything else belongs to the project you clicked.** Its files, Source Control, open tabs, chat and terminal take the place of the last project's. The chats in the other projects keep working, and when you come back, everything is as you left it.
 - **Claude Code's own chat, with room.** When you open a file, the file gets a place beside it, and when you close it, the chat has the room again. The terminal is a long bar below both. One project can have several chats at once.
 - **Your theme.** Collie takes the colours of your VS Code theme, and hides the bars and buttons that you don't need for this, only in its own window.
@@ -17,7 +17,7 @@ All your projects and their Claude Code chats in one VS Code window. Start a cha
 - **Comment on a change.** Click a line in a diff and write what you think of it. It goes to the chat that made the change.
 - **What Claude wrote down.** The Notes tab lists the notes that Claude keeps in each project, for you to read, correct or delete.
 
-![The Inbox with two chats that wait for an answer and three to look at, the Lines tab with a line for each chat and a side line for the review, and the Usage tab with the tokens of this five hour window, of each hour today and of the heaviest chats](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-pages.png)
+![The Inbox with two chats that wait for an answer and three to look at, and the Lines tab with a line for each chat, a side line for the review, and older chats in grey](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-pages.png)
 
 ## Install
 
@@ -112,13 +112,13 @@ The **Lines** tab shows this as a line for each chat, with a side line for the r
 
 The **Lines** tab has a line for each chat that works, waits or is done, and below them, in grey, the chats that were done in the last three days, the newest first. Each says how many lines it changed, and the lines under it say whether a fresh chat reviewed it and what that found. **Changes** shows what it changed, and a click on its title opens it. So you can still see what a chat did after it left the Inbox.
 
-### Usage
+### How much of your plan is used
 
-Collie counts the tokens in the files that Claude Code keeps of each chat: what Claude read, what it wrote, and what came from the cache. Most of it is usually from the cache, which is much cheaper than the rest. So a high number doesn't have to be expensive. At the bottom of the tab you see how much was what.
+A Claude plan has a limit for five hours, which begin with your first message, and one for the week. The line under your projects says how much of the five hours is used and when they start anew. Point at it to see the week as well. From 80% on, the line turns yellow and is there in every tab, so you can put off a big task. If the week is closer to its limit than the five hours, the line is about the week.
 
-A Claude plan has a limit for five hours, which begin with your first message, and one for the week. Only Anthropic knows how much of them is used. So while its panel is open, Collie asks Claude Code every few minutes, and Claude Code asks Anthropic, as it does for `/usage`. That uses no tokens. To turn it off, click the gear. Without a plan, or without an answer, Collie shows tokens only, and works out when the five hours end from your first message on this computer.
+Only Anthropic knows these numbers. So while its panel is open, Collie asks Claude Code every few minutes, and Claude Code asks Anthropic, as it does for `/usage`. That uses no tokens. To turn it off, click the gear. With an API key instead of a plan, or without an answer, there is no such line.
 
-Chats in a dev container count too, once Collie has [copied](#dev-containers) them.
+The numbers beside the chats are tokens, counted from the files that Claude Code keeps of each chat. Most of them usually come from the cache, which is much cheaper than the rest. So a high number doesn't have to be expensive. Chats in a dev container count too, once Collie has [copied](#dev-containers) them.
 
 ### Set up the window
 
@@ -272,7 +272,7 @@ Some things rest on more than that command:
 - **Putting a comment into a chat.** The same command takes a text for the box, but that replaces what is there. So Collie only does this for a chat it opens for the first time in the window. For the others it pastes, and puts back what you had copied last. If that was a picture, it is gone.
 - **Asking and answering.** Claude Code runs [hooks](https://code.claude.com/docs/en/hooks#permissionrequest) before it asks for a permission, and takes whichever answer comes first, theirs or yours. Collie's script adds one to the chats of Collie's window. It writes the question into `~/.claude/collie-asks` and waits there for Collie. Your own hooks and settings stay as they are. When you answer in the chat, Claude Code doesn't tell the hook, so Collie notices it and ends the hook.
 - **Chats that you start from Collie.** Collie runs `claude` for them [without a screen](https://code.claude.com/docs/en/headless), through the same script as the others. How it asks for permission and stops there is only partly documented.
-- **How much of the plan is used.** Claude Code tells it to a program that runs it, in a way that isn't documented. If that changes, Collie shows tokens only.
+- **How much of the plan is used.** Claude Code tells it to a program that runs it, in a way that isn't documented. If that changes, the line about it is gone.
 - **Tokens.** They are in the transcripts, too. Claude Code deletes these after 30 days, unless you change that, so Collie can't count further back.
 - **Starting chats in the right project.** Claude Code starts every chat in the first folder of a window ([issue 104879](https://github.com/anthropics/claude-code/issues/104879)). In Collie's window that is an empty, hidden folder that never changes. Collie's script, which Claude Code starts its chats through, goes to the project first, or into its container. The setting for that is documented, but what Claude Code passes to the script isn't. While the setting is on, chats can't read what you ran in VS Code's terminals (looked up in 2.1.355).
 - **Trust.** Claude Code asks once per window whether you trust its first folder. So Collie tells it that the empty folder is fine, asks you about each project itself, and has Claude Code write down your answer. Until you say yes, the script starts no chats in that project. How Claude Code reads and writes this isn't documented.
@@ -323,7 +323,7 @@ Tested with Collie 0.11.0 on Linux in desktop VS Code 1.151.1, with the real Cla
 - **A busy computer** with six chats that ask twelve questions at once. All of them got their answer.
 - **An ordinary window** that Collie wasn't set up in.
 
-With an API key instead of a plan, Claude Code says that there are no limits, and Collie shows tokens only.
+With an API key instead of a plan, Claude Code says that there are no limits.
 
 Seen on a Mac on 2026-12-25, with Collie 0.11.0: its window with the panel, the chats under their projects, and how much of a real Claude plan is used. A long text in the line that this version had at the bottom was cut off. Collie 0.12.0 has the box instead.
 
@@ -339,7 +339,9 @@ Tested the same way with Collie 0.13.0:
 - **Chats of projects off the list** stay out of the Inbox and the counts.
 - **Lines** with the chats of the last days in grey, and what they changed.
 
-The automatic tests (`npm test`) pass on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
+Tested the same way with Collie 0.14.0, with a stand-in for what Claude Code says about the plan: the line about the plan with a lot left, with little left, and with little left of the week; the same in the other tabs and in the list on top; turning it off and on; an answer without a plan; and an update from 0.13.0 with its Usage tab open, after which the Projects tab was there. The numbers of a real plan were last seen with 0.11.0, on the Mac.
+
+The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
 
@@ -356,7 +358,7 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 and 0.13.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.14.0 in VS Code on a Mac
 - [ ] What a real reviewer finds, and what the first chat makes of it
 - [ ] The room for files on a Mac, and the update from 0.8.0 there
 - [ ] Starting over on a Mac

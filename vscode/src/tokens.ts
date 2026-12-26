@@ -87,7 +87,7 @@ export interface Source {
   session: string;
 }
 
-/** What `sumUp` makes of the tallies: by chat, all together, and by chat for the last days. */
+/** What comes out of the tallies: by chat, all together, and by chat for the last days. The list only shows the first. */
 export interface Sums {
   bySession: Map<string, number>;
   spans: Map<number, Kinds>;

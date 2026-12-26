@@ -6,16 +6,18 @@ import { focusFirst, inboxPage, onInboxKey, turnsOf } from "./page/inbox.ts";
 import { linesPage } from "./page/lines.ts";
 import { notesPage } from "./page/notes.ts";
 import { button, closeMenu, el, focus, span, type Child } from "./page/parts.ts";
-import { projectsPage, strip } from "./page/projects.ts";
+import { planRow, projectsPage } from "./page/projects.ts";
 import { settingsPage } from "./page/settings.ts";
-import { keep, send, state } from "./page/state.ts";
-import { usagePage } from "./page/usage.ts";
+import { keep, note, send, state } from "./page/state.ts";
 import type { Drawing, Order, PageName, Pane } from "./pane.ts";
 import { zoomOf, type Widths } from "./sizes.ts";
 
-const PAGES: Record<PageName, (pane: Pane) => Child[]> = { Projects: projectsPage, Inbox: inboxPage, Lines: linesPage, Usage: usagePage, Notes: notesPage, Settings: settingsPage };
+const PAGES: Record<PageName, (pane: Pane) => Child[]> = { Projects: projectsPage, Inbox: inboxPage, Lines: linesPage, Notes: notesPage, Settings: settingsPage };
 /** Settings are behind the gear above. */
-const TABS: PageName[] = ["Projects", "Inbox", "Lines", "Usage", "Notes"];
+const TABS: PageName[] = ["Projects", "Inbox", "Lines", "Notes"];
+
+// It can be a page from before an update, which isn't there any more.
+if (!(state.kept.page in PAGES)) note({ page: "Projects" });
 
 let drawn = "";
 /** True from when a mouse button goes down until the click has come. */
@@ -45,7 +47,7 @@ state.draw = () => {
   main.dataset.page = page;
   nav.replaceChildren(...TABS.map((t) => tab(t, pane)));
   main.replaceChildren(...PAGES[page](pane).filter((c): c is Node | string => Boolean(c)));
-  foot.replaceChildren(...[page === "Projects" ? strip(pane) : undefined].filter((e) => e !== undefined));
+  foot.replaceChildren(...[planRow(pane, page)].filter((e) => e !== undefined));
   updateBox(pane);
   main.scrollTop = scrolled;
   if (focused) focus(focused);

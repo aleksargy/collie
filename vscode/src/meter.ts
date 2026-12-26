@@ -2,12 +2,9 @@
 
 import * as path from "node:path";
 import { DAY_MS } from "./kinds.ts";
-import { askLimits } from "./limits.ts";
+import { askLimits, planLine, type Limits, type PlanLine } from "./limits.ts";
 import type { Parts } from "./parts.ts";
-import { projectOf } from "./projects.ts";
 import { sourcesIn, TokenBook, type Source, type Sums } from "./tokens.ts";
-import { parse, readStart, titleIn } from "./transcripts.ts";
-import { usageOf, type Limits, type Usage } from "./usage.ts";
 
 /** How often to look for new files. In those it knows, Collie sees at once if there is anything new. */
 const SOURCES_MS = 10_000;
@@ -21,7 +18,6 @@ export class Meter {
   private sources: Source[] = [];
   private sourcesAt = 0;
   private sums: Sums = { bySession: new Map(), spans: new Map(), week: new Map() };
-  private isRead = false;
   private savedAt = 0;
   private limits: Limits | undefined;
   private limitsAt = 0;
@@ -45,7 +41,6 @@ export class Meter {
   private async count(): Promise<void> {
     if (!(await this.book.read(this.sources))) return;
     this.sums = this.book.sums(this.sources);
-    this.isRead = true;
     if (Date.now() - this.savedAt > SAVE_MS) this.save();
     this.collie.draw();
   }
@@ -69,19 +64,8 @@ export class Meter {
     return (session && this.sums.bySession.get(session)) || 0;
   }
 
-  usage(now = Date.now()): Usage {
-    // Asked a while ago, and by now the five hours are over.
-    const { fiveHours } = this.limits ?? {};
-    const limits = fiveHours?.endsAt !== undefined && fiveHours.endsAt < now ? undefined : this.limits;
-    return usageOf(this.sums, now, limits, (session) => this.about(session), this.isRead);
-  }
-
-  private about(session: string): { title: string; project: string } | undefined {
-    const row = this.collie.chats.all.find((r) => r.entry.agent.sessionId === session);
-    if (row) return { title: row.title, project: row.project };
-    const file = this.sources.find((s) => s.session === session && path.basename(s.file, ".jsonl") === session)?.file;
-    if (!file) return undefined;
-    const cwd = readStart(file, 64 * 1024).split("\n").map((line) => parse(line).cwd).find((c) => typeof c === "string");
-    return { title: titleIn(file) || "Without a title", project: cwd ? projectOf(cwd as string).name : "" };
+  /** How much of the plan is used. Undefined if nobody knows, or the person doesn't want to see it. */
+  plan(now = Date.now()): PlanLine | undefined {
+    return this.limits && this.collie.settings.asksPlan ? planLine(this.limits, now) : undefined;
   }
 }

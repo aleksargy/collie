@@ -34,7 +34,6 @@ const facts = (rows: Row[], more: Partial<Facts> = {}): Facts => ({
   overlaps: [],
   asksPlan: true,
   hasLine: false,
-  usage: { today: 0, week: 0, hours: [], heaviest: [], kinds: [0, 0, 0, 0], isRead: true },
   now: 100 * MIN,
   archiveAfter: 14,
   elsewhere: [],

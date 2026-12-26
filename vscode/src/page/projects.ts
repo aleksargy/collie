@@ -1,12 +1,10 @@
-// The first page: the projects with their chats, and how much of the five hours is used.
+// The first page: the projects with their chats, and how much of the plan is used.
 
-import { short } from "../count.ts";
-import type { Chat, Pane, Project, Section } from "../pane.ts";
-import { timeOf } from "../usage.ts";
+import type { Chat, PageName, Pane, Project, Section } from "../pane.ts";
 import { icon, ring } from "./icons.ts";
 import { action, answersTo, button, chatItems, clashRow, el, folder, onRightClick, pips, plural, questionOf, span, tokens, type Child, type Item } from "./parts.ts";
 import { openBox } from "./box.ts";
-import { fold, isUnfolded, keep, send, state } from "./state.ts";
+import { fold, isUnfolded, send, state } from "./state.ts";
 
 /** So many quiet chats of the project on show are in sight, and of the others. More would push the other projects out of it. */
 const FEW = 5;
@@ -117,18 +115,8 @@ function chatRows(chat: Chat, isArchived?: boolean): HTMLElement[] {
   ];
 }
 
-/** Under the list: the five hours that the plan counts. */
-export function strip({ usage }: Pane): HTMLElement | undefined {
-  const { window: five, limits } = usage;
-  const { percent } = limits?.fiveHours ?? {};
-  if (!five || (percent === undefined && !usage.isRead)) return undefined;
-  const all = short(five.tokens) || "0";
-  const left = percent === undefined ? span("", el("b", {}, all), " tokens in this 5 h window") : span("", el("b", {}, `${percent}%`), ` of your 5 h limit · ${all} tokens`);
-  return button("strip", "strip", () => keep({ page: "Usage" }), span("ends", left, span("", `ends ${percent === undefined ? "about" : "at"} ${timeOf(five.endsAt)}`)), percent !== undefined && meter(percent));
-}
-
-export function meter(percent: number): HTMLElement {
-  const bar = el("i", { class: percent >= 90 ? "full" : "" });
-  bar.style.width = `${percent}%`; // the page's rules allow this, but no style in HTML
-  return el("span", { class: "meter" }, bar);
+/** Under the list. Once little of the plan is left, it is on every page. */
+export function planRow({ plan }: Pane, page: PageName): HTMLElement | undefined {
+  if (!plan || (page !== "Projects" && !plan.isNear)) return undefined;
+  return el("p", { class: plan.isNear ? "plan near" : "plan", title: plan.about }, plan.text);
 }
