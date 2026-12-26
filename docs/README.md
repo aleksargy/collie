@@ -24,7 +24,7 @@ collie v0.1 was written without a real herdr to run against, so the docs are car
 - **Documented** means it matches herdr's or Claude Code's public docs but has not been run for real.
 - **Assumed** means collie relies on it, the docs don't say, and nobody has checked.
 
-As of 29 November 2026 nothing about herdr or Claude Code is verified. Moving items from assumed and documented to verified is the current work.
+As of 22 December 2026 the launcher is verified against a real herdr. The dashboard and the Claude Code plugin aren't. [roadmap.md](roadmap.md) has the details.
 
 ## Keeping the docs true
 
