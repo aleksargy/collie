@@ -26,6 +26,7 @@
     "src/panePage.ts",
     "src/readingPage.ts",
     "src/examPage.ts",
+    "src/monthPage.ts",
     "src/page"
   ]
 }

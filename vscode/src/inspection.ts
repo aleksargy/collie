@@ -84,7 +84,8 @@ export class Inspection {
     const isOlder = (days: number) => ({ at }: { at: number }, now: number) => now - at > days * DAY_MS;
     this.checks = new SharedMap<Check>(file("checks"), isOlder(30));
     this.points = new SharedMap<Point>(file("points"), isOlder(90));
-    this.back = new SharedMap<SentBack>(file("sentBack"), isOlder(90));
+    // The page about a month counts them for the months before too.
+    this.back = new SharedMap<SentBack>(file("sentBack"), isOlder(220));
   }
 
   /** Called after each reading. */

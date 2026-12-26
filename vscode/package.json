@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "All your projects and their Claude Code chats in one window: start a chat in any of them, answer what they ask, and see what they changed and how many tokens that took.",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -296,6 +296,12 @@
           "scope": "application",
           "description": "Once a week, have Claude read what you wrote in your chats in the last 30 days, in the projects on your list, and find what you keep saying. The Lessons tab shows it. That uses a little of your Claude plan. Collie leaves it out once 80% of the plan is used."
         },
+        "collie.writeMonth": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "On the first of the month, have Claude read what your skills wrote down about the pull requests of the month before, and say what to change. That uses a little of your Claude plan. Collie leaves it out once 80% of the plan is used. Without it, the page goes by Collie's own rules."
+        },
         "collie.remindAfterMinutes": {
           "type": "number",
           "default": 0,
@@ -379,7 +385,7 @@
   "scripts": {
     "build": "npm run build:extension && npm run build:pages",
     "build:extension": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --outfile=dist/extension.js",
-    "build:pages": "esbuild pane=src/panePage.ts reading=src/readingPage.ts exam=src/examPage.ts --bundle --format=iife --target=chrome120 --outdir=dist",
+    "build:pages": "esbuild pane=src/panePage.ts reading=src/readingPage.ts exam=src/examPage.ts month=src/monthPage.ts --bundle --format=iife --target=chrome120 --outdir=dist",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.page.json",
     "test": "node --test \"test/*.test.ts\"",
     "check": "npm run typecheck && npm test && npm run build",

@@ -9,6 +9,7 @@ import { lessonsPageOf, type LessonsPage, type RuleNow } from "./lessonLines.ts"
 import { TAKES_PLACE } from "./judging.ts";
 import { complain, inform } from "./messages.ts";
 import { ownWordsIn } from "./ownWords.ts";
+import { WRITE_DOWN } from "./monthText.ts";
 import type { Parts } from "./parts.ts";
 import { Texts } from "./points.ts";
 import { projectOf } from "./projects.ts";
@@ -42,7 +43,7 @@ interface Look {
 }
 
 /** Collie writes these for the person. */
-const NOT_TYPED = [...FROM_LESSONS, WRITE_ANSWER, TAKES_PLACE];
+const NOT_TYPED = [...FROM_LESSONS, WRITE_ANSWER, TAKES_PLACE, WRITE_DOWN];
 
 export class Lessons {
   private readonly collie: Parts;

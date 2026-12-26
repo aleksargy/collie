@@ -8,6 +8,7 @@ These notes exist so that a person or a coding agent starting cold in this repo 
 | [roadmap.md](roadmap.md) | Before any work | Where things stand, the first-run checklists, and what comes after |
 | [herdr.md](herdr.md) | Before touching `herdr.py`, `up.py`, `dash.py` or the fake herdr | Every herdr command collie relies on, and which assumptions nobody has checked yet |
 | [claude-code.md](claude-code.md) | Before touching `hook.py`, `guardrails.py`, `claude-plugin/` or the plugin check in `doctor.py` | What the hook and the plugin rely on in Claude Code, and which calls the hook never sees |
+| [record.md](record.md) | Before touching `vscode/src/record.ts`, or to have your skills write it | The format of the file in which skills write down what was found in each pull request, for the page about a month |
 | [workspace.md](workspace.md) | When setting up a machine to run collie | The Ghostty, herdr and Claude Code setup that collie lives in |
 | [later/collie-meet.md](later/collie-meet.md) | Not yet | The design for a meeting copilot. A later feature, outside the current scope |
 | [later/flock.md](later/flock.md) | Not yet | The design for agents that know about each other: a shared board per project and overlap warnings. A later feature |

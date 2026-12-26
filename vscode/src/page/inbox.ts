@@ -18,7 +18,9 @@ export function inboxPage(pane: Pane): Child[] {
   const { waiting, ready, working, quiet } = turnsOf(pane);
   const clashes = pane.sections.flatMap((s) => s.projects).flatMap(({ root, clashes: all }) => all.map((c) => ({ root, ...c })));
   const isInClash = (c: Chat) => clashes.some((x) => x.root === c.root && x.chats.includes(c.name));
+  const { news, last } = pane.months;
   return [
+    news && button("news", "news", () => send({ do: "openMonth", month: last }), span("what", news), span("ago", "new")),
     !waiting.length && !ready.length && el("p", { class: "empty" }, "Nothing is waiting for you."),
     ...part("Waiting for your answer", waiting.map(waitingCard)),
     ...part("Ready to review", ready.map(readyCard)),

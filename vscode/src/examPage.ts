@@ -1,14 +1,9 @@
 // Runs inside the tab with the exam of a skill. It draws what Collie sends.
 
 import type { ExamDo, ExamPage, ExamRow, Side } from "./examLines.ts";
-import type { ExamDrawing } from "./examTab.ts";
 import type { Mark } from "./judging.ts";
 import { el, type Child } from "./page/dom.ts";
-
-const vscode = acquireVsCodeApi();
-let drawn = "";
-
-declare function acquireVsCodeApi(): { postMessage(message: ExamDo | "ready"): void };
+import { drawTab } from "./page/tab.ts";
 
 const SAYS: Record<Mark, string> = { found: "found", partly: "half found", missed: "missed" };
 
@@ -35,34 +30,18 @@ function tableOf({ groups, took }: ExamPage): Child {
 /** What the dots mean. */
 const key = () => el("p", { class: "key quiet" }, ...(["found", "partly", "missed"] as const).flatMap((m) => [el("i", { class: m }), el("span", {}, SAYS[m])]));
 
-function draw({ theme, page }: ExamDrawing): void {
-  document.body.dataset.theme = theme;
-  if (!page) return;
+drawTab<ExamPage, ExamDo>((page, send) => {
   const { lead, about, problem, why, others, hasResults, decided, buttons, groups } = page;
   // The first one stands out, unless it stops something.
-  const button = ([what, label]: [ExamDo, string], i: number) => el("button", { class: i === 0 && what !== "stop" ? "first" : "", "data-do": what, click: () => vscode.postMessage(what) }, label);
-  const held = (document.activeElement as HTMLElement | null)?.dataset.do;
-  const { scrollY } = window;
-  document.body.replaceChildren(
-    ...[
-      el("h1", {}, lead),
-      el("p", { class: "quiet" }, about),
-      problem && el("p", { class: "problem" }, problem),
-      tableOf(page),
-      groups.length > 0 && key(),
-      why.length > 0 && el("section", {}, el("h2", { class: "quiet" }, why.length === 1 ? "Why it lost one" : "Why it lost them"), ...why.map((w) => el("p", {}, w))),
-      hasResults && el("p", { class: "quiet more" }, others, others && " ", el("button", { class: "link", "data-do": "results", click: () => vscode.postMessage("results") }, "Open the results")),
-      (decided || buttons.length > 0) && el("footer", {}, decided && el("p", {}, decided), ...buttons.map(button)),
-    ].filter((c): c is HTMLElement => Boolean(c)),
-  );
-  if (held) document.querySelector<HTMLElement>(`[data-do="${held}"]`)?.focus();
-  window.scrollTo(0, scrollY);
-}
-
-window.addEventListener("message", ({ data }: MessageEvent<ExamDrawing>) => {
-  const now = JSON.stringify(data);
-  if (now === drawn) return;
-  drawn = now;
-  draw(data);
+  const button = ([what, label]: [ExamDo, string], i: number) => el("button", { class: i === 0 && what !== "stop" ? "first" : "", "data-id": what, click: () => send(what) }, label);
+  return [
+    el("h1", {}, lead),
+    el("p", { class: "quiet" }, about),
+    problem && el("p", { class: "problem" }, problem),
+    tableOf(page),
+    groups.length > 0 && key(),
+    why.length > 0 && el("section", {}, el("h2", { class: "quiet" }, why.length === 1 ? "Why it lost one" : "Why it lost them"), ...why.map((w) => el("p", {}, w))),
+    hasResults && el("p", { class: "quiet more" }, others, others && " ", el("button", { class: "link", "data-id": "results", click: () => send("results") }, "Open the results")),
+    (decided || buttons.length > 0) && el("footer", {}, decided && el("p", {}, decided), ...buttons.map(button)),
+  ];
 });
-vscode.postMessage("ready");

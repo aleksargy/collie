@@ -9,7 +9,7 @@ import { START } from "./windows.ts";
 
 /** Projects and chats that Collie doesn't know are ignored. */
 export async function obey(click: Click, collie: Parts): Promise<void> {
-  const { answers, changedFiles, chats, exams, groups, handoffs, inspection, lessons, navigation, notes, notifications, projectList, room, runs, settings, setUp, stage, times, windows } = collie;
+  const { answers, changedFiles, chats, exams, groups, handoffs, inspection, lessons, months, navigation, notes, notifications, projectList, room, runs, settings, setUp, stage, times, windows } = collie;
   if ("root" in click && !projectList.has(click.root) && !chats.elsewhere.some((r) => r.root === click.root)) return;
   switch (click.do) {
     case "open":
@@ -58,6 +58,8 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
       return exams.create();
     case "showExam":
       return exams.show();
+    case "openMonth":
+      return months.show(String(click.month));
     case "chatChanges": {
       const author = await changedFiles.authorOf(click.root, click.name);
       if (!author || (stage.isHere && projectList.has(click.root) && !(await navigation.go(click.root)))) return;
@@ -132,6 +134,8 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
       return settings.setReminds(click.value === true);
     case "findsLessons":
       return settings.setFindsLessons(click.value === true);
+    case "writesMonth":
+      return settings.setWritesMonth(click.value === true);
     case "hasLine":
       return settings.setHasLine(click.value === true);
     case "calm":

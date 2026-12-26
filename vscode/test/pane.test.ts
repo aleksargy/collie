@@ -40,6 +40,7 @@ const facts = (rows: Row[], more: Partial<Facts> = {}): Facts => ({
   times: undefined,
   reasons: [],
   reminds: false,
+  months: { choices: [], last: "2026-11" }, writesMonth: false,
   lessons: { lead: "", about: "", isReading: false, said: [], held: [], refused: [] },
   exam: { text: "", isThere: false },
   findsLessons: true,

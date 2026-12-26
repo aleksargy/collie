@@ -59,7 +59,8 @@ state.draw = () => {
 
 function tab(page: PageName, pane: Pane): HTMLElement {
   const { waiting, ready } = page === "Inbox" ? turnsOf(pane) : { waiting: [], ready: [] };
-  const count = waiting.length + ready.length;
+  const news = page === "Inbox" && pane.months.news ? 1 : 0;
+  const count = waiting.length + ready.length + news;
   const e = button(`page:${page}`, "", () => show(page), page, count > 0 && span("badge", String(count)));
   if (page === state.kept.page) e.setAttribute("aria-current", "page");
   return e;

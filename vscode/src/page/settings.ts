@@ -37,6 +37,7 @@ export function settingsPage(pane: Pane): Child[] {
     el("h2", {}, "Lessons"),
     el("div", { class: "row" }, choice("checkbox", "findsLessons", pane.findsLessons, "Look for what I keep saying, once a week", (on) => send({ do: "findsLessons", value: on }))),
     el("p", { class: "hint" }, "Claude reads your own messages of the last 30 days for that, in the projects on your list. That uses a little of your plan too."),
+    ...monthPart(pane),
     el("h2", {}, "Claude plan"),
     el("div", { class: "row" }, choice("checkbox", "asksPlan", pane.asksPlan, "Show how much of it is used", (on) => send({ do: "asksPlan", value: on }))),
     el("p", { class: "hint" }, "Collie asks Claude Code every few minutes while its panel is open, and Claude Code asks Anthropic, as with /usage."),
@@ -59,6 +60,20 @@ export function settingsPage(pane: Pane): Child[] {
     button("startOver", "act", () => send({ do: "startOver" }), "Start over…"),
     el("h2", {}, "Colours of this panel"),
     el("div", { class: "looks", role: "radiogroup", "aria-label": "Colours of this panel" }, ...looks),
+  ];
+}
+
+/** The one that the person chose in the list. */
+let chosen: string | undefined;
+
+function monthPart({ months: { choices, last }, writesMonth }: Pane): Child[] {
+  const month = choices.some((c) => c.month === chosen) ? chosen! : last;
+  const list = select("month", "Which month", choices.map((c): [string, string] => [c.month, c.text]), month, (value) => (chosen = value));
+  return [
+    el("h2", {}, "How last month went"),
+    el("div", { class: "row" }, list, button("openMonth", "act end", () => send({ do: "openMonth", month: chosen ?? month }), "Open")),
+    el("div", { class: "row" }, choice("checkbox", "writesMonth", writesMonth, "Let Claude write it on the first of the month", (on) => send({ do: "writesMonth", value: on }))),
+    el("p", { class: "hint" }, "One page about your finished pull requests: what was missed most, which mistakes were made most, and what to change. Without Claude, Collie's own rules say that. With it, it uses a little of your plan once a month."),
   ];
 }
 

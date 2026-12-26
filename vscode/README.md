@@ -13,6 +13,7 @@ All your projects and their Claude Code chats in one VS Code window. Start a cha
 - **Who waited for whom.** The Lines tab shows when your chats worked today and when they waited for you, what they waited for, and what would help: to allow a command for good, or to be reminded.
 - **What you keep saying becomes a rule.** The Lessons tab finds what you have told Claude again and again, such as “too long” or “did you open it?”. One click makes a rule or a check of it, and later the tab shows whether that holds.
 - **An exam for a new skill.** Before a new review skill takes the place of the old one, both look at old pull requests with mistakes that you know of. You see what the new one finds more, and what it loses.
+- **How your month went.** One page, once a month: which mistakes the reviews of your pull requests missed most, which ones were made most, and at most two things to change.
 - **How much of your plan is used.** One line under the list, such as "Plan: 62% used, resets at 21:00". It stands out once little is left.
 - **Everything else belongs to the project you clicked.** Its files, Source Control, open tabs, chat and terminal take the place of the last project's. The chats in the other projects keep working, and when you come back, everything is as you left it.
 - **Claude Code's own chat, with room.** When you open a file, the file gets a place beside it, and when you close it, the chat has the room again. The terminal is a long bar below both. One project can have several chats at once.
@@ -39,6 +40,7 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | See what a chat did after it was done | Look at the **Lines** tab. Chats of the last three days are there in grey |
 | See what your chats waited for, and change that | Click **What they waited for** at the top of the **Lines** tab |
 | Stop saying the same thing again and again | Open the **Lessons** tab, and click **Make it a rule** or **Make it a check** |
+| See what your reviews missed last month | Click **How November went** in the **Inbox**, or choose a month behind the gear |
 | See whether a new skill is better than the old one | Click **Try a new skill…** at the bottom of the **Lessons** tab |
 | Be told again about a chat that waits | Click the gear and turn on **Once more, if I haven't looked after 10 minutes** |
 | Find a chat, or start one from anywhere | Press `Ctrl+Shift+J` on a Mac, or `Ctrl+Alt+J` elsewhere, or click the first button above the pane |
@@ -206,6 +208,24 @@ A case is called like its project, or like the start of its name up to a hyphen,
 | 1 | big | An expired card can still pay | `src/pay.js:12` |
 ```
 
+### How a month went
+
+On the first of each month, the Inbox has the line **How November went**. It opens a page about the pull requests of yours that were finished in that month, in all projects on your list. The older ones, and the month so far, are behind the gear.
+
+![The page How November went. Under Change this are two things to change, one in a project and one for all of them, each with the points behind it. Under Missed most are three kinds of mistakes, each with a dot for every pull request that had one, and under Fine as it is a project in which nothing slipped through](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-month.png)
+
+- **Change this:** at most two things, for example to settle what the review found before a pull request goes out. **Show the points** has what is behind it, each with its link.
+- **Missed most:** the three kinds of mistakes that Claude's review missed in the most pull requests, such as “missed in 3 of the 6 that had one”. Collie counts the pull requests and not the mistakes, because otherwise a single big one would decide which kind comes first. **Made most** has the kinds that were in the most pull requests, also when the review caught them.
+- **Fine as it is:** the projects in which nothing slipped through.
+- **The numbers,** month by month, are folded in at the end.
+- **Ask Claude about November** opens a new chat that knows where to look. You write the question.
+
+**Your skills have to write down what was found.** Collie can see in git which pull requests were finished, but not what a review found, or whether a colleague's comment was news to Claude. So the skills that review a change, open a pull request and answer its comments add that to a file in the project, `.claude/audit/record.jsonl`. [The format](https://github.com/aleksargy/collie/blob/main/docs/record.md) has what to tell them. Until they have written something, the Inbox has no such line.
+
+If there is nothing about a pull request, the page says so, and **Write it down** has a new chat go through its comments and add them. Below three pull requests with a record, a project is too small to say anything.
+
+What to change comes from three rules that Collie counts by: three or more points that Claude knew about and left open, three or more new ones of one kind from at least two pull requests, and new ones that were mostly found by using the app. **Let Claude read it** has Claude read the points too, once, and say what it would change. It can take up what the rules say, leave it out and say why, or notice something that no rule looks for. The numbers stay Collie's own. If you want that every month, turn on **Let Claude write it on the first of the month** behind the gear. It is off at first, because it uses a little of your plan, and doesn't happen by itself once 80% of it is used.
+
 ### How much of your plan is used
 
 A Claude plan has a limit for five hours, which begin with your first message, and one for the week. The line under your projects says how much of the five hours is used and when they start anew. Point at it to see the week as well. From 80% on, the line turns yellow and is there in every tab, so you can put off a big task. If the week is closer to its limit than the five hours, the line is about the week.
@@ -349,7 +369,7 @@ Chats on SSH hosts and in Codespaces aren't listed.
 
 Every 3 seconds, or every 15 while VS Code isn't in front and no chat works or waits, Collie runs `claude agents --json --all`, which is [Claude Code's supported way](https://code.claude.com/docs/en/agent-view.md#read-session-state-from-a-script) to read what its sessions are doing. Several VS Code windows share one reading, and only the window in front shows the notification.
 
-Collie itself sends nothing anywhere. What goes to Anthropic, Claude Code sends: the chats you start, the reviews and exams you ask for, the comparisons with what you asked for, the messages that you wrote for the Lessons tab, and the question how much of your plan is used.
+Collie itself sends nothing anywhere. What goes to Anthropic, Claude Code sends: the chats you start, the reviews and exams you ask for, the comparisons with what you asked for, the messages that you wrote for the Lessons tab, what your skills wrote down about a month if you want Claude to read it, and the question how much of your plan is used.
 
 Some things rest on more than that command:
 
@@ -372,6 +392,7 @@ Some things rest on more than that command:
 
 - **What you keep saying.** Collie takes the messages that you typed from the transcripts, up to 70,000 characters, and the projects' `CLAUDE.md` files and `.claude/rules`. It checks what Claude makes of them: at least two of your messages, a quote that is really in one of them, and a rule that is really in the file. For checks, Collie counts the message that each one has to begin with, such as `[check: did-you-open-it]`, where Claude Code writes down that a hook has stopped it.
 - **The exam.** Collie keeps a copy of each skill that it tries. Fresh chats compare a review with the known mistakes, and say why something was lost. A mistake only counts as found with a finding to go by, and a reason only with a line that is really in the skill. Neither the reviews nor those chats see your own rules, skills and servers.
+- **How a month went.** Collie asks git which pull requests were merged into the main branch at the origin, as it was when you last fetched, and never fetches itself. It knows them by the title that GitHub gives such a commit, with the number in brackets, or by “Merge pull request”. A pull request is yours if the record has something about it, or if its commit has the address that git uses in that project. What Claude says about a month only counts with points that are really there, and Collie leaves out anything with a figure in it.
 - **What you said to a chat.** If you answer in Claude Code's chat and not in Collie, Collie reads from the transcript whether you said yes. The rule for **Always allow…** comes with the question, in the [hook](https://code.claude.com/docs/en/hooks#permissionrequest).
 
 ## What is proven
@@ -458,6 +479,13 @@ Tested the same way with Collie 0.18.0, with invented pull requests, and with a 
 - **Use the new one,** with a chat in each project, **Keep the old one,** and **Open the results.**
 - **The Inbox,** with the chat that has waited longest on top, whichever project it's in, and an old chat found by typing in the list on top, and opened from there.
 
+Tested the same way with Collie 0.19.0, with an invented month in four projects, and with a stand-in for what Claude says about it:
+
+- **The page** with what the rules say, with what Claude says, and with a record in which one line can't be read; a project in which git refuses to answer; one with a dev container that isn't running; opening a pull request on GitHub; a narrow page.
+- **Its line in the Inbox,** which goes away once you have opened the page, and the list behind the gear.
+- **Let Claude read it,** and reading by itself on the first of the month, once for two open windows. Claude got no tools for it. An answer in the wrong form, and **Try again**. At 85% of the plan, the page came without Claude.
+- **Write it down** and **Ask Claude about November,** which put the task into the box of the right project.
+
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
@@ -476,7 +504,8 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 to 0.18.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.19.0 in VS Code on a Mac
+- [ ] A month of a real record: what a real Claude makes of it, and how well the skills write it
 - [ ] An exam with a real Claude: how well it tells found from half found, how long it takes, and how much of the plan it uses
 - [ ] What a real Claude finds in real messages for the Lessons tab, and the checks that it writes
 - [ ] A whole day of real work on the Lines tab, with a lunch break and a night in it

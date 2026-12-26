@@ -138,6 +138,11 @@ footer:empty { display: none; }
 button.label { gap: 3px; padding-left: 12px; }
 button.label .what { flex: none; }
 button.label .icon { width: 13px; height: 13px; }
+/* A page that is ready. Its dot is where a chat has its ring. */
+.news { display: flex; align-items: center; gap: 9px; width: calc(100% - 16px); margin: 8px 8px 0; padding: 5px 8px; border-radius: 6px; font-weight: 500; }
+.news::before { content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px; border-radius: 50%; background: var(--accent); }
+.news .what { flex: 1; }
+.news:hover { background: color-mix(in srgb, var(--hover) 60%, transparent); }
 .item { display: flex; gap: 9px; margin: 0 8px; padding: 7px 8px 9px; border-radius: 6px; }
 .item > .ring { width: 15px; height: 15px; margin-top: 2px; }
 .item:hover { background: color-mix(in srgb, var(--hover) 60%, transparent); }
@@ -252,6 +257,7 @@ path.bridge.full { fill: var(--yellow); stroke: var(--base); stroke-width: 2; st
 
 /* Settings */
 select { flex: 0 1 auto; min-width: 0; max-width: 60%; margin-left: auto; padding: 1px 4px; border: 1px solid var(--edge); border-radius: 4px; background: var(--surface); text-overflow: ellipsis; }
+[data-id="month"] { margin-left: 0; }
 main > select { display: block; width: calc(100% - 28px); max-width: none; margin: 4px 14px 10px; padding: 3px 6px; }
 option { background: var(--surface); color: var(--text); }
 label { cursor: pointer; }

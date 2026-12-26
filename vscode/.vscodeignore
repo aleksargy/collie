@@ -2,12 +2,15 @@
 !dist/extension.js
 !dist/pane.js
 !dist/exam.js
+!dist/month.js
 !dist/reading.js
 !media/exam.css
+!media/month.css
 !media/icon.png
 !media/collie.svg
 !media/pane.css
 !media/reading.css
+!media/tab.css
 !media/themes.css
 !media/collie.icns
 !README.md

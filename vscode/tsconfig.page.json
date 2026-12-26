@@ -14,7 +14,8 @@
   "include": [
     "src/panePage.ts",
     "src/readingPage.ts",
-    "src/examPage.ts"
+    "src/examPage.ts",
+    "src/monthPage.ts"
   ],
   "exclude": []
 }

@@ -115,6 +115,15 @@ export class Settings {
     return this.set("findLessons", on);
   }
 
+  /** Whether Claude reads the last month on the first of the next one. */
+  get writesMonth(): boolean {
+    return this.all.get("writeMonth", false);
+  }
+
+  setWritesMonth(on: boolean): Promise<void> {
+    return this.set("writeMonth", on);
+  }
+
   /** Whether the box for a new chat is always there, at the bottom of Collie's panel. */
   get hasLine(): boolean {
     return this.all.get("alwaysShowBox", false);

@@ -5,8 +5,8 @@ import type { Theme } from "./themes.ts";
 
 export const foldersOf = (extension: vscode.Uri) => ["media", "dist"].map((dir) => vscode.Uri.joinPath(extension, dir)) as [vscode.Uri, vscode.Uri];
 
-/** `name` is that of its styles in media/ and of its script in dist/. Whatever is shown in it, nothing else can load or run, and nothing can go out. */
-export function pageHtml(webview: vscode.Webview, extension: vscode.Uri, name: string, theme: Theme): string {
+/** `name` is that of its script in dist/, and `styles` are in media/. Whatever is shown in it, nothing else can load or run, and nothing can go out. */
+export function pageHtml(webview: vscode.Webview, extension: vscode.Uri, name: string, theme: Theme, styles = [name]): string {
   const [media, dist] = foldersOf(extension);
   const file = (dir: vscode.Uri, f: string) => String(webview.asWebviewUri(vscode.Uri.joinPath(dir, f)));
   const allow = `default-src 'none'; base-uri 'none'; form-action 'none'; style-src ${webview.cspSource}; script-src ${webview.cspSource}`;
@@ -16,8 +16,7 @@ export function pageHtml(webview: vscode.Webview, extension: vscode.Uri, name: s
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${allow}">
 <meta name="viewport" content="width=device-width">
-<link rel="stylesheet" href="${file(media, "themes.css")}">
-<link rel="stylesheet" href="${file(media, `${name}.css`)}">
+${["themes", ...styles].map((s) => `<link rel="stylesheet" href="${file(media, `${s}.css`)}">`).join("\n")}
 <title>Collie</title>
 </head>
 <body data-theme="${theme}"><script src="${file(dist, `${name}.js`)}"></script></body>

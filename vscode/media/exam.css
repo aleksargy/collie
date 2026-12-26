@@ -1,18 +1,4 @@
-/* The tab with the exam of a skill. The colours are in themes.css. */
-
-* { box-sizing: border-box; }
-/* It is in the middle of the window, where files are. */
-[data-theme="vscode"] { --base: var(--vscode-editor-background); }
-html:has([data-theme]) { background: var(--base); }
-body {
-  display: flex; flex-direction: column; max-width: 1040px; margin: 0 auto; padding: 24px 28px 20px;
-  background: var(--base); color: var(--text);
-  font: 13.5px/1.5 var(--vscode-font-family, system-ui), sans-serif; font-variant-numeric: tabular-nums;
-}
-h1, h2, p { margin: 0; font: inherit; }
-h1 { margin-bottom: 4px; font-size: 19px; font-weight: 600; line-height: 1.35; text-wrap: pretty; }
-.quiet { color: var(--quiet); }
-.problem { margin-top: 10px; color: var(--red); overflow-wrap: anywhere; }
+/* The tab with the exam of a skill. What all tabs have in common is in tab.css. */
 
 table { width: 100%; margin-top: 22px; border-collapse: collapse; table-layout: fixed; text-align: left; }
 th, td { padding: 8px 12px 8px 10px; border-top: 1px solid var(--hair); font-weight: 400; vertical-align: top; overflow-wrap: anywhere; }
@@ -27,37 +13,16 @@ thead + tbody > .group:first-child th { padding-top: 10px; }
 .lost th { font-weight: 600; }
 .note { color: var(--yellow); }
 
-.dots { display: inline-flex; gap: 5px; vertical-align: -1px; }
-i { flex: none; width: 11px; height: 11px; border: 1.4px solid var(--faint); border-radius: 50%; }
-i.found { border-color: var(--green); background: var(--green); }
-i.partly { border-color: var(--green); background: linear-gradient(90deg, var(--green) 50%, transparent 50%); }
 i.open { border-style: dotted; }
 .lost td:nth-child(3) :is(.found, .partly) { --green: var(--yellow); }
-.key { display: flex; align-items: center; gap: 6px; margin-top: 12px; padding-left: 10px; font-size: 12px; }
-.key span { margin-right: 10px; }
+.key { padding-left: 10px; }
 
-section { margin-top: 22px; }
-section p + p { margin-top: 6px; }
 .more { margin-top: 14px; font-size: 12.5px; }
 
-/* The buttons stay in sight, however long the list is. */
-footer { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; padding: 14px 0; background: var(--base); }
-footer p { margin-right: 6px; }
-button { height: 26px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 5px; background: none; color: inherit; font: inherit; font-size: 12.5px; line-height: 24px; cursor: pointer; }
-button:hover { background: var(--hover); }
-button.link { height: auto; padding: 0; border: 0; color: var(--link); font-size: inherit; line-height: inherit; }
-button.link:hover { background: none; text-decoration: underline; }
-button.first { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 500; }
-button.first:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
-:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 2px; }
-
 @media (max-width: 620px) {
-  body { padding-inline: 14px; }
   table { font-size: 12.5px; }
   th, td { padding-inline: 6px; }
   thead > tr > :nth-child(2) { width: 74px; }
   thead > tr > :is(:nth-child(3), :nth-child(4)) { width: 62px; }
   thead > tr > :nth-child(5) { width: 82px; }
-  footer { gap: 6px; }
-  button { padding-inline: 9px; }
 }

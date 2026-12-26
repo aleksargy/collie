@@ -5,9 +5,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { EditorTab } from "./editorTab.ts";
 import { examLineOf, examPageOf, nextStep, progressOf, resultsOf, resultsText, type Entry, type Exam, type ExamDo, type ExamFacts, type ExamLine, type ExamPage, type Look, type Looks, type Now, type Side, type Step } from "./examLines.ts";
 import { casesIn, isExamSet, layOut, type Case } from "./examSet.ts";
-import { ExamTab } from "./examTab.ts";
 import { EXAM_ENV, examArgs, examText, MARKS_SCHEMA, marksText, putBackText, readFindings, readMarks, readReasons, replaceText, WHY_SCHEMA, whyText, type Named, type Place } from "./judging.ts";
 import { ask, complain, inform } from "./messages.ts";
 import type { Parts } from "./parts.ts";
@@ -34,7 +34,7 @@ export class Exams implements vscode.Disposable {
   private readonly collie: Parts;
   private readonly saved: SharedMap<Exam>;
   private readonly reviews: SharedMap<Look>;
-  private readonly tab: ExamTab;
+  private readonly tab: EditorTab<ExamPage, ExamDo>;
   private known: { folder: string; at: number; cases: Case[] } | undefined;
   /** The chat that is at work right now. */
   private session: string | undefined;
@@ -45,7 +45,7 @@ export class Exams implements vscode.Disposable {
     this.collie = collie;
     this.saved = new SharedMap(path.join(collie.shared.dir, "exam.json"), () => false);
     this.reviews = new SharedMap(path.join(collie.shared.dir, "examReviews.json"), ({ at }, now) => now - at > KEEP_MS);
-    this.tab = new ExamTab(extension, () => ({ theme: collie.settings.theme, page: this.page() }), (what) => this.obey(what).catch((e) => collie.failed(e)));
+    this.tab = new EditorTab({ extension, name: "exam", title: "Exam", drawing: () => ({ theme: collie.settings.theme, page: this.page() }), click: (what) => this.obey(what).catch((e) => collie.failed(e)) });
   }
 
   dispose(): void {

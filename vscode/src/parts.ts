@@ -15,6 +15,7 @@ import type { Inspection } from "./inspection.ts";
 import type { RoomForFiles } from "./layout.ts";
 import type { Lessons } from "./lessons.ts";
 import type { Meter } from "./meter.ts";
+import type { Months } from "./months.ts";
 import type { Navigation } from "./navigation.ts";
 import type { Notifications } from "./notifications.ts";
 import type { OpenFiles } from "./openFiles.ts";
@@ -69,6 +70,8 @@ export interface Parts {
   readonly lessons: Lessons;
   /** Tries a new skill before it takes the place of an old one. */
   readonly exams: Exams;
+  /** What each month's finished pull requests say. */
+  readonly months: Months;
   /** What the chats ask. */
   readonly asks: Asks;
   readonly answers: Answers;
