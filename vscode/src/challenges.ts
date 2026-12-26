@@ -91,7 +91,7 @@ export class Challenges implements vscode.Disposable {
     if (!session || !plan) return void inform(`“${row.title}” doesn't wait with a plan any more.`);
     const id = `plan:${session}`;
     const known = this.saved.get(id);
-    const spec: Spec = { root: row.root, title: `Plan of “${row.title}”`, rounds: [], ...known, plan, author: { session, title: row.title } };
+    const spec: Spec = { root: row.root, rounds: [], ...known, title: `the plan of “${row.title}”`, plan, author: { session, title: row.title } };
     await this.begin(id, spec, hashOf(plan), isAgain);
   }
 

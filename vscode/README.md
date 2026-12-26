@@ -348,6 +348,13 @@ Tested the same way with Collie 0.12.0:
 - **Notes** in the usual folder, in one that the project's settings name, and in a running and a stopped container: listing, opening and deleting them. After an update from 0.11.0 with two shared notes, the copies were ordinary notes.
 - **Groups,** and starting over.
 
+Tested the same way with Collie 0.13.0:
+
+- **Challenge a spec:** from the chat that wrote it, from the files and with the command; picking findings, a note on one, sending them into the box of the chat that is open; a second round after the spec changed, which knew what was dealt with; a fresh Claude that tried to run a command and to write a file couldn't.
+- **Challenge a plan:** a chat in plan mode that waited with its plan; the findings went back as the no to it, Claude wrote a new plan, and the second round read that one.
+- **Chats of projects off the list** stay out of the Inbox and the counts.
+- **Lines** with the chats of the last days in grey, and what they changed.
+
 The automatic tests (`npm test`) pass on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
@@ -365,7 +372,8 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 and 0.13.0 in VS Code on a Mac
+- [ ] What a real fresh Claude finds in a real spec or plan, and how long and how many tokens that takes
 - [ ] What a real reviewer finds, and what the first chat makes of it
 - [ ] The room for files on a Mac, and the update from 0.8.0 there
 - [ ] Starting over on a Mac

@@ -2,10 +2,12 @@
 !dist/extension.js
 !dist/pane.js
 !dist/reading.js
+!dist/challenge.js
 !media/icon.png
 !media/collie.svg
 !media/pane.css
 !media/reading.css
+!media/challenge.css
 !media/themes.css
 !media/collie.icns
 !README.md

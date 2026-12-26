@@ -39,8 +39,8 @@ const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 function header(p: ChallengePage): HTMLElement {
-  const { title, file, project, author, waits, number, count, runningSince } = p;
-  const facts = [project, number > 1 || runningSince === undefined ? `round ${number}` : "", count].filter(Boolean).join(" · ");
+  const { title, file, project, author, waits, number, count } = p;
+  const facts = [project, `round ${number}`, count].filter(Boolean).join(" · ");
   const who = author
     ? [`Written by “${author}”. `, el("a", { href: "#", click: () => send({ do: "author" }) }, "Another chat")]
     : ["Collie doesn't know which chat wrote it. ", el("a", { href: "#", click: () => send({ do: "author" }) }, "Choose the chat")];
