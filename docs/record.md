@@ -26,12 +26,12 @@ Every line has these:
 | Field | What |
 | --- | --- |
 | `at` | When it was written, `2026-12-27T09:14:00Z` |
-| `line` | `start`, `finding` or `point` |
+| `line` | `start`, `finding`, `point`, `change` or `test` |
 | `repo` | The repository's name at its origin, such as `shop-app`. One project can hold several |
 | `branch` | The branch of the change |
 | `pull_request` | Its number, once there is one |
 
-A line needs `branch` or `pull_request`. One line with both tells Collie which review belongs to which pull request. Without one, Collie goes by the `title`.
+The first three need `branch` or `pull_request`. One line with both tells Collie which review belongs to which pull request. Without one, Collie goes by the `title`.
 
 **`start`:** a skill begins. Only for your own pull requests.
 
@@ -63,6 +63,29 @@ A line needs `branch` or `pull_request`. One line with both tells Collie which r
 | `how` | `reading` or `using the app` |
 | `link` | The address of the comment |
 
+**`change`:** something in how you and Claude work is different now, for example a skill. The chats that Collie's page opens write it. Write one yourself, or have Claude do it, when you change something without the page.
+
+| Field | What |
+| --- | --- |
+| `id` | Any name that is unique, such as `three-small-reviewers-2026-12` |
+| `what` | What is different now, in at most 15 plain words |
+| `size` | `small`: a few added lines, or one more question for the review. `big`: another number of reviewers, a step more or less, another order, another model, or a skill written anew. A big one goes on trial |
+| `better` | What should get better: `left open` (points that Claude knew about), `reviewing` (its share of the work), one of the kinds of mistakes, or something else in your words. Collie can count all but the last |
+| `old` | Where the files are as they were before, such as `.claude/audit/before/three-small-reviewers-2026-12/` |
+| `everywhere` | `true` if it is for all your projects, and not only for this one |
+| `became` | `made`, or `waits` if another big change is on trial. Later on `undone`, once the old files are back. Without it, the change is made |
+
+**`test`:** the old way and the new way have looked at the same old pull requests.
+
+| Field | What |
+| --- | --- |
+| `id` | Any name that is unique, such as `three-small-reviewers-2026-12/2026-12-30` |
+| `change` | The `id` of the change |
+| `found_more` | `old`, `new` or `same` |
+| `what` | What one of them found and the other didn't, in at most 15 plain words |
+| `chat` | The id of the chat that did it. Collie tells by it how much of your plan the test took |
+| `pull_request` | Only if the test was about what slipped through in this one |
+
 ## The kinds of mistakes
 
 If two fit, the upper one counts. Give your skills the descriptions too. Without them, the same mistake gets one kind today and another one tomorrow.
@@ -87,4 +110,6 @@ If two fit, the upper one counts. Give your skills the descriptions too. Without
 {"at":"2026-12-27T10:10:00Z","line":"start","skill":"pr","repo":"shop-app","branch":"saved-cards","title":"Let customers pay with a saved card"}
 {"at":"2026-12-28T08:40:00Z","line":"start","skill":"pr-comments","repo":"shop-app","branch":"saved-cards","pull_request":118}
 {"at":"2026-12-28T08:55:00Z","line":"point","id":"118/T1","repo":"shop-app","branch":"saved-cards","pull_request":118,"from":"colleague","what":"The list of cards takes seconds to load","known":"no","fixed":true,"serious":false,"how":"using the app","kind":"speed","link":"https://github.com/example/shop-app/pull/118#discussion_r1"}
+{"at":"2026-12-29T09:20:00Z","line":"change","id":"three-small-reviewers-2026-12","what":"Three small reviewers instead of four big ones","size":"big","better":"reviewing","old":".claude/audit/before/three-small-reviewers-2026-12/","became":"made"}
+{"at":"2026-12-30T11:05:00Z","line":"test","id":"three-small-reviewers-2026-12/2026-12-30","change":"three-small-reviewers-2026-12","found_more":"same","chat":"0f6c1b1e-7a52-4c39-9d0e-3b1f5f0c2a11"}
 ```

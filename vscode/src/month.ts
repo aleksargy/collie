@@ -168,7 +168,7 @@ export function kindsIn(pulls: Pull[]): KindCount[] {
 
 // What to change
 
-export type Rule = "settle" | "app" | "kind";
+export type Rule = "settle" | "app" | "kind" | "smaller";
 
 /** One of Collie's own rules has found something. */
 export interface Hit {
@@ -179,24 +179,27 @@ export interface Hit {
   root?: string;
   project?: string;
   kind?: Kind;
-  /** What shows it, and out of how many. */
+  /** What shows it, and out of how many. For "smaller" there are no points, and it is the number of pull requests. */
   points: Point[];
   of: number;
 }
 
-/** What Collie's own rules say, the strongest first. */
-export function hitsIn(pulls: Pull[]): Hit[] {
+/**
+ * What Collie's own rules say, the strongest first. `isMostlyReviewing` tells whether reviewing took more than building, in one
+ * project or in all.
+ */
+export function hitsIn(pulls: Pull[], isMostlyReviewing: (root?: string) => boolean = () => false): Hit[] {
   const projects = [...groupBy(pulls, (p) => p.root).values()].filter((own) => own.filter((p) => p.isNoted).length >= FEW_PULLS);
-  const single = projects.flatMap((own) => hitsOf(own, { root: own[0]!.root, project: own[0]!.project }));
+  const single = projects.flatMap((own) => hitsOf(own, { root: own[0]!.root, project: own[0]!.project }, isMostlyReviewing));
   const keyOf = ({ rule, kind }: Hit) => `${rule} ${kind}`;
-  const all = projects.length > 1 ? hitsOf(projects.flat(), {}).filter((h) => !single.some((s) => keyOf(s) === keyOf(h))) : [];
+  const all = projects.length > 1 ? hitsOf(projects.flat(), {}, isMostlyReviewing).filter((h) => !single.some((s) => keyOf(s) === keyOf(h))) : [];
   return [...single, ...all].sort((a, b) => strengthOf(b.points) - strengthOf(a.points));
 }
 
 /** A serious one counts three times. */
 const strengthOf = (points: Point[]) => points.reduce((sum, p) => sum + (p.isSerious ? 3 : 1), 0);
 
-function hitsOf(pulls: Pull[], where: Pick<Hit, "root" | "project">): Hit[] {
+function hitsOf(pulls: Pull[], where: Pick<Hit, "root" | "project">, isMostlyReviewing: (root?: string) => boolean): Hit[] {
   const raised = mistakesIn(pulls).filter((p) => p.remark);
   const late = raised.filter((p) => p.how === "late");
   // If nobody noted whether Claude knew it, no rule goes by it.
@@ -208,5 +211,7 @@ function hitsOf(pulls: Pull[], where: Pick<Hit, "root" | "project">): Hit[] {
     ...(late.length >= FEW_POINTS ? [hit("settle", late, raised.length)] : []),
     ...(fresh.length >= FEW_POINTS && seen.length * 2 >= fresh.length ? [hit("app", seen, fresh.length)] : []),
     ...kinds.map(([kind, points]) => hit("kind", points, fresh.length, kind)),
+    // Less work only counts where nothing slips through, and without a record nobody can tell.
+    ...(pulls.every((p) => p.isNoted) && !raised.some((p) => p.how === "missed") && isMostlyReviewing(where.root) ? [hit("smaller", [], pulls.length)] : []),
   ];
 }

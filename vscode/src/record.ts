@@ -1,5 +1,6 @@
 // What the skills write down about a project's pull requests: what Claude's own review found, and what colleagues and CI
-// found after that. The format is in docs/record.md.
+// found after that. Also what was changed in how the person and Claude work, and what a test of that said. The format is in
+// docs/record.md.
 
 import * as path from "node:path";
 
@@ -70,15 +71,51 @@ export interface Remark extends Line {
   link?: string;
 }
 
+const SIZES = ["small", "big"] as const;
+export type Size = (typeof SIZES)[number];
+
+/** Something in how the person and Claude work has changed, for example a skill. */
+export interface Shift extends Line {
+  id: string;
+  /** What is different now. */
+  what: string;
+  /** Claude says it when it makes the change. */
+  size?: Size;
+  /** What should get better: "left open", "reviewing", a kind of mistake, or something in other words. */
+  better?: string;
+  /** Where the files are as they were before. */
+  old?: string;
+  /** It counts for all projects, and not only for this one. */
+  isEverywhere?: boolean;
+  /** Missing as long as it only waits for its turn. */
+  madeAt?: number;
+  undoneAt?: number;
+}
+
+const FOUND_MORE = ["old", "new", "same"] as const;
+
+/** The old way and the new way have looked at the same pull requests. */
+export interface Test extends Line {
+  id: string;
+  /** The change that was tested. */
+  change: string;
+  foundMore?: (typeof FOUND_MORE)[number];
+  what?: string;
+  /** The id of the chat that did it. */
+  chat?: string;
+}
+
 export interface Book {
   starts: Start[];
   findings: Finding[];
   remarks: Remark[];
+  shifts: Shift[];
+  tests: Test[];
   /** How many lines nobody can read. */
   broken: number;
 }
 
-const LINES = ["start", "finding", "point"];
+const LINES = ["start", "finding", "point", "change", "test"];
 
 /** Lines are only ever added. Of those with the same id, the later ones say what has changed. */
 export function readRecord(text: string): Book {
@@ -94,10 +131,19 @@ export function readRecord(text: string): Book {
     }
     const key = what === "start" ? String(i) : `${what} ${repo} ${id}`;
     const before = whole.get(key);
-    whole.set(key, { ...before, ...said, at: before?.at ?? at });
+    // When it was made isn't when it was written down first.
+    const { became = before ? undefined : "made" } = said;
+    const times: object = what === "change" ? timesOf(before, became, at) : {};
+    whole.set(key, { ...before, ...said, at: before?.at ?? at, ...times });
   }
   const of = <T>(what: string, read: (said: Record<string, unknown>) => T) => [...whole.values()].filter((s) => s.line === what).map(read);
-  return { starts: of("start", startOf), findings: of("finding", findingOf), remarks: of("point", remarkOf), broken };
+  return { starts: of("start", startOf), findings: of("finding", findingOf), remarks: of("point", remarkOf), shifts: of("change", shiftOf), tests: of("test", testOf), broken };
+}
+
+/** When a change was made, and when it was undone. It can be made again. */
+function timesOf({ madeAt, undoneAt }: Record<string, unknown> = {}, became: unknown, at: unknown): object {
+  if (became === "made" && (!madeAt || undoneAt)) return { madeAt: at, undoneAt: undefined };
+  return { madeAt, undoneAt: became === "undone" ? at : undoneAt };
 }
 
 function parse(line: string): Record<string, unknown> | undefined {
@@ -116,9 +162,11 @@ const oneOf = <T extends string>(words: readonly T[], value: unknown) => words.f
 const some = <T extends object>(all: T) => Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined && v !== "")) as { [K in keyof T]?: Exclude<T[K], undefined> };
 const yesOrNo = (value: unknown) => (typeof value === "boolean" ? value : undefined);
 
+const timeOf = (value: unknown) => Date.parse(textOf(value)) || undefined;
+
 function lineOf({ at, repo, branch, pull_request }: Record<string, unknown>): Line {
   const pull = Number(pull_request);
-  return { at: Date.parse(textOf(at)) || 0, ...some({ repo: textOf(repo), branch: textOf(branch), pull: Number.isInteger(pull) && pull > 0 ? pull : undefined }) };
+  return { at: timeOf(at) ?? 0, ...some({ repo: textOf(repo), branch: textOf(branch), pull: Number.isInteger(pull) && pull > 0 ? pull : undefined }) };
 }
 
 const startOf = (said: Record<string, unknown>): Start => ({ ...lineOf(said), skill: textOf(said.skill), ...some({ title: textOf(said.title) }) });
@@ -135,6 +183,16 @@ function remarkOf(said: Record<string, unknown>): Remark {
     ...lineOf(said), id: textOf(id), what: textOf(what), kind: oneOf(KINDS, kind) ?? "other",
     ...some({ from: oneOf(SOURCES, from), known: oneOf(KNOWN, known), finding: textOf(finding), before: textOf(before), isFixed: yesOrNo(fixed), isSerious: yesOrNo(serious), isSeen: seen && seen === "using the app", link: httpOf(link) }),
   }; // prettier-ignore
+}
+
+function shiftOf(said: Record<string, unknown>): Shift {
+  const { id, what, size, better, old, everywhere, madeAt, undoneAt } = said;
+  return { ...lineOf(said), id: textOf(id), what: textOf(what), ...some({ size: oneOf(SIZES, size), better: textOf(better), old: textOf(old), isEverywhere: yesOrNo(everywhere), madeAt: timeOf(madeAt), undoneAt: timeOf(undoneAt) }) };
+}
+
+function testOf(said: Record<string, unknown>): Test {
+  const { id, change, found_more, what, chat } = said;
+  return { ...lineOf(said), id: textOf(id), change: textOf(change), ...some({ foundMore: oneOf(FOUND_MORE, found_more), what: textOf(what), chat: textOf(chat) }) };
 }
 
 /** Whoever wrote the line, a click on it opens a page and nothing else. */

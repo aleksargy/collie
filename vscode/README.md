@@ -13,7 +13,7 @@ All your projects and their Claude Code chats in one VS Code window. Start a cha
 - **Who waited for whom.** The Lines tab shows when your chats worked today and when they waited for you, what they waited for, and what would help: to allow a command for good, or to be reminded.
 - **What you keep saying becomes a rule.** The Lessons tab finds what you have told Claude again and again, such as “too long” or “did you open it?”. One click makes a rule or a check of it, and later the tab shows whether that holds.
 - **An exam for a new skill.** Before a new review skill takes the place of the old one, both look at old pull requests with mistakes that you know of. You see what the new one finds more, and what it loses.
-- **How your month went.** One page, once a month: which mistakes the reviews of your pull requests missed most, which ones were made most, and at most two things to change.
+- **How your month went.** One page, once a month: which mistakes the reviews of your pull requests missed most, which ones were made most, and at most two things to change. A big change is on trial for a month, and then you keep it or drop it.
 - **How much of your plan is used.** One line under the list, such as "Plan: 62% used, resets at 21:00". It stands out once little is left.
 - **Everything else belongs to the project you clicked.** Its files, Source Control, open tabs, chat and terminal take the place of the last project's. The chats in the other projects keep working, and when you come back, everything is as you left it.
 - **Claude Code's own chat, with room.** When you open a file, the file gets a place beside it, and when you close it, the chat has the room again. The terminal is a long bar below both. One project can have several chats at once.
@@ -41,6 +41,7 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | See what your chats waited for, and change that | Click **What they waited for** at the top of the **Lines** tab |
 | Stop saying the same thing again and again | Open the **Lessons** tab, and click **Make it a rule** or **Make it a check** |
 | See what your reviews missed last month | Click **How November went** in the **Inbox**, or choose a month behind the gear |
+| Try another way to work with Claude, and find out whether it helps | Click **Try this next** or **Try an idea of my own** on that page |
 | See whether a new skill is better than the old one | Click **Try a new skill…** at the bottom of the **Lessons** tab |
 | Be told again about a chat that waits | Click the gear and turn on **Once more, if I haven't looked after 10 minutes** |
 | Find a chat, or start one from anywhere | Press `Ctrl+Shift+J` on a Mac, or `Ctrl+Alt+J` elsewhere, or click the first button above the pane |
@@ -212,19 +213,49 @@ A case is called like its project, or like the start of its name up to a hyphen,
 
 On the first of each month, the Inbox has the line **How November went**. It opens a page about the pull requests of yours that were finished in that month, in all projects on your list. The older ones, and the month so far, are behind the gear.
 
-![The page How November went. Under Change this are two things to change, one in a project and one for all of them, each with the points behind it. Under Missed most are three kinds of mistakes, each with a dot for every pull request that had one, and under Fine as it is a project in which nothing slipped through](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-month.png)
+![The page How November went. Under Decide today is a change on trial, with what it was for, what slipped through and the buttons Test it, Keep, Drop and One more month. Under Change this are two things to change, one in a project and one for all of them. Under Missed most are three kinds of mistakes, each with a dot for every pull request that had one](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-month.png)
 
 - **Change this:** at most two things, for example to settle what the review found before a pull request goes out. **Show the points** has what is behind it, each with its link.
 - **Missed most:** the three kinds of mistakes that Claude's review missed in the most pull requests, such as “missed in 3 of the 6 that had one”. Collie counts the pull requests and not the mistakes, because otherwise a single big one would decide which kind comes first. **Made most** has the kinds that were in the most pull requests, also when the review caught them.
 - **Fine as it is:** the projects in which nothing slipped through.
-- **The numbers,** month by month, are folded in at the end.
+- **The numbers,** month by month, are folded in at the end. They also say how much of the work went into reviewing, next to what slipped through.
 - **Ask Claude about November** opens a new chat that knows where to look. You write the question.
 
 **Your skills have to write down what was found.** Collie can see in git which pull requests were finished, but not what a review found, or whether a colleague's comment was news to Claude. So the skills that review a change, open a pull request and answer its comments add that to a file in the project, `.claude/audit/record.jsonl`. [The format](https://github.com/aleksargy/collie/blob/main/docs/record.md) has what to tell them. Until they have written something, the Inbox has no such line.
 
 If there is nothing about a pull request, the page says so, and **Write it down** has a new chat go through its comments and add them. Below three pull requests with a record, a project is too small to say anything.
 
-What to change comes from three rules that Collie counts by: three or more points that Claude knew about and left open, three or more new ones of one kind from at least two pull requests, and new ones that were mostly found by using the app. **Let Claude read it** has Claude read the points too, once, and say what it would change. It can take up what the rules say, leave it out and say why, or notice something that no rule looks for. The numbers stay Collie's own. If you want that every month, turn on **Let Claude write it on the first of the month** behind the gear. It is off at first, because it uses a little of your plan, and doesn't happen by itself once 80% of it is used.
+What to change comes from four rules that Collie counts by: three or more points that Claude knew about and left open, three or more new ones of one kind from at least two pull requests, new ones that were mostly found by using the app, and nothing new at all while reviewing took more of the work than building. **Let Claude read it** has Claude read the points too, once, and say what it would change. It can take up what the rules say, leave it out and say why, or notice something that no rule looks for. The numbers stay Collie's own. If you want that every month, turn on **Let Claude write it on the first of the month** behind the gear. It is off at first, because it uses a little of your plan, and doesn't happen by itself once 80% of it is used. If Claude notices something good, **Look for it every month** has it go through the points for that each time.
+
+#### Try a change
+
+Nothing on the page changes how you work by itself. **Try this next** opens a new chat with the request already written: change the skill or the rule, and keep the files as they were. You read it and send it. **Try an idea of my own** does the same for something that you have thought of. It asks what you want to try, what should get better, and for which project.
+
+Before Claude changes anything, it says whether the change is small or big. The page goes by that, and you can tell it otherwise under **Tried before**.
+
+- **A small one** is a few added lines, or one more question for the review. It is done with that. From then on, the page says whether the same thing still happens: “The review missed it in shop-app once since then, and three times in the month before.”
+- **A big one** is, for example, another number of reviewers, a step less, or a skill written anew. It is on trial until the next page, which begins with it: what should get better, whether it did, and what slipped through. Only one is on trial at a time, in all your projects, because with two nobody can tell which one helped. The next one waits for its turn.
+
+When the month is over, you decide:
+
+| Button | What it does |
+| :- | :- |
+| **Test it** | Opens a chat in which the old way and the new way both review two or three old pull requests whose problems are known, and which says which one found more |
+| **Keep** | The change stays, and moves to **Tried before** |
+| **Drop** | Opens a chat that puts the old files back |
+| **One more month** | The trial goes on until the page after that |
+
+Collie suggests one of them. With fewer than five finished pull requests it suggests one more month, unless a test has shown that the old way finds more. It never goes by the number of mistakes, because with so few pull requests that goes up and down by itself. If something slipped through during a trial, **Run the old way on it** has a chat find out whether the old way would have found it.
+
+A test only starts when you send it. It takes roughly 12 to 30% of the five hours of a plan, and afterwards the page says what the last one took.
+
+#### What part of the work goes into reviewing
+
+Once a day, Collie counts what your chats took: building, and reviewing it. That is only a share, such as “Reviewing took about a third of the work in November”, because the tokens themselves say nothing. It stands next to what slipped through, because a smaller review is only better if it finds the same.
+
+A helper that a chat starts for a review counts as reviewing, and so does a chat of **Review it when it's done**. Everything else counts as building, also what the chat itself does during a review. Reviews of other people's pull requests are left out of the share. Chats in dev containers count too, once Collie has seen the container running.
+
+Claude Code deletes chats after 30 days. Collie keeps the sums, so nothing is missing from the day on which it first counted, and from the 30 days before. It starts once your skills have written something down.
 
 ### How much of your plan is used
 
@@ -392,6 +423,8 @@ Some things rest on more than that command:
 
 - **What you keep saying.** Collie takes the messages that you typed from the transcripts, up to 70,000 characters, and the projects' `CLAUDE.md` files and `.claude/rules`. It checks what Claude makes of them: at least two of your messages, a quote that is really in one of them, and a rule that is really in the file. For checks, Collie counts the message that each one has to begin with, such as `[check: did-you-open-it]`, where Claude Code writes down that a hook has stopped it.
 - **The exam.** Collie keeps a copy of each skill that it tries. Fresh chats compare a review with the known mistakes, and say why something was lost. A mistake only counts as found with a finding to go by, and a reason only with a line that is really in the skill. Neither the reviews nor those chats see your own rules, skills and servers.
+- **What reviewing takes.** Claude Code writes down with each answer how many tokens it had, also in the files of the helpers that a chat starts. Collie weighs them by Anthropic's list prices, because a written token takes far more than one from the cache, and a big model more than a small one. A helper is there for a review if what the chat calls it says so, or the first lines of its task. The first number in it that git or the record knows tells whose pull request it was. Collie keeps when a chat took how much, in which folder, and which numbers the task had, but no words.
+- **What a test took.** Claude Code says how much of the five hours is used. Collie works out what part of that was the test, from what all chats on this computer took until then. Chats elsewhere count into the same five hours, so it is that at most.
 - **How a month went.** Collie asks git which pull requests were merged into the main branch at the origin, as it was when you last fetched, and never fetches itself. It knows them by the title that GitHub gives such a commit, with the number in brackets, or by “Merge pull request”. A pull request is yours if the record has something about it, or if its commit has the address that git uses in that project. What Claude says about a month only counts with points that are really there, and Collie leaves out anything with a figure in it.
 - **What you said to a chat.** If you answer in Claude Code's chat and not in Collie, Collie reads from the transcript whether you said yes. The rule for **Always allow…** comes with the question, in the [hook](https://code.claude.com/docs/en/hooks#permissionrequest).
 
@@ -486,6 +519,15 @@ Tested the same way with Collie 0.19.0, with an invented month in four projects,
 - **Let Claude read it,** and reading by itself on the first of the month, once for two open windows. Claude got no tools for it. An answer in the wrong form, and **Try again**. At 85% of the plan, the page came without Claude.
 - **Write it down** and **Ask Claude about November,** which put the task into the box of the right project.
 
+Tested the same way with Collie 0.20.0, in the same invented month, and with a stand-in for `claude` and what it changes:
+
+- **A trial.** **Try this next**, **Try an idea of my own** and **Try it now** put the right request into the box. **Test it**, **Keep**, **Drop**, **Put it back**, **One more month** and **Run the old way on it** did what is described above, and so did a second big change that had to wait for its turn, and calling a change small or big by hand.
+- **Look for it every month,** and no longer looking for it.
+- **What reviewing takes,** in the numbers, in a trial and in a suggestion, counted by itself after the start, also in a running dev container. With one that wasn't running, the page says that its chats are missing. With only 30 days to go by, it leaves out the months that it doesn't know in full.
+- **What a test took** as a part of the plan.
+
+What reviewing takes was also counted on a Mac, on 2026-12-26 with macOS 26 and the files that Claude Code 2.1 wrote there: three real projects, one of them with a dev container, over 25 days. In each of them, Collie came to the same share as a count that was made separately from the same files, to within 0.1 of a percentage point. The first count took 10 seconds, the next one less than one.
+
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
@@ -504,7 +546,8 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 to 0.19.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.20.0 in VS Code on a Mac
+- [ ] A trial from beginning to end with a real Claude: whether it tells big from small, keeps the old files, and what a test takes
 - [ ] A month of a real record: what a real Claude makes of it, and how well the skills write it
 - [ ] An exam with a real Claude: how well it tells found from half found, how long it takes, and how much of the plan it uses
 - [ ] What a real Claude finds in real messages for the Lessons tab, and the checks that it writes

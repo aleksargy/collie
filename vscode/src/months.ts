@@ -5,16 +5,22 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { Counting } from "./counting.ts";
 import { EditorTab } from "./editorTab.ts";
 import { repositoryIn } from "./finished.ts";
-import { hitsIn, monthAfter, monthOf, pullsIn, startOf, type Pull, type Source } from "./month.ts";
-import { choiceOfMonth, monthPageOf, nameOfMonth, sayHit, titleOfMonth, type MonthDo, type MonthPage } from "./monthLines.ts";
+import { monthAfter, monthOf, pullsIn, startOf, type Pull, type Source } from "./month.ts";
+import { choiceOfMonth, hitsOfMonth, monthPageOf, sayHit, suggestedIn, titleOfMonth, type MonthPage } from "./monthLines.ts";
 import { askText, monthText, MONTHS_BEFORE, pointsToRead, readMonth, TELLER_ARGS, writeDownText, type Written } from "./monthText.ts";
+import { nameOfMonth, type MonthDo } from "./monthWords.ts";
 import type { Parts } from "./parts.ts";
 import { Texts } from "./points.ts";
 import { projectOf, repositoriesIn } from "./projects.ts";
 import { readRecord, RECORD, type Book } from "./record.ts";
+import { shareOf, type WorkIn } from "./share.ts";
 import { SharedMap } from "./sharedMap.ts";
+import { changedText } from "./trialLines.ts";
+import { dateOf, isInPlace, trialIn, type Change } from "./trials.ts";
+import { Tries } from "./tries.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
 /** Asking git again and again would be a waste. */
@@ -34,17 +40,23 @@ interface Kept {
   problem?: string;
   /** The window that has it done, as long as it does. */
   window?: number;
+  /** Suggestions for which the person has opened a chat, and those that they don't want now, by their ids. */
+  asked?: Record<string, number>;
+  hidden?: Record<string, number>;
 }
 
 interface Known {
   month: string;
   at: number;
   pulls: Pull[];
-  /** Of the months before. */
+  /** Of the months before, and of those after it. */
   before: Pull[];
+  after: Pull[];
   broken: number;
   unknown: string[];
   stale: { repo: string; at: number }[];
+  /** What the chats took. */
+  effort: ReturnType<Counting["effort"]>;
 }
 
 /** What Collie's panel shows of it. */
@@ -61,6 +73,8 @@ export class Months implements vscode.Disposable {
   private readonly collie: Parts;
   private readonly kept: SharedMap<Kept>;
   private readonly tab: EditorTab<MonthPage, MonthDo>;
+  private readonly tries: Tries;
+  private readonly counting: Counting;
   private readonly texts = new Texts();
   private readonly books = new Map<string, { text: string; book: Book }>();
   private readonly startedAt = Date.now();
@@ -72,6 +86,8 @@ export class Months implements vscode.Disposable {
   constructor(collie: Parts, extension: vscode.Uri) {
     this.collie = collie;
     this.kept = new SharedMap(path.join(collie.shared.dir, "months.json"), () => false);
+    this.tries = new Tries(collie);
+    this.counting = new Counting(collie);
     this.tab = new EditorTab({ extension, name: "month", title: "Month", drawing: () => ({ theme: collie.settings.theme, page: this.page() }), click: (what) => this.obey(what).catch((e) => collie.failed(e)) });
   }
 
@@ -95,6 +111,11 @@ export class Months implements vscode.Disposable {
     const book = readRecord(text);
     this.books.set(root, { text, book });
     return book;
+  }
+
+  /** The changes in how the person works, the newest first. */
+  private get changes(): Change[] {
+    return this.tries.changesOf(this.collie.projectList.roots.map((root) => ({ root, name: projectOf(root).name, book: this.bookOf(root) })));
   }
 
   /** When the first line was written. */
@@ -122,7 +143,8 @@ export class Months implements vscode.Disposable {
     const stale = sources.flatMap((s) => s.repositories).filter((r) => own.has(r.name) && r.fetchedAt && r.fetchedAt < Math.min(now, to) - STALE_MS).map((r) => ({ repo: r.name, at: r.fetchedAt! }));
     const unknown = sources.filter((s) => !s.repositories.length && isWritten(s.book)).map((s) => s.name);
     const before = sources.flatMap((s) => pullsIn(s, startOf(month, -MONTHS_BEFORE), from));
-    this.known = { month, at: now, pulls, before, broken: broken.reduce((a, b) => a + b, 0), unknown, stale };
+    const after = sources.flatMap((s) => pullsIn(s, to, Math.max(to, now)));
+    this.known = { month, at: now, pulls, before, after, broken: broken.reduce((a, b) => a + b, 0), unknown, stale, effort: this.counting.effort(sources) };
     return this.known;
   }
 
@@ -163,9 +185,10 @@ export class Months implements vscode.Disposable {
 
   private page(): MonthPage | undefined {
     if (!this.known || this.known.month !== this.month) return undefined;
-    const { written, problem } = this.kept.get(this.known.month) ?? {};
+    const { written, problem, asked = {}, hidden = {} } = this.kept.get(this.known.month) ?? {};
+    const { effort, ...known } = this.known;
     const sentBack = this.collie.inspection.sentBack.map((s) => s.at);
-    return monthPageOf({ ...this.known, sentBack, written, problem, claude: this.isReading(this.known.month) ? "reads" : this.isNear ? "near" : undefined, now: Date.now() });
+    return monthPageOf({ ...known, ...effort, uncounted: effort.uncounted.map((root) => projectOf(root).name), sentBack, written, problem, asked, hidden, changes: this.changes, watched: this.tries.watched, claude: this.isReading(this.known.month) ? "reads" : this.isNear ? "near" : undefined, now: Date.now() });
   }
 
   async show(month: string): Promise<void> {
@@ -174,6 +197,19 @@ export class Months implements vscode.Disposable {
     await this.read(month);
     this.tab.show();
     if (startOf(month, 1) <= Date.now() && !this.kept.get(month)?.openedAt) this.save(month, { openedAt: Date.now() });
+    await this.readAgain(month); // the first time, counting can take a minute
+  }
+
+  /** Draws what is new since then. */
+  private async readAgain(month: string): Promise<void> {
+    await this.count();
+    await this.read(month);
+    this.tab.draw();
+  }
+
+  /** Without a record, nobody could tell what the reviews were good for. */
+  private async count(): Promise<void> {
+    if (this.beganAt !== undefined && (await this.counting.refresh())) this.known = undefined;
   }
 
   /** Called after each reading of the list. */
@@ -181,9 +217,11 @@ export class Months implements vscode.Disposable {
     const { log, settings, stage } = this.collie;
     if (!stage.isHere) return;
     const failed = (e: Error) => log.error(e);
-    if (this.tab.isVisible && this.month) this.read(this.month).then(() => this.tab.draw(), failed);
+    if (this.tab.isVisible && this.month) this.readAgain(this.month).catch(failed);
     const last = monthAfter(monthOf(now), -1);
-    if (!settings.writesMonth || this.isBusy || now - this.startedAt < FIRST_MS || this.isNear || !this.isRecorded(last)) return;
+    if (now - this.startedAt < FIRST_MS) return;
+    if (this.beganAt !== undefined) this.counting.look(now);
+    if (!settings.writesMonth || this.isBusy || this.isNear || !this.isRecorded(last)) return;
     const { openedAt, written, triedAt = 0 } = this.kept.get(last) ?? {};
     const isDone = written !== undefined && written.at >= startOf(last, 1);
     if (!isDone && !openedAt && !this.isReading(last) && (!this.hasTried(last) || now - triedAt > DAY_MS)) this.write(last).catch(failed);
@@ -209,43 +247,79 @@ export class Months implements vscode.Disposable {
 
   private async ask(month: string): Promise<Partial<Kept>> {
     const { claudeCode, log, runs, shared } = this.collie;
-    const { pulls, before } = await this.read(month);
+    await this.count();
+    const { pulls, before, effort } = await this.read(month);
     if (!pointsToRead(pulls).length) return {};
     const claude = claudeCode.bundled() ?? claudeCode.find();
     if (!claude) return { problem: "Collie can't find Claude Code on this computer." };
     // It has nothing to do with one project more than with another.
     const root = path.join(shared.dir, "months");
     fs.mkdirSync(root, { recursive: true });
-    const hits = hitsIn(pulls);
-    const text = monthText(nameOfMonth(month), pulls, hits, sayHit, before, this.suggestionsOf(monthAfter(month, -1), before));
+    const { work } = effort;
+    const hits = hitsOfMonth(month, pulls, work);
+    const { watched } = this.tries;
+    const changed = this.changes.filter((c) => isInPlace(c) && dateOf(c) >= startOf(month, -1)).map(changedText);
+    const text = monthText({ name: nameOfMonth(month), pulls, hits, sayHit, shareOf: (root) => shareOf(work(startOf(month), startOf(month, 1), root)), before, lastTime: this.suggestionsOf(monthAfter(month, -1), before, work), changed, watched });
     const { answer, problem } = await runs.start([claude], { root, text, reviews: "month", title: titleOfMonth(month, startOf(month, 1)), args: TELLER_ARGS }).ended;
-    const written = readMonth(answer, pulls, hits, Date.now());
+    const written = readMonth(answer, pulls, hits, watched, Date.now());
     if (written) return { written };
     log.warn(`Claude gave no answer about ${month}. ${problem ?? ""}`);
     return { problem: problem?.split("\n")[0] ?? "The answer wasn't in the right form." };
   }
 
   /** What that page said. Without a page of Claude's, it was what the rules say. */
-  private suggestionsOf(month: string, pulls: Pull[]): string[] {
+  private suggestionsOf(month: string, pulls: Pull[], work: WorkIn): string[] {
     const { written } = this.kept.get(month) ?? {};
-    return written?.changes.map((c) => c.says) ?? hitsIn(pulls.filter((p) => monthOf(p.at) === month)).slice(0, 2).map(sayHit);
+    return written?.changes.map((c) => c.says) ?? hitsOfMonth(month, pulls.filter((p) => monthOf(p.at) === month), work).slice(0, 2).map(sayHit);
   }
 
   // What the person does on the page
 
   private async obey(what: MonthDo): Promise<void> {
-    const { month, collie } = this;
+    const { month, collie, tries, changes } = this;
     if (!month) return;
     if (what.do === "read") return this.write(month);
-    const { pulls } = await this.read(month);
-    if (what.do === "writeDown") {
-      const { root, repo } = what;
-      const gaps = pulls.filter((p) => p.root === root && p.repo === repo && !p.isNoted).map((p) => p.number);
-      return gaps.length ? collie.write(root, writeDownText(repo, gaps)) : undefined;
+    const { pulls, before, after, effort } = await this.read(month);
+    const all = [...before, ...pulls, ...after];
+    const { work } = effort;
+    switch (what.do) {
+      case "writeDown": {
+        const { root, repo } = what;
+        const gaps = pulls.filter((p) => p.root === root && p.repo === repo && !p.isNoted).map((p) => p.number);
+        return gaps.length ? collie.write(root, writeDownText(repo, gaps)) : undefined;
+      }
+      case "ask":
+        return this.askAbout(month, pulls);
+      case "own":
+        return tries.tryOwn(trialIn(changes, all, work).trial);
+      case "try":
+      case "watch":
+      case "notNow":
+      case "takeBack": {
+        const { written, asked, hidden } = this.kept.get(month) ?? {};
+        const { chosen, hits } = suggestedIn({ pulls, written, month, changes, work });
+        const one = [...chosen, ...hits.map((h) => h.one)].find((s) => s.id === what.id);
+        if (!one) return;
+        if (what.do === "watch") tries.watch(one.says, true);
+        else if (what.do === "try") {
+          await tries.try(one, month, trialIn(changes, all, work).trial);
+          this.save(month, { asked: { ...asked, [one.id]: Date.now() } });
+        } else this.save(month, { hidden: { ...hidden, [one.id]: what.do === "notNow" ? Date.now() : 0 } });
+        break;
+      }
+      case "unwatch":
+        tries.watch(what.says, false);
+        break;
+      default:
+        await tries.obey(what, changes, all, work);
     }
+    this.tab.draw();
+  }
+
+  private async askAbout(month: string, pulls: Pull[]): Promise<void> {
     const roots = [...new Set(pulls.map((p) => p.root))];
     const countOf = (root: string) => pulls.filter((p) => p.root === root).length;
     const [first, ...others] = roots.sort((a, b) => countOf(b) - countOf(a));
-    if (first) return collie.write(first, askText(nameOfMonth(month), pulls, [RECORD, ...others.map((r) => path.join(r, RECORD)).filter((f) => fs.existsSync(f))]));
+    if (first) await this.collie.write(first, askText(nameOfMonth(month), pulls, [RECORD, ...others.map((r) => path.join(r, RECORD)).filter((f) => fs.existsSync(f))]));
   }
 }

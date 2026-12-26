@@ -52,6 +52,11 @@ export class Exams implements vscode.Disposable {
     this.tab.dispose();
   }
 
+  /** Where the old pull requests with their known mistakes are, if Collie knows it. */
+  get folder(): string | undefined {
+    return this.exam && isExamSet(this.exam.folder) ? this.exam.folder : undefined;
+  }
+
   /** Where Collie keeps the copies of the skills. */
   private get dir(): string {
     const dir = path.join(this.collie.shared.dir, "exam");
@@ -143,7 +148,7 @@ export class Exams implements vscode.Disposable {
   async create(): Promise<void> {
     const { exam } = this;
     if (exam && this.isRunning(exam)) return this.show();
-    const folder = exam && isExamSet(exam.folder) ? exam.folder : await this.askForFolder();
+    const folder = this.folder ?? (await this.askForFolder());
     if (!folder) return;
     const skill = await this.askForNew();
     if (!skill) return;

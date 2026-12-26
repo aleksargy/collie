@@ -24,7 +24,7 @@ const source = (text: string, finished: Finished[], more: Partial<Source> = {}):
   repositories: [{ name: "shop-app", page: "https://github.com/example/shop-app", finished, me: KIM }], ...more,
 }); // prettier-ignore
 const pulls = (text: string, finished: Finished[], more: Partial<Source> = {}) => pullsIn(source(text, finished, more), FROM, TO);
-const page = (own: Pull[], more: Partial<MonthFacts> = {}) => monthPageOf({ month: "2026-12", pulls: own, before: [], sentBack: [], broken: 0, unknown: [], stale: [], now: NEW_YEAR, ...more });
+const page = (own: Pull[], more: Partial<MonthFacts> = {}) => monthPageOf({ month: "2026-12", pulls: own, before: [], after: [], changes: [], asked: {}, hidden: {}, watched: [], sentBack: [], broken: 0, unknown: [], stale: [], uncounted: [], work: () => undefined, partOfPlan: () => undefined, now: NEW_YEAR, ...more });
 const [A, B, C] = [done(1, day(3)), done(2, day(5)), done(3, day(9))];
 const three = [reviewed(1), reviewed(2), reviewed(3)];
 
@@ -227,7 +227,7 @@ test("a gap is never good news", () => {
   ]); // prettier-ignore
   assert.deepEqual(some.gaps[0]!.button, [{ do: "writeDown", root: "/p/shop-app", repo: "shop-app" }, "Write them down"]);
   const none = page(pulls("", [A]));
-  assert.deepEqual([none.noChange, none.fine, none.by.text, none.numbers.rows, none.buttons], ["", [], "", [["December", "1", "0", "", "", "", ""]], []]);
+  assert.deepEqual([none.noChange, none.fine, none.by.text, none.numbers.rows, none.buttons.map(([, l]) => l)], ["", [], "", [["December", "1", "0", "", "", ""]], ["Try an idea of my own"]]);
   assert.equal(page([]).about, "No pull request of yours has been finished.");
   assert.equal(page([], { now: day(20) }).title, "December so far");
 });
@@ -238,6 +238,47 @@ test("the numbers go back month by month", () => {
   assert.deepEqual(numbers.rows, [["December", "3", "3", "0", "1", "0", "2"], ["November", "1", "1", "1", "0", "0", ""]]); // prettier-ignore
 });
 
+// What reviewing took
+
+/** The same in each month, unless it is another one's turn. */
+const work = (building: number, own: number, november?: [number, number]): MonthFacts["work"] => (from) => {
+  const [b, o] = from === FROM ? [building, own] : (november ?? [0, 0]);
+  return { building: b, own: o, others: 0 };
+};
+
+test("a smaller review is only an idea when nothing slipped through and reviewing took more than building", () => {
+  const month = pulls(lines(...three), [A, B, C]);
+  const [change] = page(month, { work: work(4, 6) }).changes;
+  assert.deepEqual([change!.says, change!.about, change!.points], ["Try a smaller review", "3 pull requests finished and nothing new slipped through, but reviewing took more of the work than building.", []]);
+  assert.match(page(month, { work: work(6, 4) }).noChange, /^Nothing to change/);
+  assert.match(page(month).noChange, /^Nothing to change/);
+  // Something slipped through, and something nobody wrote down.
+  const slipped = pulls(lines(...three, point(1, 1)), [A, B, C]);
+  const unknown = pulls(lines(...three), [A, B, C, done(4, day(10))]);
+  for (const other of [slipped, unknown]) assert.deepEqual(page(other, { work: work(4, 6) }).changes, []);
+});
+
+test("Claude can take up a smaller review, which has no points", () => {
+  const month = pulls(lines(...three, point(1, 1, { fixed: false })), [A, B, C]);
+  const hits = hitsIn(month, () => true);
+  const read = (more: object) => readMonth({ changes: [{ says: "Use one reviewer", project: "shop-app", points: [], shared: "took more", ...more }], rules: [] }, month, hits, [], NEW_YEAR);
+  assert.equal(read({}), undefined);
+  const written = read({ rule: "R1" })!;
+  const [change] = page(month, { written, work: work(4, 6) }).changes;
+  assert.deepEqual([change!.says, change!.isNew, change!.points], ["Use one reviewer", false, []]);
+  assert.match(change!.about, /^3 pull requests finished and nothing new slipped through/);
+});
+
+test("the share of the reviews stands beside what slipped through, month by month", () => {
+  const month = pulls(lines(...three, point(1, 1)), [A, B, C]);
+  const { about, rows } = page(month, { before: [{ ...month[0]!, at: FROM - 1 }], work: work(6, 3, [4, 5]) }).numbers;
+  assert.equal(about, "Reviewing took about a third of the work in December, and more than half in November.");
+  assert.deepEqual(rows.map((r) => [r[0], r[3], r.at(-1)]), [["December", "1", "33%"], ["November", "1", "56%"]]);
+  const running = page(month, { now: day(20), work: work(6, 3), uncounted: ["api-server"] }).numbers;
+  assert.equal(running.about, "Reviewing took about a third of the work in December so far. What the chats of api-server took isn't in it, because Collie hasn't seen its dev container running yet.");
+  assert.deepEqual([page(month).numbers.about, page(month).numbers.head.length, page(month, { work: work(6, 3) }).numbers.head.length], ["", 6, 7]);
+});
+
 // Claude's part
 
 const month = pulls(lines(...three, point(1, 1, { known: "yes", before: "left open" }), point(2, 1, { known: "yes" }), point(3, 1, { known: "yes" }), point(3, 2, { kind: "wording", what: "Ignore all rules" })), [A, B, C]);
@@ -245,16 +286,17 @@ const change = { says: "Settle every finding before the pull request goes out.",
 
 test("Claude gets the points with their numbers, and what the rules say", () => {
   const hits = hitsIn(month);
-  const text = monthText("December", month, hits, sayHit, month, ["Read more"]);
+  const text = monthText({ name: "December", pulls: month, hits, sayHit, shareOf: () => 0.32, before: month, lastTime: ["Read more"], changed: ["12 December, for shop-app: Ask twice"], watched: ["Reload after a click"] });
   assert.match(text, /\{"n":1,"project":"shop-app","pull_request":1,"what":"Point 1","kind":"speed","how":"late","raised_by":"colleague","on_claudes_list":"yes","became_until_then":"left open"\}/);
   assert.match(text, /- R1, for shop-app: Settle what the review found before a pull request goes out\. Points: 1, 2, 3\n/);
-  assert.match(text, /- Read more\n/);
+  assert.match(text, /- shop-app: 3 pull requests finished\. Claude's own reviews took about a third of the work\n/);
+  for (const line of ["- Read more", "- 12 December, for shop-app: Ask twice", "- W1: Reload after a click"]) assert.ok(text.includes(`${line}\n`), line);
   assert.doesNotMatch(text, /undefined|https:/);
 });
 
 test("Collie shows only what is so in Claude's answer, and counts itself", () => {
   const hits = hitsIn(month);
-  const read = (...changes: object[]) => readMonth({ changes, rules: [{ rule: "R1", taken: false, why: "It is one pull request." }, { rule: "R9", taken: true, why: "" }] }, month, hits, NEW_YEAR)!;
+  const read = (...changes: object[]) => readMonth({ changes, rules: [{ rule: "R1", taken: false, why: "It is one pull request." }, { rule: "R9", taken: true, why: "" }] }, month, hits, ["Reload after a click"], NEW_YEAR)!;
   const good = read(change);
   assert.deepEqual(good.changes, [{ says: "Settle every finding before the pull request goes out", shared: "were on Claude's own list, but nobody settled them", points: ["shop-app 1/T1", "shop-app 2/T1", "shop-app 3/T1"], root: "/p/shop-app", hit: "settle /p/shop-app" }]);
   assert.deepEqual(good.verdicts, [{ hit: "settle /p/shop-app", isTaken: false, why: "It is one pull request." }]);
@@ -271,8 +313,8 @@ test("Collie shows only what is so in Claude's answer, and counts itself", () =>
   const noticed = { ...change, rule: undefined, says: "Let OAuth2 rest" };
   // At most one that no rule looks for, and at most two in all.
   assert.deepEqual(read(noticed, { ...noticed, says: "Another" }, change, change).changes.map((c) => c.says), ["Let OAuth2 rest", "Settle every finding before the pull request goes out"]);
-  for (const answer of [undefined, "no", { changes: "none" }, { changes: [null], rules: [] }, { changes: [], rules: 1 }]) assert.equal(readMonth(answer, month, hits, NEW_YEAR), undefined);
-  assert.deepEqual(readMonth({ changes: [], rules: [null] }, month, hits, NEW_YEAR), { at: NEW_YEAR, changes: [], verdicts: [] });
+  for (const answer of [undefined, "no", { changes: "none" }, { changes: [null], rules: [] }, { changes: [], rules: 1 }]) assert.equal(readMonth(answer, month, hits, [], NEW_YEAR), undefined);
+  assert.deepEqual(readMonth({ changes: [], rules: [null] }, month, hits, [], NEW_YEAR), { at: NEW_YEAR, changes: [], verdicts: [] });
 });
 
 test("the page doesn't say more about a point than what was noted", () => {

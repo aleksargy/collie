@@ -1,9 +1,11 @@
 // Runs inside the tab with the page about a month. It draws what Collie sends.
 
 import type { How } from "./month.ts";
-import type { ChangeCard, KindRow, MonthButton, MonthDo, MonthPage, PointRow } from "./monthLines.ts";
+import type { ChangeCard, KindRow, MonthPage } from "./monthLines.ts";
+import type { MonthButton, MonthDo, PointRow } from "./monthWords.ts";
 import { el, type Child } from "./page/dom.ts";
 import { drawTab } from "./page/tab.ts";
+import type { TrialCard, TriedRow } from "./trialLines.ts";
 
 /** What the person has folded out. */
 const open = new Set<string>();
@@ -21,7 +23,10 @@ const pointRow = ({ number, link, what, about }: PointRow) =>
   el("li", {}, link ? el("a", { href: link, title: link }, number) : el("span", { class: "quiet" }, number), el("div", {}, el("p", {}, what), el("p", { class: "quiet" }, about)));
 const pointsOf = (points: PointRow[]) => el("ul", { class: "points" }, ...points.map(pointRow));
 
-const change = ({ id, says, where, about, isNew, points }: ChangeCard) =>
+type Buttons = (all: MonthButton[], first?: string) => HTMLElement | false;
+type Link = (button: MonthButton) => HTMLElement;
+
+const change = ({ id, says, where, about, isNew, points, state, buttons }: ChangeCard, buttonsOf: Buttons) =>
   el(
     "article",
     {},
@@ -29,11 +34,31 @@ const change = ({ id, says, where, about, isNew, points }: ChangeCard) =>
     el("p", {}, about),
     isNew && el("p", { class: "quiet" }, "Claude noticed this. No rule looks for it."),
     fold(`change ${id}`, "", [points.length === 1 ? "Show the point" : `Show the ${points.length} points`], pointsOf(points)),
+    state && el("p", { class: "state" }, state),
+    buttonsOf(buttons),
   );
 
-function kind({ id, name, means, dots, about, points }: KindRow): HTMLElement {
+const trial = ({ says, where, about, better, slipped, suggestion, cost, buttons, isDue }: TrialCard, buttonsOf: Buttons, link: Link) =>
+  el(
+    "article",
+    {},
+    el("h3", {}, says, el("span", { class: "quiet" }, where)),
+    el("p", {}, about),
+    better && el("p", {}, better),
+    slipped && el("p", {}, slipped.text, slipped.button && " ", slipped.button && link(slipped.button)),
+    slipped && fold("slipped", "", [slipped.count === 1 ? "Show the point" : `Show the ${slipped.count} points`], ...slipped.parts.map((s) => el("div", { class: "part" }, pointsOf(s.points), s.text && el("p", { class: "quiet" }, s.text, s.button && " ", s.button && link(s.button))))),
+    suggestion && el("p", { class: "state" }, suggestion),
+    buttonsOf(buttons, isDue ? "first" : ""),
+    cost && el("p", { class: "quiet" }, cost),
+  );
+
+const tried = ({ day, says, where, about, buttons }: TriedRow, link: Link) =>
+  el("li", {}, el("span", { class: "quiet" }, day), el("div", {}, el("p", {}, says, " ", el("span", { class: "quiet" }, where)), el("p", { class: "quiet" }, about, ...buttons.flatMap((b) => [" ", link(b)]))));
+
+function kind({ id, name, means, dots, about, since, points }: KindRow): HTMLElement {
   const row = el("span", { class: "dots", "aria-hidden": "true" }, ...dots.map((d) => el("i", { class: LOOKS[d][0] })));
-  return fold(`kind ${id}`, "kind", [el("span", { title: means }, name), row, el("span", { class: "quiet" }, about)], pointsOf(points));
+  const line = fold(`kind ${id}`, "kind", [el("span", { title: means }, name), row, el("span", { class: "quiet" }, about)], pointsOf(points));
+  return since ? el("div", { class: "kindSince" }, line, el("p", { class: "quiet" }, since)) : line;
 }
 
 /** What the dots mean, of those that are there. */
@@ -42,33 +67,38 @@ const key = (kinds: KindRow[]) =>
 
 function table({ head, rows }: MonthPage["numbers"]): HTMLElement {
   const cell = (text: string, i: number) => (i === 0 ? el("th", { scope: "row" }, text) : el("td", {}, text));
-  return el("table", {}, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", { scope: "col" }, h)))), el("tbody", {}, ...rows.map((r) => el("tr", {}, ...r.map(cell)))));
+  return el("div", { class: "wide" }, el("table", {}, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", { scope: "col" }, h)))), el("tbody", {}, ...rows.map((r) => el("tr", {}, ...r.map(cell))))));
 }
 
 drawTab<MonthPage, MonthDo>((page, send) => {
-  const { title, about, gaps, changes, noChange, missedMost, madeMost, kindsNote, fine, tooFew, by, rules, numbers, foot, buttons } = page;
+  const { title, about, gaps, trial: onTrial, next, tried: all, changes, noChange, missedMost, madeMost, kindsNote, fine, tooFew, by, rules, numbers, foot, buttons } = page;
   const kinds = [...missedMost, ...madeMost];
   const button = ([what, label]: MonthButton, look: string) => el("button", { class: look, "data-id": JSON.stringify(what), click: () => send(what) }, label);
-  const note = ({ text, button: b }: { text: string; button?: MonthButton }) => el("p", { class: "quiet" }, text, b && " ", b && button(b, "link"));
+  const link = (b: MonthButton) => button(b, "link");
+  const buttonsOf: Buttons = (bs, first = "") => bs.length > 0 && el("div", { class: "buttons" }, ...bs.map((b, i) => button(b, i ? "" : first)));
+  const note = ({ text, button: b }: { text: string; button?: MonthButton }) => el("p", { class: "quiet" }, text, b && " ", b && link(b));
   const part = (name: string, ...inside: Child[]) => el("section", {}, el("h2", {}, name), ...inside);
   return [
     el("h1", {}, title),
     el("p", { class: "quiet" }, about),
     gaps.length > 0 && el("div", { class: "gaps" }, ...gaps.map(note)),
-    (changes.length > 0 || noChange) && part("Change this", ...(changes.length ? changes.map(change) : [el("p", {}, noChange)]), by.text && note(by)),
+    onTrial && part(onTrial.heading, trial(onTrial, buttonsOf, link)),
+    next && part("Its turn now", el("article", {}, el("h3", {}, next.says, el("span", { class: "quiet" }, next.where)), el("p", {}, "This big change waited until nothing else was on trial."), buttonsOf([next.button]))),
+    (changes.length > 0 || noChange) && part("Change this", ...(changes.length ? changes.map((c) => change(c, buttonsOf)) : [el("p", {}, noChange)]), by.text && note(by)),
     missedMost.length > 0 && part("Missed most", ...missedMost.map(kind)),
     madeMost.length > 0 && part("Made most", ...madeMost.map(kind)),
     kinds.length > 0 && el("div", { class: "under" }, key(kinds), kindsNote && el("p", { class: "quiet" }, kindsNote)),
     fine.length > 0 && part("Fine as it is", ...fine.map(({ name, text }) => el("p", {}, el("b", {}, name), " ", text))),
     tooFew && part("Too few to say", el("p", {}, tooFew)),
-    (rules.length > 0 || numbers.rows.length > 0) &&
+    (all.length > 0 || rules.length > 0 || numbers.rows.length > 0) &&
       el(
         "section",
         { class: "folds" },
-        rules.length > 0 && fold("rules", "", ["What Collie's own rules say"], ...rules.map((r) => el("p", {}, el("b", {}, r.where), ` ${r.says}. `, el("span", { class: "quiet" }, r.about)))),
-        numbers.rows.length > 0 && fold("numbers", "", ["The numbers"], table(numbers)),
+        all.length > 0 && fold("tried", "", ["Tried before"], el("ul", { class: "points tried" }, ...all.map((t) => tried(t, link)))),
+        rules.length > 0 && fold("rules", "", ["What the rules say, and what was left out"], ...rules.map((r) => el("p", {}, el("b", {}, r.where), ` ${r.says}. `, el("span", { class: "quiet" }, r.about), r.button && " ", r.button && link(r.button)))),
+        numbers.rows.length > 0 && fold("numbers", "", ["The numbers"], numbers.about && el("p", {}, numbers.about), table(numbers)),
       ),
     foot && el("p", { class: "quiet foot" }, foot),
-    buttons.length > 0 && el("div", { class: "buttons" }, ...buttons.map((b) => button(b, ""))),
+    buttonsOf(buttons),
   ];
 });

@@ -13,6 +13,11 @@ b { margin-right: 4px; font-weight: 600; }
 article { padding: 10px 0 12px; border-top: 1px solid var(--hair); }
 article:last-of-type { border-bottom: 1px solid var(--hair); }
 article + .quiet { margin-top: 10px; }
+.state { margin-top: 6px; }
+article .buttons + .quiet { margin-top: 8px; font-size: 12.5px; }
+.part .points { margin-bottom: 0; }
+.part .quiet { margin: 0 0 6px 69px; font-size: 12.5px; }
+.part li .quiet { margin: 0; }
 
 /* What folds out has an arrow in front of it, as in Collie's panel. */
 summary { display: flex; align-items: center; gap: 6px; width: fit-content; list-style: none; cursor: pointer; }
@@ -34,14 +39,20 @@ article summary { margin-top: 4px; font-size: 12.5px; color: var(--quiet); }
 .kind summary > :nth-child(3) { flex: 0 0 236px; font-size: 12.5px; }
 .kind .points { margin-top: 0; padding-bottom: 8px; }
 i.missed { border-color: var(--yellow); }
+.kindSince > .quiet { margin: -3px 0 8px 17px; font-size: 12.5px; }
+.kindSince:last-child { border-bottom: 1px solid var(--hair); }
+.kindSince .kind { border-bottom: 0; }
 .kind:last-child { border-bottom: 1px solid var(--hair); }
 .under > * + * { margin-top: 6px; }
 
 .foot { margin-top: 22px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .folds details + details { margin-top: 6px; }
+.tried li > .quiet { min-width: 92px; }
 .folds details > p { margin: 6px 0 0 17px; }
-table { margin: 6px 0 4px 17px; border-collapse: collapse; text-align: left; font-size: 12.5px; }
+/* In a narrow pane, only the table moves sideways. */
+.wide { margin: 6px 0 4px 17px; overflow-x: auto; }
+table { border-collapse: collapse; text-align: left; font-size: 12.5px; }
 th, td { padding: 5px 18px 5px 0; font-weight: 400; vertical-align: bottom; }
 thead th { color: var(--quiet); }
 tbody > tr > * { border-top: 1px solid var(--hair); }
@@ -53,3 +64,4 @@ tbody > tr > * { border-top: 1px solid var(--hair); }
   .kind summary > :nth-child(3) { flex: 1; }
   th, td { padding-right: 10px; }
 }
+th:last-child, td:last-child { padding-right: 0; }

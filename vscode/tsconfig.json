@@ -20,7 +20,8 @@
   },
   "include": [
     "src",
-    "test"
+    "test",
+    "demo"
   ],
   "exclude": [
     "src/panePage.ts",
