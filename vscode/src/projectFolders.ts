@@ -37,7 +37,8 @@ export class ProjectFolders {
   }
 }
 
-async function branchOf(root: string): Promise<string> {
+/** Of a repository. Empty if it isn't one. */
+export async function branchOf(root: string): Promise<string> {
   try {
     const head = (await fs.readFile(path.join(await gitDirOf(root), "HEAD"), "utf8")).trim();
     return /^ref: refs\/heads\/(.+)$/.exec(head)?.[1] ?? head.slice(0, 7);

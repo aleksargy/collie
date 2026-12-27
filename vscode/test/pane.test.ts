@@ -44,6 +44,7 @@ const facts = (rows: Row[], more: Partial<Facts> = {}): Facts => ({
   lessons: { lead: "", about: "", isReading: false, said: [], held: [], refused: [] },
   exam: { text: "", isThere: false },
   findsLessons: true,
+  shifts: [],
   hasLine: false,
   now: 100 * MIN,
   archiveAfter: 14,

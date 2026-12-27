@@ -63,7 +63,7 @@ The first three need `branch` or `pull_request`. One line with both tells Collie
 | `how` | `reading` or `using the app` |
 | `link` | The address of the comment |
 
-**`change`:** something in how you and Claude work is different now, for example a skill. The chats that Collie's page opens write it. Write one yourself, or have Claude do it, when you change something without the page.
+**`change`:** something in how you and Claude work is different now, for example a skill. The chats that Collie's page opens write it. Write one yourself, or have Claude do it, when you change something without the page, within an hour of the change. The Lessons tab lists them all, with what each one was for and whether it helped.
 
 | Field | What |
 | --- | --- |
@@ -71,8 +71,8 @@ The first three need `branch` or `pull_request`. One line with both tells Collie
 | `what` | What is different now, in at most 15 plain words |
 | `size` | `small`: a few added lines, or one more question for the review. `big`: another number of reviewers, a step more or less, another order, another model, or a skill written anew. A big one goes on trial |
 | `better` | What should get better: `left open` (points that Claude knew about), `reviewing` (its share of the work), one of the kinds of mistakes, or something else in your words. Collie can count all but the last |
-| `old` | Where the files are as they were before, such as `.claude/audit/before/three-small-reviewers-2026-12/` |
-| `everywhere` | `true` if it is for all your projects, and not only for this one |
+| `old` | The folder in the project with the files as they were before, such as `.claude/audit/before/three-small-reviewers-2026-12/`. Each has the path in it that it has in the project, and one of a skill on claude.ai or in `~/.claude` has `skills/NAME/SKILL.md`. Collie shows them beside the files after the change |
+| `everywhere` | `true` if it is for all your projects, and not only for this one. Then it is enough in one project's record. If it is in several, give it the same `id` in each, and it counts once |
 | `became` | `made`, or `waits` if another big change is on trial. Later on `undone`, once the old files are back. Without it, the change is made |
 
 **`test`:** the old way and the new way have looked at the same old pull requests.

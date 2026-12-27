@@ -16,6 +16,7 @@ import { Handoffs } from "./handoffs.ts";
 import { Inspection } from "./inspection.ts";
 import { RoomForFiles } from "./layout.ts";
 import { Exams } from "./exams.ts";
+import { History } from "./history.ts";
 import { Lessons } from "./lessons.ts";
 import { complain } from "./messages.ts";
 import { Meter } from "./meter.ts";
@@ -101,6 +102,7 @@ class Collie implements vscode.Disposable, Parts {
   readonly lessons: Lessons;
   readonly exams: Exams;
   readonly months: Months;
+  readonly history: History;
   readonly asks = new Asks((problem) => this.log.warn(`Questions: ${problem}`));
   readonly answers: Answers;
   readonly meter: Meter;
@@ -152,6 +154,7 @@ class Collie implements vscode.Disposable, Parts {
     this.lessons = new Lessons(this);
     this.exams = new Exams(this, context.extensionUri);
     this.months = new Months(this, context.extensionUri);
+    this.history = new History(this);
     this.answers = new Answers(this);
     this.meter = new Meter(this);
     this.chats = new Chats(this);
@@ -210,6 +213,7 @@ class Collie implements vscode.Disposable, Parts {
       this.reading,
       this.exams,
       this.months,
+      this.history,
       this.changedFiles,
       new Comments(this),
       new PopOut(this),
@@ -333,6 +337,7 @@ class Collie implements vscode.Disposable, Parts {
     this.lessons.look();
     this.exams.look();
     this.months.look();
+    this.history.look();
   }
 
   lookAgain(): void {
@@ -473,6 +478,7 @@ class Collie implements vscode.Disposable, Parts {
         exam: this.exams.line(),
         findsLessons: settings.findsLessons,
         months: this.months.line(),
+        shifts: this.history.list,
         writesMonth: settings.writesMonth,
         hasLine: settings.hasLine,
         rows: chats.rows,

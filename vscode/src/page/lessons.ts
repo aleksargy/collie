@@ -3,6 +3,7 @@
 import type { ExamLine } from "../examLines.ts";
 import type { HeldLine, LessonLine, SaidLine } from "../lessonLines.ts";
 import type { Pane } from "../pane.ts";
+import type { ShiftLine } from "../shiftLines.ts";
 import { icon } from "./icons.ts";
 import { action, button, el, folder, onRightClick, span, type Child, type Item } from "./parts.ts";
 import { fold, isUnfolded, send } from "./state.ts";
@@ -10,7 +11,7 @@ import { fold, isUnfolded, send } from "./state.ts";
 const MAKE = { rule: "Make it a rule", check: "Make it a check" } as const;
 const make = (how: "rule" | "check", id: string) => () => send({ do: how === "rule" ? "makeRule" : "makeCheck", id });
 
-export function lessonsPage({ exam, lessons }: Pane): Child[] {
+export function lessonsPage({ exam, lessons, shifts }: Pane): Child[] {
   const { lead, about, isReading, said, held, refused } = lessons;
   return [
     el("section", { class: "day" }, el("p", {}, lead), el("p", { class: "sum" }, about, !isReading && " ", !isReading && button("findLessons", "act", () => send({ do: "findLessons" }), "Look now"))),
@@ -18,6 +19,7 @@ export function lessonsPage({ exam, lessons }: Pane): Child[] {
     ...(held.length ? [el("h2", { class: "label" }, "Do your rules hold?"), ...held.flatMap(heldRow)] : []),
     (said.length > 0 || held.length > 0) && el("p", { class: "hint" }, "A rule is a sentence that Claude reads. A check is a small program that stops it."),
     ...(refused.length ? folder("refused", "Not a rule", String(refused.length), () => refused.map(refusedRow), "label") : []),
+    ...(shifts.length ? [el("h2", { class: "label" }, "What changed in how you work"), ...shiftRows(shifts)] : []),
     el("h2", { class: "label" }, "Exam for a new skill"),
     ...examRow(exam),
   ];
@@ -67,6 +69,23 @@ function heldRow({ id, rule, about, look, help, isGone, times }: HeldLine): Chil
     isGone && action(`held:drop:${id}`, "Forget it", drop),
   );
   return [onRightClick(row, ...items), isOpen && timesOf(times)];
+}
+
+/** So many changes are in sight at once. */
+const NEWEST = 5;
+
+function shiftRows(shifts: ShiftLine[]): Child[] {
+  const [first, more] = [shifts.slice(0, NEWEST), shifts.slice(NEWEST)];
+  return [...first.map(shiftRow), ...(more.length ? folder("shifts", "Earlier changes", String(more.length), () => more.map(shiftRow)) : [])];
+}
+
+const SHIFTS = { better: ["check", "yes"], same: ["warning", "warns"], open: ["clockface", "open"], undone: ["circle-slash", "open"], unnoted: ["info", "open"] } as const;
+
+function shiftRow({ id, text, about, look, chat }: ShiftLine): Child {
+  const [name, colour] = SHIFTS[look];
+  const show = () => send({ do: "showShift", id });
+  const row = el("div", { class: "point" }, icon(name, colour), button(`shift:${id}`, "grow", show, span("text", text), span("source", about)));
+  return onRightClick(row, ["Show before and after", show], chat && [`Open the chat “${chat.title}”`, () => send({ do: "open", root: chat.root, name: chat.name })]);
 }
 
 const refusedRow = ({ id, said }: { id: string; said: string }) =>

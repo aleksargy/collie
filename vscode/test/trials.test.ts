@@ -271,3 +271,16 @@ test("a trial without a test says so, and never judges by the number of points",
   const { changes, pulls } = world([...before, big({ better: "access rights" }), ...five.map((_, i) => point(i + 2, i + 2)), tested("new")]);
   assert.equal(suggestionOf(trialIn(changes, pulls).trial!), "keep");
 });
+
+test("a change for all projects counts once, also if each project has it in its record", () => {
+  const sources = ["shop-app", "client-portal"].map((name, i) => {
+    const lines = [big({ at: at(2 - i), everywhere: true, old: `before/${name}` }), small(), ...(i ? [tested("new"), { at: at(9), line: "change", id: ID, became: "undone" }] : [])];
+    return { root: `/p/${name}`, name, book: bookOf(...lines) };
+  });
+  const changes = changesIn(sources, () => undefined);
+  assert.deepEqual(changes.map((c) => [c.id, c.root]).sort(), [["access-2026-12", "/p/client-portal"], ["access-2026-12", "/p/shop-app"], [ID, "/p/client-portal"]]);
+  const one = changes.find((c) => c.id === ID)!;
+  assert.deepEqual([one.madeAt, one.undoneAt, one.tests.length, one.records], [day(1), day(9), 1, [{ root: "/p/client-portal", old: "before/client-portal" }, { root: "/p/shop-app", old: "before/shop-app" }]]);
+  assert.match(dropText(one), /take it back there as well, and add the line below to their records too:\n- \/p\/shop-app\n\nThen add/i);
+  assert.doesNotMatch(dropText(changes.find((c) => c.root === "/p/shop-app")!), /as well/);
+});

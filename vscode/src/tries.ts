@@ -84,8 +84,11 @@ export class Tries {
 
   /** What the person clicks about a change that is in the record. */
   async obey(what: Click, changes: Change[], pulls: Pull[], work: WorkIn): Promise<void> {
-    const change = changes.find((c) => c.id === what.id);
+    const all = changes.filter((c) => c.id === what.id);
+    const [change] = all;
     if (!change) return;
+    // Two projects can have the same one, each in its own words. What the person decides counts for both.
+    const drop = () => dropText({ ...change, records: all.flatMap((c) => c.records) });
     const { collie } = this;
     const { root, id } = change;
     const { trial } = trialIn(changes, pulls, work);
@@ -101,9 +104,9 @@ export class Tries {
         return decide("keep");
       case "drop":
         decide("drop");
-        return void (await collie.write(root, dropText(change)));
+        return void (await collie.write(root, drop()));
       case "putBack":
-        return void (await collie.write(root, dropText(change)));
+        return void (await collie.write(root, drop()));
       case "itsTurn":
         return void (await collie.write(root, itsTurnText(change, change.isEverywhere ? collie.projectList.roots.filter((r) => r !== root) : [], untilDay(Date.now()))));
       case "test":

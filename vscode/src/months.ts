@@ -80,7 +80,7 @@ export class Months implements vscode.Disposable {
   private readonly startedAt = Date.now();
   /** The one in the tab. */
   private month: string | undefined;
-  private known: Known | undefined;
+  private readonly known = new Map<string, Known>();
   private isBusy = false;
 
   constructor(collie: Parts, extension: vscode.Uri) {
@@ -114,7 +114,7 @@ export class Months implements vscode.Disposable {
   }
 
   /** The changes in how the person works, the newest first. */
-  private get changes(): Change[] {
+  get changes(): Change[] {
     return this.tries.changesOf(this.collie.projectList.roots.map((root) => ({ root, name: projectOf(root).name, book: this.bookOf(root) })));
   }
 
@@ -125,7 +125,8 @@ export class Months implements vscode.Disposable {
   }
 
   private async read(month: string): Promise<Known> {
-    if (this.known?.month === month && Date.now() - this.known.at < KNOWN_MS) return this.known;
+    const was = this.known.get(month);
+    if (was && Date.now() - was.at < KNOWN_MS) return was;
     const [from, to, now] = [startOf(month), startOf(month, 1), Date.now()];
     const [sources, broken] = [[] as Source[], [] as number[]];
     const seen = new Set<string>();
@@ -144,8 +145,15 @@ export class Months implements vscode.Disposable {
     const unknown = sources.filter((s) => !s.repositories.length && isWritten(s.book)).map((s) => s.name);
     const before = sources.flatMap((s) => pullsIn(s, startOf(month, -MONTHS_BEFORE), from));
     const after = sources.flatMap((s) => pullsIn(s, to, Math.max(to, now)));
-    this.known = { month, at: now, pulls, before, after, broken: broken.reduce((a, b) => a + b, 0), unknown, stale, effort: this.counting.effort(sources) };
-    return this.known;
+    const known = { month, at: now, pulls, before, after, broken: broken.reduce((a, b) => a + b, 0), unknown, stale, effort: this.counting.effort(sources) };
+    this.known.set(month, known);
+    return known;
+  }
+
+  /** What was finished this month and in those before, and what the chats took for it. */
+  async lately(): Promise<{ pulls: Pull[]; work: WorkIn }> {
+    const { pulls, before, effort } = await this.read(monthOf(Date.now()));
+    return { pulls: [...before, ...pulls], work: effort.work };
   }
 
   // What the person sees
@@ -184,11 +192,12 @@ export class Months implements vscode.Disposable {
   }
 
   private page(): MonthPage | undefined {
-    if (!this.known || this.known.month !== this.month) return undefined;
-    const { written, problem, asked = {}, hidden = {} } = this.kept.get(this.known.month) ?? {};
-    const { effort, ...known } = this.known;
+    const all = this.month === undefined ? undefined : this.known.get(this.month);
+    if (!all) return undefined;
+    const { effort, ...known } = all;
+    const { written, problem, asked = {}, hidden = {} } = this.kept.get(known.month) ?? {};
     const sentBack = this.collie.inspection.sentBack.map((s) => s.at);
-    return monthPageOf({ ...known, ...effort, uncounted: effort.uncounted.map((root) => projectOf(root).name), sentBack, written, problem, asked, hidden, changes: this.changes, watched: this.tries.watched, claude: this.isReading(this.known.month) ? "reads" : this.isNear ? "near" : undefined, now: Date.now() });
+    return monthPageOf({ ...known, ...effort, uncounted: effort.uncounted.map((root) => projectOf(root).name), sentBack, written, problem, asked, hidden, changes: this.changes, watched: this.tries.watched, claude: this.isReading(known.month) ? "reads" : this.isNear ? "near" : undefined, now: Date.now() });
   }
 
   async show(month: string): Promise<void> {
@@ -209,7 +218,7 @@ export class Months implements vscode.Disposable {
 
   /** Without a record, nobody could tell what the reviews were good for. */
   private async count(): Promise<void> {
-    if (this.beganAt !== undefined && (await this.counting.refresh())) this.known = undefined;
+    if (this.beganAt !== undefined && (await this.counting.refresh())) this.known.clear();
   }
 
   /** Called after each reading of the list. */

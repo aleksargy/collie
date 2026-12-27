@@ -101,7 +101,7 @@ export function betterText({ change: { better }, count, share, pulls, before, sl
   return `${what} ${inSome(count.now, pulls.length)} since then, and ${inSome(count.then, before.length)} before.${chance}`;
 }
 
-const sharesText = ({ now, then }: Shares) => `Reviewing took ${sayShare(now)} of the work since then, and ${sayShare(then)} in the month before.`;
+export const sharesText = ({ now, then }: Shares) => `Reviewing took ${sayShare(now)} of the work since then, and ${sayShare(then)} in the month before.`;
 
 function whyOf({ change, pulls }: Trial, suggestion: Suggestion): string {
   const tests = testsText(change);

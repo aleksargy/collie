@@ -11,6 +11,7 @@ import type { ContainerAgents } from "./containers.ts";
 import type { Exams } from "./exams.ts";
 import type { GroupDialogs } from "./groupDialogs.ts";
 import type { Handoffs } from "./handoffs.ts";
+import type { History } from "./history.ts";
 import type { Inspection } from "./inspection.ts";
 import type { RoomForFiles } from "./layout.ts";
 import type { Lessons } from "./lessons.ts";
@@ -72,6 +73,8 @@ export interface Parts {
   readonly exams: Exams;
   /** What each month's finished pull requests say. */
   readonly months: Months;
+  /** What changed in the skills, rules and checks. */
+  readonly history: History;
   /** What the chats ask. */
   readonly asks: Asks;
   readonly answers: Answers;

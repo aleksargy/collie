@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "All your projects and their Claude Code chats in one window: start a chat in any of them, answer what they ask, and see what they changed and how many tokens that took.",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,

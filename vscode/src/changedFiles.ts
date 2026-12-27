@@ -54,10 +54,10 @@ export class ChangedFiles implements vscode.Disposable {
   }
 
   /**
-   * The chat of the project that changed the file last, if it is one of the newest. "unknown" if Collie can't tell, because
-   * the project's container isn't running.
+   * The chat of the project that changed the file last, if it is one of the newest and did so after `from`. "unknown" if Collie
+   * can't tell, because the project's container isn't running.
    */
-  async lastAuthorOf(root: string, file: string): Promise<Author | "unknown" | undefined> {
+  async lastAuthorOf(root: string, file: string, from = 0): Promise<Author | "unknown" | undefined> {
     const { chats, one } = this.collie;
     const running = chats.shown.filter((r) => r.root === root).map((r) => ({ name: nameOf(r.entry.agent), at: r.at }));
     const old = chats.old([root]).map((c) => ({ name: c.session, at: c.at }));
@@ -67,12 +67,12 @@ export class ChangedFiles implements vscode.Disposable {
     const place = realPlace(file);
     let best: { author: Author; at: number } | undefined;
     for (let i = 0; i < newest.length; i += AT_ONCE) {
-      if (best && newest[i]!.at < best.at) break; // nothing has happened in the others since
+      if (newest[i]!.at < (best?.at ?? from)) break; // nothing has happened in the others since
       const authors = newest.slice(i, i + AT_ONCE).flatMap(({ name }) => this.author(root, name, container) ?? []);
       const found = await Promise.all(authors.map((a) => this.changes.of(a.key, a.agent).then((all) => all.find((c) => realPlace(c.file) === place), () => undefined)));
       found.forEach((change, n) => {
         const at = change ? Date.parse(change.last) : 0;
-        if (at > (best?.at ?? 0)) best = { author: authors[n]!, at };
+        if (at > (best?.at ?? from)) best = { author: authors[n]!, at };
       });
     }
     return best?.author;
@@ -154,6 +154,9 @@ const about = (tab: vscode.Tab): ListTab => ({ label: tab.label, left: diffsIn(t
 export function diffsIn({ input }: vscode.Tab): vscode.TabInputTextDiff[] | undefined {
   return (input as { textDiffs?: vscode.TabInputTextDiff[] } | undefined)?.textDiffs;
 }
+
+/** Closes the tabs with changes in many files that have such left sides. */
+export const closeLists = (isIt: (left: string[]) => boolean) => close(listTabs().filter((t) => isIt(about(t).left)));
 
 /** Those that are still open. */
 async function close(tabs: vscode.Tab[]): Promise<void> {

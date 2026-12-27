@@ -17,6 +17,7 @@ import type { Folder } from "./projectFolders.ts";
 import { projectOf } from "./projects.ts";
 import type { Proof, Reason } from "./proof.ts";
 import { ago, sortRows, type Row } from "./rows.ts";
+import type { ShiftLine } from "./shiftLines.ts";
 import { stepOf, type Handoff, type Past } from "./steps.ts";
 import type { Theme } from "./themes.ts";
 import type { DayLines, ReasonLine } from "./waitLines.ts";
@@ -159,6 +160,8 @@ export interface Pane {
   exam: ExamLine;
   /** Whether Claude looks for that by itself. */
   findsLessons: boolean;
+  /** What changed in the skills, rules and checks, the newest first. */
+  shifts: ShiftLine[];
   /** The pages about the months. */
   months: MonthsLine;
   /** Whether Claude has a part in them by itself. */
@@ -198,6 +201,8 @@ export type Click =
   | { do: "makeRule" | "makeCheck" | "fixCheck" | "refuseLesson" | "takeLessonBack"; id: string }
   | { do: "asksPlan" | "hasLine" | "comparesWork" | "reminds" | "findsLessons" | "writesMonth"; value: boolean }
   | { do: "openMonth"; month: string }
+  /** A change in how the person works. */
+  | { do: "showShift"; id: string }
   | { do: "archive"; root: string; name: string; on: boolean }
   | { do: "archiveAfter"; days: number }
   | { do: "add" | "go" | "newChat" | "openAlone" | "moveToGroup" | "takeOff"; root: string }
@@ -273,7 +278,7 @@ export function listedProjects(chosen: string[], groups: Groups): string[] {
 }
 
 export function paneOf(facts: Facts): Pane {
-  const { groups, chosen, archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, day, exam, findsLessons, hasLine, lessons, months, plan, reasons, reminds, writesMonth } = facts;
+  const { groups, chosen, archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, day, exam, findsLessons, hasLine, lessons, months, plan, reasons, reminds, shifts, writesMonth } = facts;
   const rows = sortRows([...facts.rows]);
   const roots = listedProjects(chosen, groups);
   const projects = roots.map((root) => projectFor(facts, rows, root)).sort((a, b) => a.name.localeCompare(b.name));
@@ -285,7 +290,7 @@ export function paneOf(facts: Facts): Pane {
     sections: sections.filter((s) => s.projects.length),
     elsewhere: sortRows([...facts.elsewhere]).map((r) => chatOf(facts, r)),
     points: pointsOf(facts.points, roots), left: pointsOf(facts.left, roots),
-    archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasLine, plan, day, reasons, reminds, lessons, exam, findsLessons, months, writesMonth,
+    archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasLine, plan, day, reasons, reminds, lessons, exam, findsLessons, shifts, months, writesMonth,
   }; // prettier-ignore
 }
 

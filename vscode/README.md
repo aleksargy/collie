@@ -14,6 +14,7 @@ All your projects and their Claude Code chats in one VS Code window. Start a cha
 - **Who waited for whom.** The Lines tab shows when your chats worked today and when they waited for you, what they waited for, and what would help: to allow a command for good, or to be reminded.
 - **What you keep saying becomes a rule.** The Lessons tab finds what you have told Claude again and again, such as “too long” or “did you open it?”. One click makes a rule or a check of it, and later the tab shows whether that holds.
 - **An exam for a new skill.** Before a new review skill takes the place of the old one, both look at old pull requests with mistakes that you know of. You see what the new one finds more, and what it loses.
+- **What changed in how you work.** A list of every change to your skills, rules and checks, in all projects and on claude.ai: what, when, why, and whether it helped. A click shows the files before and after.
 - **How your month went.** One page, once a month: which mistakes the reviews of your pull requests missed most, which ones were made most, and at most two things to change. A big change is on trial for a month, and then you keep it or drop it.
 - **How much of your plan is used.** One line under the list, such as "Plan: 62% used, resets at 21:00". It stands out once little is left.
 - **Everything else belongs to the project you clicked.** Its files, Source Control, open tabs, chat and terminal take the place of the last project's. The chats in the other projects keep working, and when you come back, everything is as you left it.
@@ -44,6 +45,7 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | See what your reviews missed last month | Click **How November went** in the **Inbox**, or choose a month behind the gear |
 | Try another way to work with Claude, and find out whether it helps | Click **Try this next** or **Try an idea of my own** on that page |
 | See whether a new skill is better than the old one | Click **Try a new skill…** at the bottom of the **Lessons** tab |
+| See what changed in your skills, rules and checks | Open the **Lessons** tab and look under **What changed in how you work**. Click a change to see it before and after |
 | Be told again about a chat that waits | Click the gear and turn on **Once more, if I haven't looked after 10 minutes** |
 | Find a chat, or start one from anywhere | Press `Ctrl+Shift+J` on a Mac, or `Ctrl+Alt+J` elsewhere, or click the first button above the pane |
 | See the keys | Click the gear above the pane. They are at the top |
@@ -174,6 +176,29 @@ Collie offers the one that fits, and the other one is under a right-click. If yo
 **Do your rules hold?** shows them with what happened since: whether you had to say it again, and how often a check stopped Claude. It also has rules that were in a project before, if you had to say them all the same. Where words alone don't hold a rule, there is **Make it a check**, and where a check misses something, **Mend it**. A rule that you have reworded yourself, or taken out, has **Forget it**.
 
 Claude reads your messages in a chat of its own, which can't change anything. That uses a little of your plan, and doesn't happen by itself once 80% of it is used. To turn it off, click the gear.
+
+### What changed in how you work
+
+Git often ignores the files that tell Claude how to work, and the skills in your claude.ai account aren't in git at all. So Collie keeps a history of them. It is in the **Lessons** tab, for all projects together, the newest change first.
+
+![Part of the Lessons tab, What changed in how you work, with five changes: one that nobody noted, with the chat that made it, one of which it is too early to say whether it helped, one with how often a review missed something since then and before, one that was kept and one that was undone. Beside it are the lines that the second one added to CLAUDE.md](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-changes.png)
+
+**A click on a change** opens its files, each with what is different, and hides the rest. If several changes were made to the same files at once, it shows them together and says how many there are, because nobody can tell them apart any more.
+
+**Why it was made, and whether it helped,** comes from the [record](https://github.com/aleksargy/collie/blob/main/docs/record.md) that your skills write. If the change should make reviews miss less of one kind of mistake, Collie counts that: “in 1 of 7 pull requests since then, and in 3 of 10 in the month before”. Below five finished pull requests it is too early to say, and below ten on either side, Collie adds that it can be chance.
+
+**If nobody noted it,** the line says so, and what is different in a few words. If a chat made the change, its name is there, and a right-click opens it.
+
+Collie looks at these files three times a minute, as long as its window is open:
+
+- **In each project on your list,** and in the repositories right in it: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, and in `.claude` the rules, skills, agents, commands, hooks, scripts, output styles and other notes like `skill-rules.md`.
+- **For all projects,** the same in `~/.claude`.
+- **Your own skills on claude.ai.** Claude Code brings them to your computer when a chat starts, so a new version shows up then, with the time at which you saved it. Those by Anthropic are left out.
+- **Of `settings.json`,** only permissions, hooks and the lines that go into commits. The rest changes all the time, and can have passwords in it.
+
+Going to another branch is no change. Collie keeps the texts for a year, in its own folder on your computer.
+
+**Nothing here changes a file.** To take something back, ask Claude.
 
 ### The exam
 
@@ -438,6 +463,7 @@ Some things rest on more than that command:
 - **What reviewing takes.** Claude Code writes down with each answer how many tokens it had, also in the files of the helpers that a chat starts. Collie weighs them by Anthropic's list prices, because a written token takes far more than one from the cache, and a big model more than a small one. A helper is there for a review if what the chat calls it says so, or the first lines of its task. The first number in it that git or the record knows tells whose pull request it was. Collie keeps when a chat took how much, in which folder, and which numbers the task had, but no words.
 - **What a test took.** Claude Code says how much of the five hours is used. Collie works out what part of that was the test, from what all chats on this computer took until then. Chats elsewhere count into the same five hours, so it is that at most.
 - **How a month went.** Collie asks git which pull requests were merged into the main branch at the origin, as it was when you last fetched, and never fetches itself. It knows them by the title that GitHub gives such a commit, with the number in brackets, or by “Merge pull request”. A pull request is yours if the record has something about it, or if its commit has the address that git uses in that project. What Claude says about a month only counts with points that are really there, and Collie leaves out anything with a figure in it.
+- **What changed in how you work.** Collie compares each file with how it was at the last look, and keeps its text under a name that comes from what is in it. What comes within half an hour counts as one change. One in the record belongs to what changed in the same project within an hour of it. For a skill on claude.ai it is the next version that you save, for up to two weeks. Files from before Collie had looked come from the folder that the record names. How Claude Code notes down whose skills it has downloaded isn't documented. If that changes, those of claude.ai are missing from the list.
 - **What you said to a chat.** If you answer in Claude Code's chat and not in Collie, Collie reads from the transcript whether you said yes. The rule for **Always allow…** comes with the question, in the [hook](https://code.claude.com/docs/en/hooks#permissionrequest).
 
 ## What is proven
@@ -544,6 +570,12 @@ Tested the same way with Collie 0.21.0, on 2026-12-26 with the real Claude Code 
 
 - **A chat that waits for something in the background:** for one command, for two, and for a helper and a command, with one notification at the end; the same in a dev container; with a server, which it doesn't wait for; with a question in between, which comes first; after a command was stopped in Claude Code; after **Don't wait for what runs in the background**; and after VS Code was closed, with the chat on show and with another one.
 
+Tested the same way with Collie 0.22.0, on 2026-12-27:
+
+- **Changes with a note:** the same change in the records of four projects, which is there once, also on the page about a month; three changes with the same old files; one with files that are gone since then; one on trial, one that waits for that, one that was kept and one that was undone. The old files had their full path in some, and only a name like `build-SKILL.md` in others.
+- **Changes without one:** by a chat, by hand, for all projects, in a skill on claude.ai, also after Claude Code had put it into another folder, a new skill, and one that went again right away. A change to one of Anthropic's skills and going to another branch are not on the list. The skills on claude.ai were made up, in folders like those that Claude Code 2.1.358 makes.
+- **Before and after,** for one file and for several, and the chat behind a change.
+
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
@@ -560,11 +592,15 @@ Known gaps:
 - A project's old chats from before it had a dev container aren't listed.
 - The first file you open takes the keyboard with it. A chat in a tab stays open in the other projects.
 - While a file is in a window of its own, its half in Collie's window stays empty. With the left side hidden, the two halves aren't even.
+- Under **What changed in how you work**, a change that a chat made with a command, such as `sed`, or in `~/.claude`, doesn't have its name. While a project's container isn't running, Collie can't tell which chat it was either.
+- If someone edits a rule in the same project within an hour of a change that is in the record, both are one line. A click shows the files of both.
+- Rules and skills that are only in a container's own home folder aren't on that list.
 - VS Code's Zen Mode and Collie's room for files get in each other's way.
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 to 0.21.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.22.0 in VS Code on a Mac
+- [ ] Changes to real skills on claude.ai, as they arrive on a Mac
 - [ ] A trial from beginning to end with a real Claude: whether it tells big from small, keeps the old files, and what a test takes
 - [ ] A month of a real record: what a real Claude makes of it, and how well the skills write it
 - [ ] An exam with a real Claude: how well it tells found from half found, how long it takes, and how much of the plan it uses

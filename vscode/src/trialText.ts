@@ -63,10 +63,11 @@ ${lineText(line)}`;
 export const itsTurnText = (change: Change, others: string[], until: string) =>
   tryText({ id: change.id, says: change.what, better: change.better, others, until }).replace("It is my own idea.", "It is a big change that waited until another one was decided. Now it is its turn.");
 
-export function dropText({ id, what, old = copiesOf(id) }: Change): string {
+export function dropText({ id, what, root, records, old = copiesOf(id) }: Change): string {
+  const others = records.map((r) => r.root).filter((r) => r !== root);
   return `${DROP} ${what}.
 
-We tried it, and we drop it. The files as they were are in ${old}, under the path that each one has. Compare them with the ones that are there now, and take back only what belongs to this change. Something else may have changed in the same files since then, and that stays. Show me what is different, and commit nothing.
+We tried it, and we drop it. The files as they were are in ${old}, under the path that each one has. Compare them with the ones that are there now, and take back only what belongs to this change. Something else may have changed in the same files since then, and that stays. Show me what is different, and commit nothing.${others.length ? `\n\nThese projects have it in their record too, with files of their own from before. Take it back there as well, and add the line below to their records too:\n${others.map((o) => `- ${o}`).join("\n")}` : ""}
 
 ${lineText({ line: "change", id, became: "undone" })}`;
 }

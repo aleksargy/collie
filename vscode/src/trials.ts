@@ -16,6 +16,8 @@ export interface Choice {
 
 export interface Change extends Omit<Shift, "size" | "pull" | "branch"> {
   root: string;
+  /** Every project that has it in its record, and where the old files are there. */
+  records: { root: string; old?: string }[];
   project: string;
   size: Size;
   tests: Test[];
@@ -35,10 +37,24 @@ export function changesIn(sources: { root: string; name: string; book: Book }[],
   const all = sources.flatMap(({ root, name: project, book }) =>
     book.shifts.map(({ size = "small", ...shift }): Change => {
       const choice = choiceOf(shift.id) ?? {};
-      return { ...shift, root, project, size: choice.size ?? size, tests: book.tests.filter((t) => t.change === shift.id), choice };
+      return { ...shift, root, records: [{ root, ...(shift.old ? { old: shift.old } : {}) }], project, size: choice.size ?? size, tests: book.tests.filter((t) => t.change === shift.id), choice };
     }),
   );
-  return all.sort((a, b) => dateOf(b) - dateOf(a));
+  return inOne(all).sort((a, b) => dateOf(b) - dateOf(a));
+}
+
+/** One that is for all projects can be in the record of each of them. The first one counts. */
+function inOne(all: Change[]): Change[] {
+  const whole = new Map<string, Change>();
+  for (const change of [...all].sort((a, b) => dateOf(a) - dateOf(b))) {
+    const key = change.isEverywhere ? change.id : `${change.root}\n${change.id}`;
+    const was = whole.get(key);
+    const [madeAt, undoneAt] = [was?.madeAt ?? change.madeAt, was?.undoneAt ?? change.undoneAt];
+    const times = { ...(madeAt ? { madeAt } : {}), ...(undoneAt ? { undoneAt } : {}) };
+    const tests = was?.tests.filter((t) => !change.tests.some((other) => other.id === t.id)) ?? [];
+    whole.set(key, was ? { ...was, ...times, records: [...was.records, ...change.records], tests: [...tests, ...change.tests] } : change);
+  }
+  return [...whole.values()];
 }
 
 /** The day that stands beside it. */
@@ -137,13 +153,13 @@ export function suggestionOf({ change, pulls, before, count, share }: Trial): Su
 
 // What became of a small one
 
-/** How often it still happened since a change, and how often in the month before. */
-export function sinceThen({ madeAt, better, root, isEverywhere }: Change, pulls: Pull[]): { finished: number; now: number; then: number } | undefined {
+/** In how many of the finished ones it still happened since a change, and in how many of the month before. */
+export function sinceThen({ madeAt, better, root, isEverywhere }: Change, pulls: Pull[]): { finished: number; now: number; before: number; then: number } | undefined {
   const goesWrong = howItGoesWrong(better);
   if (!goesWrong || !madeAt) return undefined;
   const own = pulls.filter((p) => p.isNoted && isFor({ root, isEverywhere: isEverywhere ?? false }, p));
   const [since, before] = [own.filter((p) => p.at >= madeAt), own.filter((p) => p.at < madeAt && p.at >= monthBefore(madeAt))];
-  return { finished: since.length, now: since.filter(goesWrong).length, then: before.filter(goesWrong).length };
+  return { finished: since.length, now: since.filter(goesWrong).length, before: before.length, then: before.filter(goesWrong).length };
 }
 
 export const isInPlace = ({ madeAt, undoneAt, choice }: Change) => Boolean(madeAt) && !undoneAt && choice.decided?.how !== "drop";
