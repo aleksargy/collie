@@ -4,7 +4,7 @@ import { accentOf } from "./accent.ts";
 import { turnsOf } from "./inbox.ts";
 import { box, openBox, updateBox } from "./page/box.ts";
 import { logo } from "./page/icons.ts";
-import { focusFirst, inboxPage, onInboxKey } from "./page/inbox.ts";
+import { focusFirst, focusItem, inboxPage, itemInUse, onInboxKey } from "./page/inbox.ts";
 import { lessonsPage } from "./page/lessons.ts";
 import { linesPage } from "./page/lines.ts";
 import { notesPage } from "./page/notes.ts";
@@ -37,7 +37,7 @@ state.draw = () => {
   // Drawing again would close a menu that is open, and take away what is just being clicked.
   if (isPressed || document.activeElement?.matches("main select") || document.querySelector(".menu")) return;
   // The box draws itself.
-  const now = JSON.stringify([drawing, kept.page, kept.turned, kept.notesOf, kept.sendsBack]);
+  const now = JSON.stringify([drawing, kept.page, kept.turned, kept.notesOf]);
   if (now === drawn) return;
   drawn = now;
   const { pane, theme } = drawing;
@@ -45,6 +45,7 @@ state.draw = () => {
   const isSame = main.dataset.page === page;
   const focused = document.activeElement?.getAttribute("data-id");
   const scrolled = isSame ? main.scrollTop : 0;
+  const item = itemInUse();
   document.body.dataset.theme = theme;
   colour();
   main.dataset.page = page;
@@ -54,14 +55,15 @@ state.draw = () => {
   updateBox(pane);
   main.scrollTop = scrolled;
   if (focused) focus(focused);
-  // It is gone, because the person has just dealt with it.
-  if (focused?.startsWith("item:") && document.activeElement === document.body) focusFirst();
+  // It is gone, because the person has just dealt with it. The next one is in its place.
+  if (focused?.startsWith("item:") && document.activeElement === document.body) focusItem(item);
 };
 
 function tab(page: PageName, pane: Pane): HTMLElement {
   const { waiting, ready } = page === "Inbox" ? turnsOf(pane) : { waiting: [], ready: [] };
   const news = page === "Inbox" && pane.months.news ? 1 : 0;
-  const count = waiting.length + ready.length + news;
+  // What someone has opened is no longer news.
+  const count = waiting.length + ready.filter((c) => !c.opened).length + news;
   const e = button(`page:${page}`, "", () => show(page), page, count > 0 && span("badge", String(count)));
   if (page === state.kept.page) e.setAttribute("aria-current", "page");
   return e;

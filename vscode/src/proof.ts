@@ -124,19 +124,5 @@ export const isCode = (file: string) => !/\.(md|mdx|txt|rst|adoc|svg|png|jpe?g|g
 export const NO_TEST = "No test has run since your last change.";
 export const RUN_TESTS = `${NO_TEST} Run the tests now. If one fails, fix the cause and run them again. Tell me in one line how it went.`;
 
-/** Why the person sends work back, and what Collie asks them then. */
-export interface Why {
-  label: string;
-  prompt: string;
-  /** What the chat gets when they write nothing. */
-  instead?: string;
-}
-
-export const REASONS = {
-  wrong: { label: "Wrong", prompt: "What is wrong?" },
-  halfDone: { label: "Half done", prompt: "What is missing?" },
-  other: { label: "Not what I asked", prompt: "What did you want instead?" },
-  long: { label: "Too long", prompt: "What should be shorter? Leave it empty for all of it.", instead: "That is too long. Make it shorter, and leave out what I don't need to know." },
-} satisfies Record<string, Why>;
-export type Reason = keyof typeof REASONS;
-export const ANY_REASON: Why = { label: "Something else", prompt: "What should be different?" };
+/** Why the person sent work back. Collie itself only says that it was half done. Up to 0.24, they could choose one of the others. */
+export type Reason = "wrong" | "halfDone" | "other" | "long";

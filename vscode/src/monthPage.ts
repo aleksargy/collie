@@ -71,7 +71,7 @@ function table({ head, rows }: MonthPage["numbers"]): HTMLElement {
 }
 
 drawTab<MonthPage, MonthDo>((page, send) => {
-  const { title, about, gaps, trial: onTrial, next, tried: all, changes, noChange, missedMost, madeMost, kindsNote, fine, tooFew, by, rules, numbers, foot, buttons } = page;
+  const { title, about, gaps, trial: onTrial, next, tried: all, changes, noChange, steps, missedMost, madeMost, kindsNote, fine, tooFew, by, rules, numbers, foot, buttons } = page;
   const kinds = [...missedMost, ...madeMost];
   const button = ([what, label]: MonthButton, look: string) => el("button", { class: look, "data-id": JSON.stringify(what), click: () => send(what) }, label);
   const link = (b: MonthButton) => button(b, "link");
@@ -85,7 +85,7 @@ drawTab<MonthPage, MonthDo>((page, send) => {
     onTrial && part(onTrial.heading, trial(onTrial, buttonsOf, link)),
     next && part("Its turn now", el("article", {}, el("h3", {}, next.says, el("span", { class: "quiet" }, next.where)), el("p", {}, "This big change waited until nothing else was on trial."), buttonsOf([next.button]))),
     (changes.length > 0 || noChange) && part("Change this", ...(changes.length ? changes.map((c) => change(c, buttonsOf)) : [el("p", {}, noChange)]), by.text && note(by)),
-    missedMost.length > 0 && part("Missed most", ...missedMost.map(kind)),
+    (steps || missedMost.length > 0) && part("Missed most", steps && el("p", { class: "steps" }, steps), ...missedMost.map(kind)),
     madeMost.length > 0 && part("Made most", ...madeMost.map(kind)),
     kinds.length > 0 && el("div", { class: "under" }, key(kinds), kindsNote && el("p", { class: "quiet" }, kindsNote)),
     fine.length > 0 && part("Fine as it is", ...fine.map(({ name, text }) => el("p", {}, el("b", {}, name), " ", text))),

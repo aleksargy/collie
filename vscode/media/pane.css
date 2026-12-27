@@ -152,13 +152,19 @@ button.label .icon { width: 13px; height: 13px; }
 .news::before { content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px; border-radius: 50%; background: var(--accent); }
 .news .what { flex: 1; }
 .news:hover { background: color-mix(in srgb, var(--hover) 60%, transparent); }
-.item { display: flex; gap: 9px; margin: 0 8px; padding: 7px 8px 9px; border-radius: 6px; }
+.item { display: flex; gap: 9px; margin: 0 8px; padding: 7px 8px 9px; border-radius: 6px; cursor: pointer; }
 .item > .ring { width: 15px; height: 15px; margin-top: 2px; }
 .item:hover { background: color-mix(in srgb, var(--hover) 60%, transparent); }
 .item:focus, .item:focus-within { background: var(--hover); outline: 1px solid var(--hair); }
 .body { flex: 1; min-width: 0; }
 .top { display: flex; align-items: baseline; gap: 8px; }
 .item .title { font-weight: 500; }
+/* Someone has opened it, so it is no longer news. */
+.item.opened .title { font-weight: 400; color: var(--today); }
+.item.opened > .ring .full { fill: var(--track); }
+.item.opened > .ring .sign { stroke: var(--quiet); }
+.finish { flex: none; align-self: center; width: 22px; height: 22px; margin: -2px -4px -2px -2px; display: grid; place-items: center; border-radius: 5px; color: var(--quiet); }
+.finish:is(:hover, :focus-visible) { background: var(--track); color: var(--green); }
 .item p { margin-top: 1px; font-size: 12px; color: var(--quiet); overflow-wrap: anywhere; }
 .item p > b { font-weight: 400; color: var(--text); }
 .item p code { color: var(--text); }
@@ -168,12 +174,11 @@ button.label .icon { width: 13px; height: 13px; }
 .proofs .icon { width: 14px; height: 14px; margin-top: 1px; }
 .proofs .act { flex: none; }
 .proofs button:hover .act { text-decoration: underline; }
-.proofs pre { margin: 0 0 4px 21px; padding: 6px 8px; max-height: 220px; overflow: auto; border-radius: 4px; background: var(--base); color: var(--quiet); font: 11px/1.45 var(--vscode-editor-font-family, ui-monospace), monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.proofs pre { cursor: text; margin: 0 0 4px 21px; padding: 6px 8px; max-height: 220px; overflow: auto; border-radius: 4px; background: var(--base); color: var(--quiet); font: 11px/1.45 var(--vscode-editor-font-family, ui-monospace), monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .icon.yes { color: var(--green); }
 .icon.no { color: var(--red); }
 .icon.open { color: var(--quiet); }
 .grow { flex: 1; min-width: 0; }
-.actions .ask { width: 100%; margin: 0; color: var(--text); }
 
 /* What was found and never settled */
 .point { display: flex; align-items: center; gap: 7px; padding: 4px 16px 4px 17px; }

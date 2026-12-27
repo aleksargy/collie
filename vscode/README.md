@@ -64,12 +64,12 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | See a chat of a project that isn't on the list | Look under **Not on your list**. Click the chat, or **Add to the list** to have its project there |
 | Say yes or no to what a chat wants to do | Click **Allow** or **Deny** under it. In the **Inbox**, press `Enter` or `D` |
 | Stop a chat that you started from Collie | Right-click it and choose **Stop Claude** |
-| Look at what is done | Go through the **Inbox**: **Accept**, **Comment** or **Send back** |
+| Look at what is done | Go through the **Inbox**. Click an entry to open its chat, or **See changes** to look at the files. Click the tick when you are done with it |
 | Know what a chat ran, and what it printed | Click **Show** under it in the **Inbox** |
 | Have a chat's work compared with what you asked for | That happens by itself. To ask for it, right-click the chat and choose **Compare it with what I asked for** |
 | Settle what was found and left | In the **Inbox**, below **Found, but never settled**: **Fix** or **Leave…** |
 | See what changed in a project | Look at **Source Control**, below the files |
-| See what one chat changed | Right-click it and choose **Show what it changed** |
+| See what one chat changed | Click **See changes** in the **Inbox** or on the **Lines** tab, or right-click the chat and choose it there |
 | Comment on a change | Point at a line in a diff and click the **+** beside its number. Write something and click **Add to Chat** |
 | Stop waiting for something that a chat left running | Right-click the chat and choose **Don't wait for what runs in the background** |
 | Take a chat off the list | Right-click it and choose **Archive** |
@@ -112,17 +112,19 @@ When a chat asks for a permission, Collie shows what it wants to do, with **Allo
 - **If the next question comes right after your answer,** it says **Allowed. Next:** in front of it, so that you can tell the two apart. If several helpers of a chat ask at once, their questions come one after the other.
 - **A question** has **Answer**. You choose from a list, or write an answer of your own.
 - **Deny** stops Claude there, as it does in the chat, and it waits for what you say.
-- **A chat that runs somewhere else,** or that you opened before you updated Collie, only has **Open**.
+- **A chat that runs somewhere else,** or that you opened before you updated Collie, has no **Allow** and **Deny**. Open it, and answer there.
 
 ### The Inbox
 
-It has everything that is your turn, whichever project it is in, and what is at work. Quiet chats are only on the Projects tab. `↑` and `↓` go from one to the next, and each button shows the letter that presses it.
+It has everything that is your turn, whichever project it is in, and what is at work. Quiet chats are only on the Projects tab. A click anywhere on an entry opens its chat, and so does `O`. `↑` and `↓` go from one to the next, and each button shows the letter that presses it.
 
-- **Accept** says that you have seen it. It doesn't commit anything.
-- **Comment** opens the changes of the chat, where you can [comment on a line](#comment-on-a-change).
-- **Send back** asks what was wrong, such as **Half done** or **Too long**, and you can add to it. That goes to the chat. If the chat is open in Claude Code's chat, your text goes into its box, and you send it.
+- **A finished chat that you have opened stays,** a little dimmed, so that you can come back to it and use its buttons. It goes when you click the tick, when you write in the chat again, or a day after you last opened it.
+- **The tick** (`E`) says that you are done with it. It doesn't commit anything.
+- **See changes** opens what the chat changed as one more tab beside your files, where you can [comment on a line](#comment-on-a-change).
 
-The number on the tab counts what waits for you and what is ready. The number on Collie's icon only counts the chats that need an answer.
+If something isn't right, open the chat and say so there, or comment on the line.
+
+The number on the tab counts what waits for you and what you haven't opened yet. The number on Collie's icon only counts the chats that need an answer.
 
 ### Proof
 
@@ -130,7 +132,7 @@ Claude says that it is done, and most of the time that is true. Under each chat 
 
 - **Whether tests ran after the last change,** and whether they passed. Collie reads that from what Claude Code wrote down, not from what Claude says about it. The same goes for type checks, lint and builds. **Show** has the command and the end of what it printed. If no test ran, **Run the tests** tells the chat to do that. Projects without tests have no such line, and neither have chats that only changed texts.
 - **Whether a fresh chat reviewed it,** what came of its notes, and whether the work changed again after that.
-- **Whether all is there that you asked for.** A fresh chat reads what you wrote and looks in the code. It can only read. If something isn't there, **Send back what's missing** says so to the first chat.
+- **Whether all is there that you asked for.** A fresh chat reads what you wrote and looks in the code. It can only read. If something isn't there, **Send back what's missing** says so to the first chat. If that one is open in Claude Code's chat, the text goes into its box, and you send it.
 
 ![Three chats that are done. One has the line "Tests, review and all that you asked for", and another one "No test ran in this chat" with the button Run the tests. Below them, two things that were found but never settled, with the buttons Fix and Leave](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-proof.png)
 
@@ -138,7 +140,7 @@ If all of it is fine, that is one line. The comparison starts by itself when a c
 
 ### Found, but never settled
 
-Below the chats, the Inbox lists what was found and then forgotten: a note of a review that you accepted the work without, a problem that Claude named in passing ("I left that for later"), a TODO that a chat wrote, and a test that it turned off. Each says which project and which chat it is from, and a click opens the place in the code.
+Below the chats, the Inbox lists what was found and then forgotten: a note of a review that nobody had gone into when you ticked the work off, a problem that Claude named in passing ("I left that for later"), a TODO that a chat wrote, and a test that it turned off. Each says which project and which chat it is from, and a click opens the place in the code.
 
 - **Fix** gives it to the chat that it is from, or to a new one if that is long over. If it turns out that it isn't settled, it is back on the list.
 - **Leave…** asks why that is fine, and you can leave the answer empty. It is under **Left on purpose** then, with **Take back**.
@@ -155,7 +157,7 @@ The **Lines** tab shows this as a line for each chat, with a side line for the r
 
 ### Lines
 
-The **Lines** tab has a line for each chat that works, waits or is done, and below them, in grey, the chats that were done in the last three days, the newest first. Each says how many lines it changed, and the lines under it say whether a fresh chat reviewed it and what that found. **Changes** shows what it changed, and a click on its title opens it. So you can still see what a chat did after it left the Inbox.
+The **Lines** tab has a line for each chat that works, waits or is done, and below them, in grey, the chats that were done in the last three days, the newest first. Each says how many lines it changed, and the lines under it say whether a fresh chat reviewed it and what that found. **See changes** shows what it changed, and a click on its title opens it. So you can still see what a chat did after it left the Inbox.
 
 At the top, one sentence says who waited for whom today, such as "Your chats waited for you longer than they worked." The bar under each chat shows when: filled while Claude was at work, and yellow with an outline while it waited for you. That can be for an answer, or for you to look at what it had finished. A day begins when you are back from a break of more than four hours. While you do nothing in VS Code for more than two hours, nothing counts as waiting, and neither does a finished chat that is in front of you.
 
@@ -250,6 +252,7 @@ On the first of each month, the Inbox has the line **How November went**. It ope
 
 - **Change this:** at most two things, for example to settle what the review found before a pull request goes out. **Show the points** has what is behind it, each with its link.
 - **Missed most:** the three kinds of mistakes that Claude's review missed in the most pull requests, such as “missed in 3 of the 6 that had one”. Collie counts the pull requests and not the mistakes, because otherwise a single big one would decide which kind comes first. **Made most** has the kinds that were in the most pull requests, also when the review caught them.
+- **Which step should have caught them:** one sentence above those kinds, such as “The spec should have caught 4 of the 8 points that others raised, the build 3, and the review 1.” It is there once your skills have noted the step for three points from two pull requests, and it says for how many it isn't clear.
 - **Fine as it is:** the projects in which nothing slipped through.
 - **The numbers,** month by month, are folded in at the end. They also say how much of the work went into reviewing, next to what slipped through.
 - **Ask Claude about November** opens a new chat that knows where to look. You write the question.
@@ -397,18 +400,20 @@ A chat like that often runs in a folder that isn't on your list. While it works,
 
 ### What one chat changed
 
-**Show what it changed** compares the files as they were before the chat first touched them, whether or not you have committed since, with the files as they are now. So if another chat or you changed the same file later, that shows up too. An edit that waits for your OK, or that you refused, isn't in it. It has the files that Claude and its subagents edit themselves, but not what their commands change, such as a formatter or `git checkout`. Source Control has the full picture of a project. For a chat in a dev container, the container has to be running.
+**See changes** compares the files as they were before the chat first touched them, whether or not you have committed since, with the files as they are now. So if another chat or you changed the same file later, that shows up too. An edit that waits for your OK, or that you refused, isn't in it. It has the files that Claude and its subagents edit themselves, but not what their commands change, such as a formatter or `git checkout`. Source Control has the full picture of a project. For a chat in a dev container, the container has to be running.
+
+It opens beside your files, in the same column and as a tab of its own. Newer versions of VS Code show a list of the files at its right. If you would rather have that room for the changes, run **Toggle Files** from the Command Palette (`Cmd+Shift+P`).
 
 ### Comment on a change
 
-This works in **Show what it changed** and in the changes that you open from Source Control. Point at a line and click the **+** beside its number, or drag over several lines. Write something, and click **Add to Chat** or press `Cmd+Enter` (`Ctrl+Enter` elsewhere).
+This works in **See changes** and in the changes that you open from Source Control. Point at a line and click the **+** beside its number, or drag over several lines. Write something, and click **Add to Chat** or press `Cmd+Enter` (`Ctrl+Enter` elsewhere).
 
 Collie opens the chat that made the change and puts your comment into its box, with the file, the line and what is in it. It isn't sent yet. Add more comments if you like, and then press `Enter`. What you had begun to write in the box stays.
 
 - **From Source Control,** Collie looks among the project's 20 newest chats for the last one that changed the file. If none of them did, your comment goes to the chat that is open. If the project's dev container isn't running, Collie can't tell, and copies your comment for you to paste.
 - **A chat that runs somewhere else,** in a terminal for example, has no box that Collie can write to. It copies your comment, and you can paste it there. A second one is added to the first, for as long as that is what you copied last. The same happens if you click another chat before the comment is in its box.
 - **Lines that were removed** can only be clicked while VS Code shows the old and the new version side by side. In a narrow window it shows one below the other. To change that, turn off `diffEditor.useInlineViewWhenSpaceIsLimited`.
-- **A new file** opens from Source Control like any other file, without the **+**. Use **Show what it changed** for it.
+- **A new file** opens from Source Control like any other file, without the **+**. Use **See changes** for it.
 - **A chat that asks for a permission** has a second field, "Tell Claude what to do instead". If you wrote in there last, your comment goes in there too, and `Enter` then says no to what Claude asked for.
 - **Pasted text.** If the chat was open already, Collie pastes the comment, and Claude Code tells Claude so. When there is only your comments in the message, Claude takes them as what you want. If you also write something yourself, say that they are yours, such as "see my comments".
 
@@ -599,6 +604,13 @@ Tested the same way with Collie 0.24.0, on 2026-12-27 with the real Claude Code 
 - **What a chat that you started from Collie asks:** a command of 300 letters right after a first question, a change to a file, a question with a choice, and a plan of 40 lines that is longer than the tab, each answered in its tab. After **Deny**, the file was as before. Two helpers in the background that asked at the same time: both questions came, one after the other, and both commands ran.
 - **One place at a time:** a click on the project while Collie runs its chat, the same chat chosen in Claude Code's own list, and opening it there once it was done, with all that was said in it.
 
+Tested the same way with Collie 0.25.0, on 2026-12-27 with VS Code 1.151.1, the real Claude Code 2.1.358 and a stand-in for the model:
+
+- **The Inbox:** a click on an entry, `O`, and `Enter` opened its chat, and the entry stayed, dimmed, also after VS Code was opened anew. It went after the tick, after `E`, and after **Done** in the right-click menu and in the list on top. After another message in an opened chat, it was back as a new one.
+- **See changes** beside the files, for a chat of the same project and of another one, with the column of the files locked, as Claude Code does it with its own, and a second locked one next to it. A comment on a line went to the chat that had made the change.
+- **Send back what's missing,** which the chat got while another project was on show.
+- **The page about a month** with a sentence on the step that should have caught the most.
+
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
@@ -622,7 +634,7 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 to 0.24.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.25.0 in VS Code on a Mac
 - [ ] Changes to real skills on claude.ai, as they arrive on a Mac
 - [ ] A trial from beginning to end with a real Claude: whether it tells big from small, keeps the old files, and what a test takes
 - [ ] A month of a real record: what a real Claude makes of it, and how well the skills write it

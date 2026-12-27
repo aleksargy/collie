@@ -24,6 +24,8 @@ interface Raised {
   isSerious?: boolean;
   isSeen?: boolean;
   before?: string;
+  /** The first one that should have caught it. */
+  step?: "spec" | "build" | "review";
 }
 interface Made {
   number: number;
@@ -43,18 +45,18 @@ const PULLS: Record<string, Made[]> = {
     { number: 188, title: "Show the delivery date in the cart", at: day(14, 2), raised: [{ what: "The date is one day off for buyers in New York", kind: DATA, isSeen: true, before: "asked as a question" }] },
     { number: 191, title: "Sort the search by price", at: day(18, 2), found: [["Prices are sorted as words", DATA]] },
     { number: 193, title: "Let support refund an order", at: day(21, 2), found: [["A refund can be sent twice", DATA, true]], raised: [{ what: "Support can refund orders of other shops", kind: ACCESS, isSerious: true }, { what: "The button stays grey after a failed refund", kind: SHOW, isSeen: true, before: LEFT }] },
-    { number: 204, title: "Let customers pay with a saved card", at: day(3), found: [["An expired card can still pay", DATA, true], ["The total is worked out in two places", TWO]], raised: [{ what: "Anyone with the link sees the saved cards", kind: ACCESS, isSerious: true }] },
-    { number: 207, title: "Add gift cards", at: day(6), found: [["Half a cent is lost with each gift card", DATA, true]], raised: [{ what: "Support sees the whole code of a gift card", kind: ACCESS }, { what: "The balance is still the old one after paying", kind: SHOW, isSeen: true }] },
+    { number: 204, title: "Let customers pay with a saved card", at: day(3), found: [["An expired card can still pay", DATA, true], ["The total is worked out in two places", TWO]], raised: [{ what: "Anyone with the link sees the saved cards", kind: ACCESS, isSerious: true, step: "spec" }] },
+    { number: 207, title: "Add gift cards", at: day(6), found: [["Half a cent is lost with each gift card", DATA, true]], raised: [{ what: "Support sees the whole code of a gift card", kind: ACCESS, step: "spec" }, { what: "The balance is still the old one after paying", kind: SHOW, isSeen: true, step: "build" }] },
     { number: 211, title: "Round prices only once", at: day(11), found: [["The invoice still rounds twice", TWO]] },
-    { number: 214, title: "Send a receipt by mail", at: day(17), found: [["The tax is missing on the receipt", DATA]], raised: [{ what: "A receipt opens for whoever knows its number", kind: ACCESS, isSerious: true }, { what: "The help page names another address", kind: TWO }] },
+    { number: 214, title: "Send a receipt by mail", at: day(17), found: [["The tax is missing on the receipt", DATA]], raised: [{ what: "A receipt opens for whoever knows its number", kind: ACCESS, isSerious: true, step: "spec" }, { what: "The help page names another address", kind: TWO, step: "review" }] },
     { number: 219, title: "Make the search faster", at: day(24), found: [["It loads every product before it searches", SPEED]] },
     { number: 221, title: "Show what is out of stock", at: day(26), isUnknown: true },
   ],
   "client-portal": [
     { number: 71, title: "Let clients change their address", at: day(15, 2), raised: [{ what: "The new address only shows after a reload", kind: SHOW, isSeen: true, before: LEFT }] },
-    { number: 76, title: "Upload several files at once", at: day(4), found: [["A file with no name stops the upload", DATA]], raised: [{ what: "The list doesn't show the new files", kind: SHOW, isSeen: true, before: LEFT }] },
-    { number: 79, title: "Invite a colleague", at: day(10), found: [["An invitation never ends", ACCESS]], raised: [{ what: "The button still says Invite after a click", kind: SHOW, isSeen: true, before: LEFT }] },
-    { number: 83, title: "Export a list as a table", at: day(18), raised: [{ what: "The export has another order than the page", kind: TWO, before: "asked as a question" }] },
+    { number: 76, title: "Upload several files at once", at: day(4), found: [["A file with no name stops the upload", DATA]], raised: [{ what: "The list doesn't show the new files", kind: SHOW, isSeen: true, before: LEFT, step: "build" }] },
+    { number: 79, title: "Invite a colleague", at: day(10), found: [["An invitation never ends", ACCESS]], raised: [{ what: "The button still says Invite after a click", kind: SHOW, isSeen: true, before: LEFT, step: "build" }] },
+    { number: 83, title: "Export a list as a table", at: day(18), raised: [{ what: "The export has another order than the page", kind: TWO, before: "asked as a question", step: "spec" }] },
     { number: 86, title: "Remember the last filter", at: day(25), found: [["The filter of another client is remembered", DATA, true]], raised: [{ what: "The old filter flashes up first", kind: SHOW, isSeen: true }] },
   ],
   "docs-site": [
@@ -98,7 +100,7 @@ function linesOf(repo: string, { number, title, at, found = [], raised = [], isU
       { at: hoursBefore(at, 28), line: "finding", id: `${branch}/F${i + 1}`, ...both, became: "fixed" },
     ]),
     { at: hoursBefore(at, 5), line: "start", skill: "answer-comments", ...both, pull_request: number },
-    ...raised.map(({ what, kind, isSerious = false, isSeen, before }, i) => ({ at: hoursBefore(at, 4), line: "point", id: `${number}/T${i + 1}`, ...both, pull_request: number, from: "colleague", what, known: before ? "yes" : "no", ...(before ? { before } : {}), fixed: true, serious: isSerious, how: isSeen ? "using the app" : "reading", kind, link: `https://github.com/example/${repo}/pull/${number}` })),
+    ...raised.map(({ what, kind, isSerious = false, isSeen, before, step }, i) => ({ at: hoursBefore(at, 4), line: "point", id: `${number}/T${i + 1}`, ...both, pull_request: number, from: "colleague", what, known: before ? "yes" : "no", ...(before ? { before } : {}), fixed: true, ...(step ? { step } : {}), serious: isSerious, how: isSeen ? "using the app" : "reading", kind, link: `https://github.com/example/${repo}/pull/${number}` })),
   ];
 }
 

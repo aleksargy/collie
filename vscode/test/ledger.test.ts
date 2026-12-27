@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { activityOf, keyOf, parseAgents, waitingShort, waitingText, type Agent } from "../src/agents.ts";
-import { canArchive, GAP_MS, isArchived, lastOf, shownBucket, step, toLookUp, type Move, type State } from "../src/ledger.ts";
+import { canArchive, GAP_MS, isArchived, isOpened, lastOf, shownBucket, step, toLookUp, type Move, type State } from "../src/ledger.ts";
 import type { Ending, Outcome } from "../src/transcripts.ts";
 
 const T = 1_800_000_000_000;
@@ -122,9 +122,16 @@ test("old finished background sessions drop out, open ones stay", () => {
 test("looking at finished work makes it quiet until it finishes again", () => {
   const e = follow(chat({ status: "busy" }), chat());
   assert.equal(shownBucket(e, undefined), "finished");
-  assert.equal(shownBucket(e, T), "finished");
-  assert.equal(shownBucket(e, T + 7000), "quiet");
-  assert.equal(shownBucket(follow(chat({ status: "waiting" })), T + 99_000), "needs");
+  const looked = (at: number, isDone = false) => ({ at, isDone });
+  assert.equal(shownBucket(e, looked(T)), "finished");
+  assert.equal(shownBucket(e, looked(T + 7000)), "quiet");
+  assert.equal(shownBucket(follow(chat({ status: "waiting" })), looked(T + 99_000)), "needs");
+
+  // It stays in the Inbox for a day, unless the person is done with it before.
+  const [seen, day] = [looked(T + 7000), 24 * 3_600_000];
+  assert.deepEqual([T, T + 7000 + day - 1, T + 7000 + day].map((now) => isOpened(e, seen, now)), [true, true, false]);
+  assert.deepEqual([undefined, looked(T), looked(T + 7000, true)].map((s) => isOpened(e, s, T + 8000)), [false, false, false]);
+  assert.equal(isOpened(follow(chat({ status: "waiting" })), looked(T + 99_000), T + 99_000), false);
 });
 
 test("a chat is in the archive until something happens in it again", () => {
@@ -177,6 +184,7 @@ test("a turn that began and ended between two readings is news", () => {
   // A command like /model, or another program that opened the chat.
   assert.equal(next(resting, again, "done", T + 900).entries.s1!.event!.at, T + 3000);
   assert.equal(next(resting, again, "open", later).entries.s1!.event!.at, T + 3000);
+  assert.equal(next(resting, again, "done", T + 2000).entries.s1!.event!.at, T + 3000, "that turn was news already");
 });
 
 test("of two programs that have the same chat, the one that has something to say counts", () => {

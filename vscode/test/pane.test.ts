@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Bucket } from "../src/ledger.ts";
 import type { Note } from "../src/notes.ts";
 import { askOf } from "../src/asks.ts";
-import { turnsOf } from "../src/inbox.ts";
+import { stateIn, turnsOf } from "../src/inbox.ts";
 import { paneOf, readDays, readNotify, readSeconds, type About, type Facts } from "../src/pane.ts";
 import { isBlank, type Row } from "../src/rows.ts";
 
@@ -91,6 +91,18 @@ test("in the Inbox, whoever waits longest comes first, whatever project it is in
   const rows = [row("/p/api", "short", "needs", 2), row("/p/shop", "long", "needs", 30), row("/p/api", "before", "finished", 8), row("/p/shop", "just now", "finished", 1), row("/p/api", "asleep", "quiet", 50)];
   const { waiting, ready, working } = turnsOf(paneOf(facts(rows, { chosen: ["/p/api", "/p/shop"] })));
   assert.deepEqual([waiting, ready, working].map((all) => all.map((c) => c.title)), [["long", "short"], ["just now", "before"], []], "a quiet one is nobody's turn");
+});
+
+test("a finished chat that someone has opened stays in its place in the Inbox, with all that is known about it", () => {
+  const opened = { ...row("/p/shop", "opened", "quiet", 5, { sessionId: "s1" }), isOpened: true };
+  const failed = { ...row("/p/api", "failed", "quiet", 9), isOpened: true };
+  failed.entry.failed = true;
+  const rows = [row("/p/api", "before", "finished", 8), opened, failed, row("/p/shop", "just now", "finished", 1)];
+  const findings = { proofs: [], says: "Done.", missing: ["a test"] };
+  const pane = paneOf(facts(rows, { chosen: ["/p/api", "/p/shop"], aboutOf: (session) => ({ isOnShow: false, ...(session ? { findings } : {}) }) }));
+  const { ready } = turnsOf(pane);
+  assert.deepEqual(ready.map((c) => [c.title, stateIn(c), c.state, c.missing]), [["just now", "finished", "finished", undefined], ["opened", "finished", "quiet", 1], ["before", "finished", "finished", undefined], ["failed", "failed", "quiet", undefined]]);
+  assert.deepEqual(pane.sections[0]!.projects.map((p) => p.quiet.map((c) => c.title)), [["failed"], ["opened"]]);
 });
 
 test("lists only what someone chose, or put into a group", () => {

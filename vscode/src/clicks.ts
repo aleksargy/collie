@@ -14,9 +14,9 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
   switch (click.do) {
     case "open":
       return navigation.openNamed(click.root, click.name);
-    case "seen": {
+    case "finish": {
       const row = chats.named(click.name);
-      return row && inspection.accept(row);
+      return row && inspection.finish(row);
     }
     case "check": {
       const row = chats.named(click.name);
@@ -100,10 +100,6 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
       return collie.lookAgain();
     case "handOver":
       return void (await handoffs.handOver(click.name));
-    case "sendBack": {
-      const row = chats.named(click.name);
-      return row && inspection.askWhatIsWrong(row, click.why);
-    }
     case "archive":
       return chats.archive(click.root, click.name, click.on);
     case "archiveAfter":

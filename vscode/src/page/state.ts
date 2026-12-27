@@ -8,8 +8,6 @@ export interface Kept {
   turned: string[];
   /** The project whose notes are shown. */
   notesOf?: string;
-  /** The chat of which the Inbox asks what was wrong. */
-  sendsBack?: string | undefined;
   /** Whether the box for a new chat is open, what is in it, and the project it is for. */
   isWriting: boolean;
   draft: string;

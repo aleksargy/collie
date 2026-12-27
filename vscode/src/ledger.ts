@@ -134,7 +134,7 @@ function advance(
       return wasActive || missedIt ? enter("finished", "failed") : was ? stay() : enter("quiet");
     case "resting": {
       // An interactive session that has only just been opened is idle too, and has finished nothing.
-      if (!wasActive && !(missedIt && agent.state === "done") && !(was && hadTurn(was.agent, agent, ending))) return was ? stay() : enter("quiet");
+      if (!wasActive && !(missedIt && agent.state === "done") && !(was && hadTurn(was, agent, ending))) return was ? stay() : enter("quiet");
       if (ending?.outcome === "failed") return enter("finished", "failed");
       // Someone stopped it, or has opened it again after it was cut off.
       const isCutOff = was?.agent.pid !== agent.pid && (ending?.outcome === "open" || (ending?.at ?? now) < (was?.goneSince ?? 0));
@@ -149,13 +149,28 @@ function isSameQuestion(was: Agent, is: Agent): boolean {
 }
 
 /** Whether Claude did something that began and ended between two readings. */
-function hadTurn(was: Agent, is: Agent, ending: Ending | undefined): boolean {
-  return hasMoved(was, is) && ending !== undefined && ending.outcome !== "open" && ending.at > was.statusAt!;
+function hadTurn({ agent: was, since = 0 }: Entry, is: Agent, ending: Ending | undefined): boolean {
+  // The last status of a program that quit can be from before its last turn ended. Its chat isn't news again when someone opens it.
+  return hasMoved(was, is) && ending !== undefined && ending.outcome !== "open" && ending.at > Math.max(was.statusAt!, since);
 }
 
+/** That the person looked at a chat, and whether they are done with it. */
+export interface Seen {
+  at: number;
+  isDone: boolean;
+}
+
+/** For so long, a finished chat that someone has opened stays in the Inbox, unless they are done with it before. */
+const OPENED_MS = 24 * 60 * 60_000;
+
 /** Finished work counts as quiet once the person has looked at it. */
-export function shownBucket(e: Entry, seenAt: number | undefined): Bucket {
-  return e.bucket === "finished" && seenAt !== undefined && seenAt >= (e.since ?? 0) ? "quiet" : e.bucket;
+export function shownBucket(e: Entry, seen: Seen | undefined): Bucket {
+  return e.bucket === "finished" && seen !== undefined && seen.at >= (e.since ?? 0) ? "quiet" : e.bucket;
+}
+
+/** Whether it only counts as quiet because someone has opened it. */
+export function isOpened(e: Entry, seen: Seen | undefined, now: number): boolean {
+  return e.bucket === "finished" && shownBucket(e, seen) === "quiet" && !seen!.isDone && now - seen!.at < OPENED_MS;
 }
 
 /** A chat can only be in the archive while it rests. */

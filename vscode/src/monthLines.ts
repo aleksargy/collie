@@ -1,8 +1,8 @@
 // What the page about a month says.
 
-import { FEW_PULLS, hitsIn, kindsIn, mistakesIn, monthAfter, monthOf, startOf, type Hit, type How, type KindCount, type Point, type Pull } from "./month.ts";
+import { FEW_PULLS, hitsIn, kindsIn, mistakesIn, monthAfter, monthOf, startOf, stepsIn, type Hit, type How, type KindCount, type Point, type Pull } from "./month.ts";
 import { idOfWatch, type Proposal, type Written } from "./monthText.ts";
-import { dayOf, isAre, listed, nameOfMonth, plural, pointRow, upper, type MonthButton, type PointRow } from "./monthWords.ts";
+import { dayOf, isAre, listed, nameOfMonth, plural, pointRow, THE_STEP, upper, type MonthButton, type PointRow } from "./monthWords.ts";
 import { KIND_IS, type Kind } from "./record.ts";
 import { isMostlyReviewing, sayShare, shareOf, type WorkIn } from "./share.ts";
 import { lookedForText, trialCard, triedRows, type Effort, type TrialCard, type TriedRow } from "./trialLines.ts";
@@ -81,6 +81,8 @@ export interface MonthPage {
   changes: ChangeCard[];
   /** Instead of them. */
   noChange: string;
+  /** Which step should have caught most of what others raised. */
+  steps: string;
   missedMost: KindRow[];
   /** Only if they aren't among those. */
   madeMost: KindRow[];
@@ -168,6 +170,7 @@ export function monthPageOf(facts: MonthFacts): MonthPage {
     next: next && { says: next.what, where: next.isEverywhere ? "All projects" : next.project, button: [{ do: "itsTurn", id: next.id }, "Try it now"] },
     changes: shown,
     noChange: others.length ? "Nothing else to change." : noChange(pulls),
+    steps: stepsLine(pulls),
     missedMost: missed.map((k) => ({ ...missedRow(k, made.includes(k)), since: sinceOf(k) })),
     madeMost: made.filter((k) => !missed.includes(k)).map((k) => ({ ...madeRow(k), since: sinceOf(k) })),
     kindsNote: mistakesIn(pulls).length && !points.some((p) => p.finding) ? "Nothing is written down yet about what Claude's own review found, so these are only the mistakes that others raised." : "",
@@ -322,6 +325,17 @@ function verdictOf(id: string, { verdicts, changes }: Written, about = ""): stri
   const { isTaken = false, why = "" } = verdicts.find((v) => v.hit === id) ?? {};
   // It says yes, but what it made of it couldn't be shown.
   return isTaken || !why ? `Claude didn't take it up. ${about}`.trim() : `Claude left it out: ${why}`;
+}
+
+/** Empty as long as too little is noted. */
+function stepsLine(pulls: Pull[]): string {
+  const { steps, unclear } = stepsIn(pulls) ?? { steps: [], unclear: 0 };
+  const [first, ...others] = steps;
+  if (!first) return "";
+  const [step, count] = first;
+  const all = steps.reduce((sum, [, n]) => sum + n, 0);
+  const rest = others.map(([s, n], i) => `, ${i === others.length - 1 ? "and " : ""}${THE_STEP[s]} ${n}`).join("");
+  return `${upper(THE_STEP[step])} should have caught ${others.length ? `${count} of the ${all}` : `all ${all}`} points that others raised${rest}.${unclear ? ` For ${unclear} more, it isn't clear which step.` : ""}`;
 }
 
 // The kinds of mistakes

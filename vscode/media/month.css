@@ -32,6 +32,7 @@ article summary { margin-top: 4px; font-size: 12.5px; color: var(--quiet); }
 .points .quiet { font-size: 12.5px; }
 
 /* Three columns, so that the dots can be compared. */
+.steps { margin-bottom: 8px; }
 .kind { border-top: 1px solid var(--hair); }
 .kind summary { width: 100%; padding: 7px 0; }
 .kind summary > :nth-child(1) { flex: 0 0 268px; }

@@ -6,6 +6,7 @@ import { nameOf, type Agent } from "./agents.ts";
 import { BEFORE, ChangeLists, isCollies, type ListTab, type Place } from "./changeLists.ts";
 import { Changes, type Change } from "./changes.ts";
 import type { Container } from "./containers.ts";
+import { goToFiles } from "./filesColumn.ts";
 import { inform } from "./messages.ts";
 import type { Parts } from "./parts.ts";
 import { projectOf, realPath } from "./projects.ts";
@@ -138,6 +139,7 @@ export class ChangedFiles implements vscode.Disposable {
     for (const { before } of files) this.outOfDate.fire(before);
     await Promise.all(files.map((f) => readAgain(f.now).catch(() => {}))); // some are gone
     const list = files.map(({ change: { kind }, now, before }) => [now, kind === "new" ? undefined : before, kind === "deleted" ? undefined : now]);
+    await goToFiles();
     await vscode.commands.executeCommand("vscode.changes", name, list);
     await close(old);
   }

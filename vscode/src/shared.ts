@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { Move, State } from "./ledger.ts";
+import type { Move, Seen, State } from "./ledger.ts";
 
 /** Which chats Collie has started itself. Nothing else knows that, and the chats stay when someone starts over. */
 export const RUNS = "runs.json";
@@ -48,6 +48,8 @@ const ARCHIVE_KEEP_MS = 365 * 24 * 60 * 60_000;
 /** The folder of the archive, from when Collie only hid chats. */
 const ARCHIVE = "hidden";
 const OUT = " out";
+/** Up to 0.24, a chat left the Inbox as soon as someone opened it, and there was only the time. */
+const OPENED = " opened";
 /** Of so many chats, Collie remembers that a Mac notification was about them. */
 const MOST_NOTIFIED = 20;
 /** For so long after a notification has come, a click is about that one. macOS takes it out of sight by then. */
@@ -105,12 +107,15 @@ export class Shared {
     });
   }
 
-  markSeen(key: string, at: number): void {
-    fs.writeFileSync(path.join(this.dir, "seen", key), String(at));
+  /** The person has looked at the chat, or is done with it. */
+  markSeen(key: string, { at, isDone }: Seen): void {
+    fs.writeFileSync(path.join(this.dir, "seen", key), `${at}${isDone ? "" : OPENED}`);
   }
 
-  seenAt(key: string): number | undefined {
-    return readNumber(path.join(this.dir, "seen", key));
+  seen(key: string): Seen | undefined {
+    const text = read(path.join(this.dir, "seen", key));
+    const at = parseInt(text ?? "", 10);
+    return Number.isNaN(at) ? undefined : { at, isDone: !text!.endsWith(OPENED) };
   }
 
   /** Into the archive, or out of it. `name` is as in `nameOf`. */

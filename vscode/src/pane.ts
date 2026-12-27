@@ -15,7 +15,7 @@ import { idOf, type Note } from "./notes.ts";
 import { placeOf, sayPoint, sourceOf, type Point, type PointKind } from "./points.ts";
 import type { Folder } from "./projectFolders.ts";
 import { projectOf } from "./projects.ts";
-import type { Proof, Reason } from "./proof.ts";
+import type { Proof } from "./proof.ts";
 import { ago, midnight, sortRows, type Row } from "./rows.ts";
 import type { ShiftLine } from "./shiftLines.ts";
 import { stepOf, type Handoff, type Past } from "./steps.ts";
@@ -71,6 +71,8 @@ export interface Chat {
   isOnShow?: boolean;
   /** It is quiet, but the person had to do with it today. */
   isFromToday?: boolean;
+  /** How it ended. The person has opened it since, so it is quiet, but it stays in the Inbox until they are done with it. */
+  opened?: "finished" | "failed";
 }
 
 /** Something that was done, for the Lines tab. */
@@ -191,8 +193,7 @@ export type PageName = "Projects" | "Inbox" | "Lines" | "Lessons" | "Notes" | "S
 /** What the page tells Collie: what was clicked. */
 export type Click =
   | { do: "ready" | "setUp" | "pickProjects" | "newGroup" | "allSettings" | "testNotification" | "startOver" | "trust" | "findLessons" | "newExam" | "showExam" }
-  | { do: "open" | "seen" | "chatChanges" | "review" | "stop" | "handOver" | "choose" | "check" | "runTests" | "sendMissing" | "stopWaiting"; root: string; name: string }
-  | { do: "sendBack"; root: string; name: string; why?: Reason | undefined }
+  | { do: "open" | "finish" | "chatChanges" | "review" | "stop" | "handOver" | "choose" | "check" | "runTests" | "sendMissing" | "stopWaiting"; root: string; name: string }
   /** About a point that nobody has settled. */
   | { do: "settle" | "leave" | "takeBack" | "showPoint"; root: string; id: string }
   | { do: "start"; root: string; text: string }
@@ -370,7 +371,8 @@ function chatOf(facts: Facts, r: Row): Chat {
     ...(step === undefined ? {} : { step }),
     ...(r.bucket === "needs" && ask ? { ask: { kind: ask.kind, verb: ask.verb, object: ask.object, isWhole: ask.isWhole, ...(about.next ? { next: about.next } : {}) } } : {}),
     ...(done ? { done } : {}),
-    ...(r.bucket === "finished" && findings ? { proofs: findings.proofs, says: findings.says, missing: findings.missing.length } : {}),
+    ...(r.isOpened ? { opened: failed ? "failed" : "finished" } : {}),
+    ...((r.bucket === "finished" || r.isOpened) && findings ? { proofs: findings.proofs, says: findings.says, missing: findings.missing.length } : {}),
     ...(reviewed && handoff!.now !== "review" ? { review: { notes: reviewed.notes ?? 0, isHandedOver: !handoff!.notes } } : {}),
     ...(isOnShow ? { isOnShow } : {}),
     ...(r.bucket === "quiet" && isFromToday(facts, nameOf(agent), r.at) ? { isFromToday: true } : {}),

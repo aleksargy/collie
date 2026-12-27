@@ -210,6 +210,16 @@ test("a serious point counts three times, and what no project shows alone can sh
   assert.deepEqual(page([...shop, ...portal]).rules.map((r) => r.where), ["All projects"]);
 });
 
+test("the page says which step should have caught what others raised, once enough of it is noted", () => {
+  const says = (...steps: [pull: number, step?: string, more?: object][]) => page(pulls(lines(...three, ...steps.map(([pull, step, more], i) => point(pull, i, { step, ...more }))), [A, B, C])).steps;
+  assert.equal(says([1, "spec"], [2, "Spec"], [2, "review"], [3, "build"], [3, "build"], [1, "spec"]), "The spec should have caught 3 of the 6 points that others raised, the build 2, and the review 1.");
+  assert.equal(says([1, "spec"], [2, "spec"], [2, "spec"], [3], [3, "guess"], [3, undefined, { fixed: false }]), "The spec should have caught all 3 points that others raised. For 2 more, it isn't clear which step.");
+  assert.equal(says([1, "pr", { fixed: false }], [2, "ticket"], [3, "pr"]), "The pull request's text should have caught 2 of the 3 points that others raised, and the ticket 1.");
+  assert.deepEqual([says([1, "spec"], [2, "spec"], [3]), says([1, "spec"], [1, "spec"], [1, "spec"])], ["", ""], "too few, or all in one pull request");
+  const { missedMost } = page(pulls(lines(...three, point(1, 1, { step: "spec" })), [A, B, C]));
+  assert.equal(missedMost[0]!.points[0]!.about, "New to Claude, the spec should have caught it");
+});
+
 // What is missing
 
 test("with too little to go by, the page says so", () => {

@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { activityOf, EXTENSION, isInterrupted, keyOf, nameOf, OWN, type Agent } from "./agents.ts";
 import { listAgents } from "./claude.ts";
 import { withDetails } from "./host.ts";
-import { canArchive, isArchived, lastOf, step, toLookUp, type Move } from "./ledger.ts";
+import { canArchive, isArchived, isOpened, lastOf, step, toLookUp, type Move } from "./ledger.ts";
 import type { OldChat } from "./pane.ts";
 import type { Parts } from "./parts.ts";
 import { projectOf, transcriptOf } from "./projects.ts";
@@ -157,8 +157,10 @@ export class Chats {
     // The chat that reviews another one's work shows with that one.
     const own = Object.entries(entries).filter(([, e]) => !this.collie.runs.get(e.agent.sessionId)?.reviews);
     this.all = own.map(([key, e]) => {
-      const row = toRow(key, e, shared.seenAt(key), this.transcriptOf(e.agent));
-      return { ...row, bucket: this.bucketOf(row), at: lastOf(row.at, this.moves.get(nameOf(e.agent))) };
+      const seen = shared.seen(key);
+      const row = toRow(key, e, seen, this.transcriptOf(e.agent));
+      const bucket = this.bucketOf(row);
+      return { ...row, bucket, at: lastOf(row.at, this.moves.get(nameOf(e.agent))), isOpened: bucket === "quiet" && isOpened(e, seen, Date.now()) };
     });
     const listed = projectList.roots;
     const started = this.all.filter((r) => !isBlank(r));
@@ -192,9 +194,9 @@ export class Chats {
     return this.known.find((r) => nameOf(r.entry.agent) === name);
   }
 
-  /** The person has looked at them, so that they finished is no longer news. */
-  see(rows: Row[]): void {
-    for (const r of rows) this.collie.shared.markSeen(r.key, Date.now());
+  /** The person has looked at them, so that they finished is no longer news. If they are done with them, that also ends their time in the Inbox. */
+  see(rows: Row[], isDone = false): void {
+    for (const r of rows) this.collie.shared.markSeen(r.key, { at: Date.now(), isDone });
     this.collie.redraw();
   }
 

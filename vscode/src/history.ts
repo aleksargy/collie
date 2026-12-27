@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 import * as vscode from "vscode";
 import { nameOf } from "./agents.ts";
 import { closeLists } from "./changedFiles.ts";
+import { goToFiles } from "./filesColumn.ts";
 import { ACCOUNT, ALL, filesIn, guidesForAll, guidesOf, guidesOfAccount, ownRepositoriesIn, readGuide, saidIn, type Guide, type Read } from "./guides.ts";
 import { inform } from "./messages.ts";
 import { dayOf, listed, plural } from "./monthWords.ts";
@@ -235,6 +236,7 @@ export class History implements vscode.Disposable {
     const n = sharedBy(shifted, all, facts);
     const title = `Before and after ${n > 1 ? `${plural(n, "change")} up to` : "the change of"} ${dayOf(shifted.at)}`;
     const uriOf = (pair: Pair, name: string | undefined) => (name === undefined ? undefined : vscode.Uri.from({ scheme: VERSION, path: shownPath(pair, facts.nameOf), query: name }));
+    await goToFiles();
     await vscode.commands.executeCommand("vscode.changes", title, pairs.map((p) => [vscode.Uri.file(p.file), uriOf(p, p.before), uriOf(p, p.after)]));
   }
 }

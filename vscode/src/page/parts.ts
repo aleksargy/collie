@@ -1,5 +1,6 @@
 // What the pages of Collie's pane are made of.
 
+import { stateIn } from "../inbox.ts";
 import type { Chat, Clash } from "../pane.ts";
 import type { Done } from "../work.ts";
 import { el, type Child } from "./dom.ts";
@@ -132,17 +133,17 @@ export function focus(id: string): void {
 }
 
 /** What a right-click on a chat offers. Without `isArchived`, the chat has no archive to go to. */
-export function chatItems({ root, name, state: how, canReview, canStop, isReviewPlanned, review, waitsFor }: Chat, isArchived?: boolean): (Item | false)[] {
-  const isDone = how === "finished" || how === "failed";
+export function chatItems(chat: Chat, isArchived?: boolean): (Item | false)[] {
+  const { root, name, state: how, canReview, canStop, isReviewPlanned, review, waitsFor } = chat;
+  const isReady = ["finished", "failed"].includes(stateIn(chat));
   return [
-    ["Show what it changed", () => send({ do: "chatChanges", root, name })],
+    ["See changes", () => send({ do: "chatChanges", root, name })],
     canStop === true && ["Stop Claude", () => send({ do: "stop", root, name })],
     waitsFor !== undefined && ["Don't wait for what runs in the background", () => send({ do: "stopWaiting", root, name })],
     canReview === true && [review ? "Review it again" : "Have a fresh chat review it", () => send({ do: "review", root, name })],
     isReviewPlanned !== undefined && [isReviewPlanned ? "Don't review it after all" : "Review it when it's done", () => send({ do: "planReview", root, name, on: !isReviewPlanned })],
-    isDone && ["Compare it with what I asked for", () => send({ do: "check", root, name })],
-    isDone && ["Send it back…", () => send({ do: "sendBack", root, name })],
-    isDone && ["Mark as seen", () => send({ do: "seen", root, name })],
+    isReady && ["Compare it with what I asked for", () => send({ do: "check", root, name })],
+    isReady && ["Done", () => send({ do: "finish", root, name })],
     isArchived !== undefined && how !== "working" && how !== "needs" && [isArchived ? "Take out of the archive" : "Archive", () => send({ do: "archive", root, name, on: !isArchived })],
   ];
 }

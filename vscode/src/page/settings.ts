@@ -100,6 +100,6 @@ function keys(isMac: boolean): HTMLElement[] {
       ["Terminal", [ctrl!, "`"]],
     ),
     ...part("In the box for a new chat", ["Start it", ["⏎"]], ["A new line", [shift!, "⏎"]], ["What you wrote last", ["↑"]], ["Close it, and keep what is in it", ["Esc"]]),
-    ...part("In the Inbox", ["Next and previous", ["↓"], ["↑"]], ["Allow or answer", ["⏎"]], ["Deny", ["D"]], ["Accept, comment, send back", ["A"], ["C"], ["S"]], ["Run the tests", ["T"]], ["Open the chat", ["O"]]),
+    ...part("In the Inbox", ["Next and previous", ["↓"], ["↑"]], ["Open the chat", ["O"]], ["Allow or answer", ["⏎"]], ["Deny", ["D"]], ["See the changes", ["C"]], ["Run the tests", ["T"]], ["Send back what's missing", ["S"]], ["Done with it", ["E"]]),
   ];
 }

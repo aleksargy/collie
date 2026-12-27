@@ -1,6 +1,7 @@
 // Words and small parts that everything on the page about a month has in common.
 
 import { startOf, type Point } from "./month.ts";
+import type { Step } from "./record.ts";
 
 /** What the person can do on the page. `root` is a project, and `id` one of the changes in how they work. */
 export type MonthDo =
@@ -41,11 +42,14 @@ export function pointRow(point: Point): PointRow {
   return { number: `#${pull.number}`, what, about: upper([isSerious && "serious", ...toldOf(point)].filter(Boolean).join(", ")), ...(link ? { link } : {}) };
 }
 
+/** The steps of the work, in the middle of a sentence. */
+export const THE_STEP: Record<Step, string> = { ticket: "the ticket", spec: "the spec", build: "the build", review: "the review", pr: "the pull request's text" };
+
 const FINDING = { fixed: "found by Claude's review, and fixed", accepted: "found by Claude's review, and it can stay", dropped: "found by Claude's review, and dropped again", open: "found by Claude's review, and nobody noted that it was settled" };
 
 function toldOf({ how, remark, finding }: Point): (string | false | undefined)[] {
   if (finding) return [FINDING[finding.became ?? "open"], finding.why];
-  const { known, before, isFixed, isSeen, from } = remark!;
-  const words = isFixed === undefined ? "nobody noted whether it led to a change" : how === undefined ? "needed no change" : how === "late" ? (known === "yes" ? "on Claude's list before" : "partly on Claude's list before") : known === "no" ? "new to Claude" : "nobody noted whether Claude knew it";
-  return [words, before, isSeen && "found by using the app", from === "CI" ? "found by CI" : from === "bot" && "found by a bot"];
+  const { known, before, isFixed, isSeen, from, step } = remark!;
+  const words = isFixed === undefined ? "nobody noted whether it led to a change" : how === undefined ? (step ? "right, but not fixed here" : "needed no change") : how === "late" ? (known === "yes" ? "on Claude's list before" : "partly on Claude's list before") : known === "no" ? "new to Claude" : "nobody noted whether Claude knew it";
+  return [words, before, isSeen && "found by using the app", from === "CI" ? "found by CI" : from === "bot" && "found by a bot", step && `${THE_STEP[step]} should have caught it`];
 }

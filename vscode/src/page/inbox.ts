@@ -1,12 +1,12 @@
-// The second page: everything that is the person's turn, whatever project it is in. Each has letters that do the same as
-// its buttons.
+// The second page: everything that is the person's turn, whatever project it is in. A click on one opens its chat. Each has
+// letters that do the same as its buttons.
 
-import { turnsOf } from "../inbox.ts";
+import { stateIn, turnsOf } from "../inbox.ts";
 import type { Chat, Pane, PointLine } from "../pane.ts";
-import { REASONS, summed, type Proof, type Reason } from "../proof.ts";
+import { summed, type Proof } from "../proof.ts";
 import { icon, ring } from "./icons.ts";
 import { aboutChat, action, answersTo, button, chatItems, clashRow, code, diff, el, focus, folder, lookOf, nextOf, onRightClick, pips, plural, span, type Child } from "./parts.ts";
-import { fold, isUnfolded, keep, send, state } from "./state.ts";
+import { fold, isUnfolded, send, state } from "./state.ts";
 
 /** More of them than this are behind one more click. */
 const MOST_POINTS = 4;
@@ -32,43 +32,41 @@ function part(name: string, rows: Child[], count?: number): Child[] {
   return rows.length ? [el("h2", { class: "label" }, name, count !== undefined && span("count", String(count))), ...rows] : [];
 }
 
-function card(chat: Chat, about: Child[], ...more: Child[]): HTMLElement {
-  const { name, title, state: how, ago } = chat;
-  const top = el("div", { class: "top" }, el("span", { class: "title what", title }, title), span("ago", ago));
-  const e = el("section", { class: "item", tabindex: "0", "data-id": `item:${name}` }, ring(how), el("div", { class: "body" }, top, el("p", {}, ...about), ...more));
+function card(chat: Chat, end: Child, about: Child[], ...more: Child[]): HTMLElement {
+  const { root, name, title, opened, ago } = chat;
+  const top = el("div", { class: "top" }, el("span", { class: "title what", title }, title), span("ago", ago), end);
+  // Someone who marks some of what the tests printed doesn't want to go anywhere.
+  const open = ({ target }: MouseEvent) => (target as Element).closest("button, pre") || send({ do: "open", root, name });
+  const e = el("section", { class: opened ? "item opened" : "item", tabindex: "0", "data-id": `item:${name}`, click: open }, ring(stateIn(chat)), el("div", { class: "body" }, top, el("p", {}, ...about), ...more));
   return onRightClick(e, ...chatItems(chat));
 }
 
 function waitingCard(chat: Chat): HTMLElement {
-  const { ask, name, root, project, doing } = chat;
+  const { ask, project, doing } = chat;
   const what: Child[] = !ask ? [doing] : ask.kind === "question" ? [`asks “${ask.object}”`] : ask.kind === "plan" ? ["has a plan for you to read"] : [`wants to ${ask.verb.toLowerCase()} `, code(ask.object)];
-  const answers = answersTo(chat, "item", true);
-  const canOpen = ask && (ask.kind === "question" || (ask.kind === "permission" && ask.isWhole));
-  const open = canOpen && action(`item:open:${name}`, "Open", () => send({ do: "open", root, name }), "", "O");
-  return card(chat, [...(ask ? nextOf(ask) : []), el("b", {}, project), " ", ...what], el("div", { class: "actions" }, ...answers, open));
+  return card(chat, undefined, [...(ask ? nextOf(ask) : []), el("b", {}, project), " ", ...what], ask && el("div", { class: "actions" }, ...answersTo(chat, "item", true)));
 }
 
 function readyCard(chat: Chat): HTMLElement {
-  const { root, name, project, state: how, done, missing = 0, proofs = [], review, says } = chat;
-  const what: Child[] = how === "failed" ? ["stopped with an error"] : done ? [diff(done), ` in ${plural(done.files, "file")}`] : ["is done"];
+  const { root, name, title, project, done, missing = 0, proofs = [], review, says } = chat;
+  const what: Child[] = stateIn(chat) === "failed" ? ["stopped with an error"] : done ? [diff(done), ` in ${plural(done.files, "file")}`] : ["is done"];
   const at = { root, name };
   const waits = review && !review.isHandedOver;
   const lines = summed(proofs);
+  const finish = button(`item:finish:${name}`, "finish", () => send({ do: "finish", ...at }), icon("check"));
+  for (const [key, value] of Object.entries({ title: "Done (E)", "aria-label": `Done with ${title}`, "aria-keyshortcuts": "E" })) finish.setAttribute(key, value);
+  const buttons = [
+    missing > 0 && action(`item:missing:${name}`, "Send back what's missing", () => send({ do: "sendMissing", ...at }), "asks", "S"),
+    waits && action(`item:fix:${name}`, "Fix the notes", () => send({ do: "handOver", ...at }), "asks", "F"),
+    lines.some((p) => p.canRunTests) && action(`item:tests:${name}`, "Run the tests", () => send({ do: "runTests", ...at }), "asks", "T"),
+    done && action(`item:changes:${name}`, "See changes", () => send({ do: "chatChanges", ...at }), "", "C"),
+  ].filter(Boolean);
   return card(
     chat,
+    finish,
     [el("b", {}, project), " ", ...what, says && ` · Claude says “${says}”`],
     lines.length > 0 && el("div", { class: "proofs" }, ...lines.flatMap((p, i) => proofLine(`${name}:${i}`, p))),
-    state.kept.sendsBack === name ? whyRow(chat) : el(
-      "div",
-      { class: "actions" },
-      missing > 0 && action(`item:missing:${name}`, "Send back what's missing", () => send({ do: "sendMissing", ...at }), "asks", "⏎"),
-      waits && action(`item:fix:${name}`, "Fix the notes", () => send({ do: "handOver", ...at }), "asks", "F"),
-      lines.some((p) => p.canRunTests) && action(`item:tests:${name}`, "Run the tests", () => send({ do: "runTests", ...at }), "asks", "T"),
-      action(`item:accept:${name}`, "Accept", () => send({ do: "seen", ...at }), "", "A"),
-      done && action(`item:comment:${name}`, "Comment", () => send({ do: "chatChanges", ...at }), "", "C"),
-      action(`item:back:${name}`, "Send back", () => askWhy(name), "", "S"),
-      action(`item:open:${name}`, "Open", () => send({ do: "open", ...at }), "", "O"),
-    ),
+    buttons.length > 0 && el("div", { class: "actions" }, ...buttons),
   );
 }
 
@@ -83,24 +81,6 @@ function proofLine(id: string, { sign, text, more }: Proof): Child[] {
   const row = button(`proof:${id}`, "", () => fold(`proof:${id}`), ...line, span("act", isOpen ? "Hide" : "Show"));
   row.setAttribute("aria-expanded", String(isOpen));
   return [row, isOpen && el("pre", {}, more)];
-}
-
-/** Instead of its buttons: what the person says was wrong. */
-function whyRow({ root, name }: Chat): HTMLElement {
-  const back = (why?: Reason) => () => {
-    keep({ sendsBack: undefined });
-    send({ do: "sendBack", root, name, why });
-  };
-  const reasons = (Object.keys(REASONS) as Reason[]).map((why, i) => action(`item:why:${why}:${name}`, REASONS[why].label, back(why), "", String(i + 1)));
-  const other = action(`item:why:${name}`, "Something else", back(), "", String(reasons.length + 1));
-  return el("div", { class: "actions" }, el("p", { class: "ask" }, "What was wrong?"), ...reasons, other, action(`item:keep:${name}`, "Cancel", () => askWhy(undefined), "", "Esc"));
-}
-
-function askWhy(name: string | undefined): void {
-  const was = name ?? state.kept.sendsBack;
-  keep({ sendsBack: name });
-  // The button that had the focus is gone.
-  if (was) focus(`item:${was}`);
 }
 
 // What was found and never settled
@@ -131,12 +111,14 @@ function small(chat: Chat, isInClash = false): HTMLElement {
   return onRightClick(e, ...chatItems(chat));
 }
 
-/** Up and down go from one to the next, and the letters press its buttons. */
+const itemsHere = () => [...document.querySelectorAll<HTMLElement>(".item")];
+
+/** Up and down go from one to the next, Enter and O do the same as a click, and the letters press its buttons. */
 export function onInboxKey(event: KeyboardEvent): void {
   if (state.kept.page !== "Inbox" || event.metaKey || event.ctrlKey || event.altKey) return;
   const item = (event.target as Element).closest<HTMLElement>(".item");
   if (!item) return;
-  const items = [...document.querySelectorAll<HTMLElement>(".item")];
+  const items = itemsHere();
   const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
   if (step) {
     const next = items[items.indexOf(item) + step];
@@ -145,16 +127,24 @@ export function onInboxKey(event: KeyboardEvent): void {
   } else {
     // On a button, Enter is for that one.
     if (event.key === "Enter" && event.target !== item) return;
-    const sign = { Enter: "⏎", Escape: "Esc" }[event.key] ?? event.key.toUpperCase();
-    const pressed = [...item.querySelectorAll("button")].find((b) => b.querySelector("kbd")?.textContent === sign);
+    const sign = event.key === "Enter" ? "⏎" : event.key.toUpperCase();
+    const own = [...item.querySelectorAll("button")].find((b) => (b.getAttribute("aria-keyshortcuts") ?? b.querySelector("kbd")?.textContent) === sign);
+    const pressed = own ?? (sign === "⏎" || sign === "O" ? item : undefined);
     if (!pressed || event.repeat) return;
     pressed.click();
   }
   event.preventDefault();
 }
 
-/** For whoever comes to the page, so that the keys work at once. */
-export function focusFirst(): void {
-  const id = document.querySelector(".item")?.getAttribute("data-id");
+/** Which one the person is on, counted from 0. */
+export const itemInUse = () => itemsHere().findIndex((i) => i.contains(document.activeElement));
+
+/** This one, or the last one if there aren't that many. */
+export function focusItem(at: number): void {
+  const items = itemsHere();
+  const id = items[Math.min(at, items.length - 1)]?.getAttribute("data-id");
   if (id) focus(id);
 }
+
+/** For whoever comes to the page, so that the keys work at once. */
+export const focusFirst = () => focusItem(0);

@@ -6,13 +6,14 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import type { Agent } from "./agents.ts";
 import { CHECK_SCHEMA, checkText, firstSentence, missingText, readChecked, type Asked, type Checked } from "./check.ts";
+import { goToFiles } from "./filesColumn.ts";
 import { findMark } from "./marks.ts";
 import { complain, inform } from "./messages.ts";
 import { HISTORY_MS } from "./pane.ts";
 import type { Parts } from "./parts.ts";
 import { afterWork, idOf, openOf, sayPoint, settleText, Texts, type Point } from "./points.ts";
 import { transcriptOf } from "./projects.ts";
-import { ANY_REASON, hasTests, isCode, proofsOf, REASONS, RUN_TESTS, type Proof, type Reason, type Why } from "./proof.ts";
+import { hasTests, isCode, proofsOf, RUN_TESTS, type Proof, type Reason } from "./proof.ts";
 import { FIND_RAN, readRan, type Ran } from "./ran.ts";
 import type { Row } from "./rows.ts";
 import { readerArgs } from "./runs.ts";
@@ -93,7 +94,7 @@ export class Inspection {
     const { chats, log } = this.collie;
     const done = chats.rows.filter((r) => r.bucket === "finished" || r.bucket === "quiet");
     for (const row of done) this.collect(row, now);
-    const ready = done.filter((r) => r.bucket === "finished");
+    const ready = done.filter((r) => r.bucket === "finished" || r.isOpened);
     for (const key of this.seen.keys()) if (!ready.some((r) => r.key === key)) this.seen.delete(key);
     for (const row of ready) await this.lookAt(row, now).catch((e: Error) => log.warn(`What “${row.title}” ran: ${e.message}`));
     for (const row of ready) {
@@ -184,11 +185,11 @@ export class Inspection {
   }
 
   /** Only for a chat that is done and that nobody has looked at yet, and not when little of the plan is left. */
-  private async wantsCheck({ key, root, entry }: Row, now: number): Promise<boolean> {
+  private async wantsCheck({ key, root, bucket, entry }: Row, now: number): Promise<boolean> {
     const { handoffs, meter, settings, stage, work } = this.collie;
     const { agent, failed, since } = entry;
     const check = this.checks.get(agent.sessionId);
-    if (!settings.comparesWork || failed || since === undefined || now - since > FRESH_MS || check?.about === since || this.isRunning(check)) return false;
+    if (!settings.comparesWork || bucket !== "finished" || failed || since === undefined || now - since > FRESH_MS || check?.about === since || this.isRunning(check)) return false;
     if (!work.doneBy(key) || meter.plan()?.isNear) return false;
     const handoff = handoffs.of(agent.sessionId);
     // The review comes first, and what it leads to.
@@ -239,28 +240,16 @@ export class Inspection {
   /** Tells the chat what is missing. */
   async sendMissing(row: Row): Promise<void> {
     const { missing = [] } = this.of(row) ?? {};
-    if (missing.length) await this.sendBack(row, missingText(missing), "halfDone");
+    if (!missing.length) return;
+    const text = missingText(missing);
+    if (!(await this.collie.handoffs.tell(row, text))) return;
+    const { root, title, entry } = row;
+    const at = Date.now();
+    this.back.set(`${entry.agent.sessionId}-${at}`, { root, session: entry.agent.sessionId!, title, at, text, why: "halfDone" });
   }
 
   async runTests(row: Row): Promise<void> {
     await this.collie.handoffs.tell(row, RUN_TESTS);
-  }
-
-  /** Asks the person what should be different, and tells the chat. */
-  async askWhatIsWrong(row: Row, why?: Reason): Promise<void> {
-    const { missing = [] } = this.of(row) ?? {};
-    const { prompt, instead }: Why = why ? REASONS[why] : ANY_REASON;
-    const value = why === "halfDone" && missing.length ? `This is missing: ${missing.join("; ")}` : "";
-    const text = await vscode.window.showInputBox({ title: `Send “${row.title}” back`, prompt: `${prompt} This goes to the chat.`, value, ignoreFocusOut: true });
-    if (text === undefined || !(text.trim() || instead)) return;
-    await this.sendBack(row, text.trim() || instead!, why);
-  }
-
-  private async sendBack(row: Row, text: string, why?: Reason): Promise<void> {
-    if (!(await this.collie.handoffs.tell(row, text))) return;
-    const { root, title, entry } = row;
-    const at = Date.now();
-    this.back.set(`${entry.agent.sessionId}-${at}`, { root, session: entry.agent.sessionId!, title, at, text, ...(why ? { why } : {}) });
   }
 
   // Points that nobody has settled
@@ -276,15 +265,15 @@ export class Inspection {
     return [...this.points.all].filter(([, p]) => p.settled?.how === "left").sort(([, a], [, b]) => b.settled!.at - a.settled!.at);
   }
 
-  /** What the person sent back lately, and why. */
+  /** What went back to a chat lately, and why. */
   get sentBack(): SentBack[] {
     return [...this.back.all.values()];
   }
 
-  /** Takes the chat's work as it is. What a review found in it stays as a point. */
-  accept(row: Row): void {
+  /** The person is done with the chat's work. What a review found in it stays as a point. */
+  finish(row: Row): void {
     this.keepNotes(row);
-    this.collie.chats.see([row]);
+    this.collie.chats.see([row], true);
   }
 
   /** Has the chat that it is from settle it, or a new one if that chat is long over. */
@@ -324,6 +313,7 @@ export class Inspection {
     if (!file || !fs.existsSync(file)) return this.collie.navigation.openNamed(root, session);
     const at = (source === undefined ? line : findMark({ source, line }, this.texts.of(file) ?? "")) ?? line;
     const place = new vscode.Range(at - 1, 0, at - 1, 0);
+    await goToFiles();
     await vscode.window.showTextDocument(vscode.Uri.file(file), { selection: place });
   }
 }

@@ -16,7 +16,7 @@ Collie puts all your Claude Code chats, from all your projects, into one VS Code
 - **Start a chat:** click the **+** beside a project and write what you want.
 - **Switch projects:** click one. Its files, terminal and chat appear, and chats in the other projects keep running.
 - **Answer Claude:** use **Allow**, **Deny** or **Answer** under the chat, without leaving what you're doing. If there's more to read than fits, **Look at it** shows all of it.
-- **Look at finished work:** open the **Inbox**. It shows what changed and whether tests ran. **Accept** only means you've seen it, and nothing gets committed.
+- **Look at finished work:** open the **Inbox**. It shows what changed and whether tests ran. Click an entry to open its chat, or **See changes** to look at the files. The tick takes it off the list, and nothing gets committed.
 - **Get a second opinion:** right-click a chat and choose **Review it when it's done**.
 
 ## Three keys

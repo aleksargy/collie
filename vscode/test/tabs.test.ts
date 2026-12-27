@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { areFromElsewhere, ownTabs, withoutGaps, type Tab } from "../src/tabs.ts";
+import { areFromElsewhere, columnForFiles, ownTabs, withoutGaps, type Column, type Tab } from "../src/tabs.ts";
 
 const tab = (uri: string, column = 1): Tab => ({ uri, label: uri, column, isPinned: false, isActive: false, isPreview: false });
 const uris = (tabs: Tab[]) => tabs.map((t) => t.uri);
@@ -41,4 +41,13 @@ test("knows open files that are left over from another project", () => {
   assert.equal(elsewhere("/code/shop"), false);
   assert.equal(elsewhere("/code/portal", "/code/portal/web/index.html"), true);
   assert.equal(elsewhere("/code/portal/web", "/code/portal/web/index.html"), false);
+});
+
+test("what goes with the files opens in the column that has them", () => {
+  const place = (...columns: string[]) => columnForFiles(columns.map((c, i) => ({ place: i + 1, isActive: c.endsWith("!"), has: c.replace("!", "") as Column["has"] })));
+  assert.equal(place("files", "others!"), 1, "a list of changes, or a chat, has the keyboard");
+  assert.equal(place("others", "files", "files!"), 3);
+  assert.equal(place("others!", "files", "files"), 2);
+  assert.equal(place("nothing!"), 1);
+  assert.equal(place("others!", "others"), undefined);
 });

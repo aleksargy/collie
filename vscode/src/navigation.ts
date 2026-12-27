@@ -151,7 +151,7 @@ export class Navigation {
     const { agent } = row.entry;
     const mine = ++this.asked;
     chats.lookAt(nameOf(agent));
-    if (row.bucket === "finished") chats.see([row]);
+    if (row.bucket === "finished" || row.isOpened) chats.see([row]);
     if (this.collie.runs.isAtWork(agent.sessionId)) {
       if ((await this.go(row.root)) || !stage.isHere) await this.read(row);
       return;

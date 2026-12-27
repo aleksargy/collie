@@ -337,10 +337,12 @@ test("windows share one list, and one of them speaks", async () => {
   assert.equal(b.claim("k", 1), false);
   assert.equal(b.claim("k", 2), true);
 
-  a.markSeen("k", 7);
-  assert.equal(b.seenAt("k"), 7);
+  a.markSeen("k", { at: 7, isDone: false });
+  assert.deepEqual(b.seen("k"), { at: 7, isDone: false });
+  a.markSeen("k", { at: 8, isDone: true });
+  assert.deepEqual(b.seen("k"), { at: 8, isDone: true });
   b.tidy(Date.now(), {});
-  assert.equal(a.seenAt("k"), undefined);
+  assert.equal(a.seen("k"), undefined);
 
   let ran = 0;
   await a.locked(async () => {
@@ -447,7 +449,7 @@ test("the last word in a chat is what someone said, not that someone opened it",
   assert.equal(lastWordIn(at("nowhere.jsonl")), undefined);
 
   const opened = Date.parse("2026-12-12T12:00:00Z");
-  const timeOf = (bucket: Bucket, transcript = file) => new Date(toRow("k", { agent: agent(), bucket, since: opened }, opened, transcript).at).toISOString().slice(0, 16);
+  const timeOf = (bucket: Bucket, transcript = file) => new Date(toRow("k", { agent: agent(), bucket, since: opened }, { at: opened, isDone: false }, transcript).at).toISOString().slice(0, 16);
   assert.deepEqual([timeOf("quiet"), timeOf("finished"), timeOf("quiet", at("nowhere.jsonl"))], ["2026-12-10T08:00", "2026-12-12T12:00", "2026-12-12T12:00"]);
 });
 

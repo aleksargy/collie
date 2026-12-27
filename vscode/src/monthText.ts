@@ -2,6 +2,7 @@
 // says what to change. It only gives numbers of points, so that every count on the page is Collie's own.
 
 import type { Hit, Point, Pull } from "./month.ts";
+import { THE_STEP } from "./monthWords.ts";
 import { KIND_IS, KINDS } from "./record.ts";
 import { sayShare } from "./share.ts";
 
@@ -75,6 +76,7 @@ export function monthText({ name, pulls, hits, sayHit, shareOf, before, lastTime
 
 The points that Claude's own review, colleagues, bots and CI raised on the pull requests finished in that month, one line each with its number. A value that is missing was not noted, which doesn't mean no.
 - how: "caught" means that Claude's own review found it before anyone else. "late" means that it had found it too, but it was still open when somebody else raised it. "missed" means that somebody else had to find it. Without it, nothing was wrong, or it was left as it is on purpose.
+- should_have_been_caught_by: the first step whose job that was: the ticket, the spec, the build, the review, or the pull request's own text. If most points behind a change name the same step, that step is what has to change.
 <points>
 ${list(points.map((p, i) => JSON.stringify({ n: i + 1, ...toRead(p) })))}
 </points>
@@ -122,13 +124,14 @@ Write no figures anywhere, because the page counts for itself. No names of peopl
 const READ_A_MONTH = "Read one month of someone's work with Claude Code";
 
 function toRead({ pull, what, kind, isSerious, how, remark, finding }: Point): object {
-  const { known, before, from = "somebody else", isSeen } = remark ?? {};
+  const { known, before, from = "somebody else", isSeen, step } = remark ?? {};
   return {
     project: pull.project, pull_request: pull.number, what, kind, how,
     raised_by: remark ? from : "Claude's own review",
     ...(isSerious ? { serious: true } : {}),
     // The rest of what is known, for each kind of line.
     on_claudes_list: known, became_until_then: before, found_by: isSeen === undefined ? undefined : isSeen ? "using the app" : "reading",
+    should_have_been_caught_by: step && THE_STEP[step],
     became: finding?.became, why: finding?.why,
   }; // prettier-ignore
 }
@@ -203,10 +206,11 @@ export const writeDownText = (repo: string, numbers: number[]) => `${WRITE_DOWN}
 It goes to the end of .claude/audit/record.jsonl in this project, one JSON object a line. Only add lines, and never change one that is there. If a skill of ours answers comments on pull requests, what it says about the record counts more than this:
 
 {"at":"<now, in UTC>","line":"start","skill":"pr-comments","repo":"${repo}","pull_request":${numbers[0]}}
-{"at":"<now, in UTC>","line":"point","id":"${numbers[0]}/T1","repo":"${repo}","pull_request":${numbers[0]},"from":"colleague","what":"<what was wrong, in at most 15 plain words>","known":"no","fixed":true,"serious":false,"how":"reading","kind":"speed","link":"<of the comment>"}
+{"at":"<now, in UTC>","line":"point","id":"${numbers[0]}/T1","repo":"${repo}","pull_request":${numbers[0]},"from":"colleague","what":"<what was wrong, in at most 15 plain words>","known":"no","fixed":true,"serious":false,"how":"reading","kind":"speed","step":"build","link":"<of the comment>"}
 
 - Write the first line once for each pull request, also when nobody said anything. The second is for each point that says something is wrong.
 - from: colleague, bot or CI. known: whether Claude's own review had found it before, yes, in part or no. fixed: whether it led to a change. serious: whether someone can lose data, see what they may not, or can't work any more. how: reading, or using the app.
+- step: which one should have caught it first, ticket, spec, build or review, or pr for the pull request's own text.
 - kind: one of these. If two fit, take the upper one.
 ${KINDS.map((k) => `  - ${k}: ${KIND_IS[k]}`).join("\n")}
 - Leave out what you can't tell. No names of people, no code and no quotes.`;

@@ -2,7 +2,7 @@
 // through, and what to change. All of it is counted from what the skills wrote down.
 
 import type { Repository } from "./finished.ts";
-import { KINDS, type Book, type Finding, type Kind, type Remark, type Start } from "./record.ts";
+import { KINDS, STEPS, type Book, type Finding, type Kind, type Remark, type Start, type Step } from "./record.ts";
 
 /** What Collie knows about a project. */
 export interface Source {
@@ -164,6 +164,15 @@ export function kindsIn(pulls: Pull[]): KindCount[] {
       return { kind, mistakes, pulls: worst.map((i) => ORDER[i]!), missed: worst.filter((i) => ORDER[i] === "missed").length };
     })
     .sort((a, b) => b.missed - a.missed || shareOf(b) - shareOf(a) || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
+}
+
+/** Which steps should have caught what somebody else had to raise, those with the most first. `unclear`: how many have no step. */
+export function stepsIn(pulls: Pull[]): { steps: [step: Step, count: number][]; unclear: number } | undefined {
+  const raised = pulls.flatMap((p) => p.points).filter((p) => p.remark && (p.remark.step || p.how));
+  const noted = raised.filter((p) => p.remark!.step);
+  if (noted.length < FEW_POINTS || new Set(noted.map((p) => keyOfPull(p.pull))).size < 2) return undefined;
+  const steps = STEPS.map((step): [Step, number] => [step, noted.filter((p) => p.remark!.step === step).length]).filter(([, count]) => count);
+  return { steps: steps.sort(([, a], [, b]) => b - a), unclear: raised.length - noted.length };
 }
 
 // What to change

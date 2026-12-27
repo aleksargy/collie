@@ -90,8 +90,7 @@ function head(chat: Chat): HTMLElement {
   const buttons =
     how === "needs" ? answersTo(chat, "line")
     : waits ? [action(`line:fix:${name}`, "Fix the notes", () => send({ do: "handOver", ...at }), "asks")]
-    : how === "finished" && done ? [action(`line:review:${name}`, "Review", () => send({ do: "chatChanges", ...at }))]
-    : isGone && done ? [action(`line:changes:${name}`, "Changes", () => send({ do: "chatChanges", ...at }))]
+    : (how === "finished" || isGone) && done ? [action(`line:changes:${name}`, "See changes", () => send({ do: "chatChanges", ...at }))]
     : []; // prettier-ignore
   const e = el(
     "div",

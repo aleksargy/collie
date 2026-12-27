@@ -1,6 +1,6 @@
 // One chat as Collie's lists show it.
 
-import { shownBucket, type Bucket, type Entry } from "./ledger.ts";
+import { shownBucket, type Bucket, type Entry, type Seen } from "./ledger.ts";
 import { isPlaceholder, ownFolder, projectOf, titleOf, transcriptOf } from "./projects.ts";
 import { lastWordIn, titleIn } from "./transcripts.ts";
 
@@ -16,12 +16,14 @@ export interface Row {
   worktree?: string;
   /** Nobody has asked anything in it yet. After /clear, it still has the name of the chat before. */
   isEmpty?: boolean;
+  /** It has finished, and the person has opened it but isn't done with it. It is quiet, but stays in the Inbox. */
+  isOpened?: boolean;
 }
 
 /** `transcript` is where to read what the chat is about, if that isn't the usual place. */
-export function toRow(key: string, entry: Entry, seenAt: number | undefined, transcript = transcriptOf(entry.agent)): Row {
+export function toRow(key: string, entry: Entry, seen: Seen | undefined, transcript = transcriptOf(entry.agent)): Row {
   const { root, name, worktree } = projectOf(entry.agent.cwd);
-  const bucket = shownBucket(entry, seenAt);
+  const bucket = shownBucket(entry, seen);
   const since = entry.since ?? entry.agent.startedAt;
   // A chat that has been quiet all along may be here only because someone opened it.
   const lastWord = lastWordIn(transcript);

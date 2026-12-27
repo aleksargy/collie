@@ -115,10 +115,10 @@ export class PopOut implements vscode.Disposable {
     const looks = { needs: icon("circle-filled", "terminal.ansiYellow"), finished: icon("pass-filled", "terminal.ansiGreen"), working: icon("loading~spin"), quiet: icon("circle-outline") };
     const buttons: [vscode.ThemeIcon, string, () => unknown][] = [
       ...(ask?.isWhole ? ([[icon("check"), "Allow", () => answers.reply(ask, true)], [icon("close"), "Deny", () => answers.reply(ask, false)]] as [vscode.ThemeIcon, string, () => unknown][]) : []),
-      ...(done ? ([[icon("diff-multiple"), "Show What It Changed", async () => {
+      ...(done ? ([[icon("diff-multiple"), "See Changes", async () => {
         const author = await changedFiles.authorOf(root, nameOf(entry.agent));
         if (author && (await navigation.go(root))) await changedFiles.show(author);
-      }], [icon("check-all"), "Accept", () => inspection.accept(row)]] as [vscode.ThemeIcon, string, () => unknown][]) : []),
+      }], [icon("check"), "Done", () => inspection.finish(row)]] as [vscode.ThemeIcon, string, () => unknown][]) : []),
     ]; // prettier-ignore
     const isFailed = bucket === "finished" && entry.failed;
     return {

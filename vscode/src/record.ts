@@ -51,6 +51,9 @@ export interface Finding extends Line {
 
 const KNOWN = ["yes", "in part", "no"] as const;
 const SOURCES = ["colleague", "CI", "bot"] as const;
+/** The steps of the work, in this order. `pr`: the pull request's own text, its title and its commits. */
+export const STEPS = ["ticket", "spec", "build", "review", "pr"] as const;
+export type Step = (typeof STEPS)[number];
 
 /** What a colleague, CI or a review bot found. What nobody noted is missing. */
 export interface Remark extends Line {
@@ -67,6 +70,8 @@ export interface Remark extends Line {
   isSerious?: boolean;
   /** Someone saw it in the app, and not in the code. */
   isSeen?: boolean;
+  /** The first step that should have caught it. */
+  step?: Step;
   kind: Kind;
   link?: string;
 }
@@ -177,11 +182,11 @@ function findingOf(said: Record<string, unknown>): Finding {
 }
 
 function remarkOf(said: Record<string, unknown>): Remark {
-  const { id, from, what, known, finding, before, fixed, serious, how, kind, link } = said;
+  const { id, from, what, known, finding, before, fixed, serious, how, kind, step, link } = said;
   const seen = oneOf(["reading", "using the app"], how);
   return {
     ...lineOf(said), id: textOf(id), what: textOf(what), kind: oneOf(KINDS, kind) ?? "other",
-    ...some({ from: oneOf(SOURCES, from), known: oneOf(KNOWN, known), finding: textOf(finding), before: textOf(before), isFixed: yesOrNo(fixed), isSerious: yesOrNo(serious), isSeen: seen && seen === "using the app", link: httpOf(link) }),
+    ...some({ from: oneOf(SOURCES, from), known: oneOf(KNOWN, known), finding: textOf(finding), before: textOf(before), isFixed: yesOrNo(fixed), isSerious: yesOrNo(serious), isSeen: seen && seen === "using the app", step: oneOf(STEPS, step), link: httpOf(link) }),
   }; // prettier-ignore
 }
 

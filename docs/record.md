@@ -61,6 +61,7 @@ The first three need `branch` or `pull_request`. One line with both tells Collie
 | `finding`, `before` | If it had: the `id` of that finding, and what had become of it until then, such as `left open` |
 | `fixed` | Whether it led to a change |
 | `how` | `reading` or `using the app` |
+| `step` | The first step whose job it was to catch it: `ticket` (say what is wanted), `spec` (decide how, and what can go wrong), `build` (make it work, and show it with tests), `review` (judge the whole change with fresh eyes) or `pr` (the pull request's own text, title and commits). Only for a point that was right. Once three points in two pull requests have one, the page says which step should have caught the most |
 | `link` | The address of the comment |
 
 **`change`:** something in how you and Claude work is different now, for example a skill. The chats that Collie's page opens write it. Write one yourself, or have Claude do it, when you change something without the page, within an hour of the change. The Lessons tab lists them all, with what each one was for and whether it helped.
@@ -109,7 +110,7 @@ If two fit, the upper one counts. Give your skills the descriptions too. Without
 {"at":"2026-12-27T10:02:00Z","line":"finding","id":"saved-cards/2026-12-27/F1","repo":"shop-app","branch":"saved-cards","became":"fixed"}
 {"at":"2026-12-27T10:10:00Z","line":"start","skill":"pr","repo":"shop-app","branch":"saved-cards","title":"Let customers pay with a saved card"}
 {"at":"2026-12-28T08:40:00Z","line":"start","skill":"pr-comments","repo":"shop-app","branch":"saved-cards","pull_request":118}
-{"at":"2026-12-28T08:55:00Z","line":"point","id":"118/T1","repo":"shop-app","branch":"saved-cards","pull_request":118,"from":"colleague","what":"The list of cards takes seconds to load","known":"no","fixed":true,"serious":false,"how":"using the app","kind":"speed","link":"https://github.com/example/shop-app/pull/118#discussion_r1"}
+{"at":"2026-12-28T08:55:00Z","line":"point","id":"118/T1","repo":"shop-app","branch":"saved-cards","pull_request":118,"from":"colleague","what":"The list of cards takes seconds to load","known":"no","fixed":true,"serious":false,"how":"using the app","kind":"speed","step":"spec","link":"https://github.com/example/shop-app/pull/118#discussion_r1"}
 {"at":"2026-12-29T09:20:00Z","line":"change","id":"three-small-reviewers-2026-12","what":"Three small reviewers instead of four big ones","size":"big","better":"reviewing","old":".claude/audit/before/three-small-reviewers-2026-12/","became":"made"}
 {"at":"2026-12-30T11:05:00Z","line":"test","id":"three-small-reviewers-2026-12/2026-12-30","change":"three-small-reviewers-2026-12","found_more":"same","chat":"0f6c1b1e-7a52-4c39-9d0e-3b1f5f0c2a11"}
 ```

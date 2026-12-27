@@ -52,6 +52,23 @@ export function withoutGaps(layout: Layout | undefined, tabs: Tab[]): Tabs {
 
 const columnsIn = ({ groups }: Layout): number => (groups ? groups.reduce((sum, g) => sum + columnsIn(g), 0) : 1);
 
+/** What VS Code tells about a column. */
+export interface Column {
+  /** Counted from 1. */
+  place: number;
+  /** The keyboard was there last. */
+  isActive: boolean;
+  /** Whether it has files, or nothing at all. Lists of changes, chats and the like don't count. */
+  has: "files" | "nothing" | "others";
+}
+
+/** Where someone has their files. Undefined if there are none, and no empty column for them. */
+export function columnForFiles(columns: Column[]): number | undefined {
+  const [files, empty] = (["files", "nothing"] as const).map((what) => columns.filter((c) => c.has === what)) as [Column[], Column[]];
+  const best = files.length ? files : empty;
+  return (best.find((c) => c.isActive) ?? best[0])?.place;
+}
+
 /** Whether the open files are those of another project, and none is of this one. */
 export function areFromElsewhere(files: string[], root: string, listed: string[]): boolean {
   // A project can be inside another one.
