@@ -238,17 +238,17 @@ export class Navigation {
     }
   }
 
-  /** Shows a chat that this window can't open: what was said in it, and where it is. */
+  /** Shows a chat that this window can't open, or not yet: what was said in it, what it asks, and where it is. */
   private async read({ key, title, entry: { agent } }: Row): Promise<void> {
     const { kind, url } = hostOf(agent);
     const isOwn = this.collie.runs.isAtWork(agent.sessionId);
-    const where = isOwn ? "Collie started this chat. You can read along here. Once Claude is done, a click on it in Collie opens it in the chat." : {
+    const where = isOwn ? "Collie runs this chat in the background. You can read along and answer here. Once Claude is done, it opens on the right, where you can write in it." : {
       claudeApp: "This chat runs in the Claude app, not in VS Code. You can read along here.",
       terminal: `This chat runs in a terminal outside VS Code, in ${agent.cwd.replace(os.homedir(), "~")}. You can read along here.`,
       other: "Another program runs this chat, outside VS Code. You can read along here.",
     }[kind];
     const file = this.collie.chats.transcriptOf(agent) ?? transcriptOf(agent);
-    await this.collie.reading.show({ key, title, file, where, ...(url ? { url } : {}) });
+    await this.collie.reading.show({ key, title, file, where, session: agent.sessionId, isOwn, ...(url ? { url } : {}) });
   }
 
   private attach(row: Row, id: string): void {

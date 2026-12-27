@@ -8,6 +8,7 @@
 // - Its folder for the chats of that empty folder is a link to the one of the project on show.
 
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { HOOK_SETTINGS } from "./asks.ts";
@@ -15,6 +16,7 @@ import { ALWAYS, CALM } from "./calm.ts";
 import { quote } from "./shell.ts";
 import { notesDirOf } from "./notes.ts";
 import { defaultConfigDir, dirNameOf } from "./projects.ts";
+import { isAlive } from "./shared.ts";
 import { isFromExtension, newestFirst } from "./transcripts.ts";
 
 const HOME = ".collie";
@@ -36,14 +38,26 @@ const WAIT = "wait";
 const RESUMED = "resumed";
 /** Written when a new chat starts and it is clear in which project. */
 const BEGUN = "begun";
+/** The chats that Collie itself runs right now, each with the id of its program. */
+const RUNNING = "running";
 /** More settings for every chat, so that Collie can answer what it asks. See asks.ts. */
 const HOOK = "asks.json";
 
 const PROGRAM = `#!/bin/sh
 # Written by Collie, which has the setting claudeCode.claudeProcessWrapper point here.
 # In Collie's window, a chat starts in the project on show, and an old chat in the project it belongs to.
-# In all other windows this changes nothing.
-here=$(dirname "$0")
+# In all other windows this changes nothing, but for a chat that Collie itself runs right now: two programs with the same
+# chat would each know only half of it.
+here=$(dirname "$0") before=
+for arg; do
+  chat=
+  case $arg in --resume=*) chat=\${arg#--resume=} ;; esac
+  [ "$before" = --resume ] && chat=$arg
+  before=$arg
+  [ "$chat" ] && by=$(cat "$here/${RUNNING}/$chat" 2>/dev/null) && kill -0 "$by" 2>/dev/null || continue
+  echo "Collie is running this chat right now, so it can't be open here as well. Click it in Collie to read along and to answer. Once Claude is done, it opens here." >&2
+  exit 1
+done
 [ . -ef "$here/${HOME}" ] || exec "$@"
 wait_for() {
   while [ -e "$1/${WAIT}" ] && kill -0 "$(cat "$1/${WAIT}")" 2>/dev/null; do sleep 0.1; done
@@ -143,6 +157,7 @@ export class OneWindow {
     fs.mkdirSync(path.join(this.dir, "projects"), { recursive: true });
     fs.writeFileSync(path.join(this.dir, HOOK), HOOK_SETTINGS);
     writeProgram(this.program, PROGRAM);
+    this.forgetEnded();
     const history = path.join(this.transcripts, dirNameOf(fs.realpathSync(this.home)));
     fs.mkdirSync(this.transcripts, { recursive: true });
     // Chats that were started here before Collie had put its program in place.
@@ -213,6 +228,26 @@ export class OneWindow {
 
   release(root?: string): void {
     fs.rmSync(root === undefined ? path.join(this.dir, WAIT) : this.waitFileOf(root), { force: true });
+  }
+
+  /** From now on this chat doesn't open in Claude Code's chat, because Collie runs it. */
+  begins(session: string, pid: number): void {
+    fs.mkdirSync(path.join(this.dir, RUNNING), { recursive: true });
+    fs.writeFileSync(path.join(this.dir, RUNNING, session), String(pid));
+  }
+
+  ends(session: string): void {
+    fs.rmSync(path.join(this.dir, RUNNING, session), { force: true });
+  }
+
+  /** VS Code can end before they do. After a restart of the computer, another program can have the same number. */
+  private forgetEnded(): void {
+    const dir = path.join(this.dir, RUNNING);
+    const bootedAt = Date.now() - os.uptime() * 1000;
+    for (const session of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+      const file = path.join(dir, session);
+      if (!isAlive(Number(readFile(file))) || (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) < bootedAt) this.ends(session);
+    }
   }
 
   waitFileOf(root: string): string {

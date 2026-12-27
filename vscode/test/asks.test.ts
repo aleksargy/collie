@@ -95,9 +95,15 @@ process.stdin.on("data", (d) => {
     const text = line.message?.content;
     if (text === "die") process.exit(console.error("No conversation found") ?? 1);
     if (line.request?.subtype === "interrupt") say({ type: "result", subtype: "error_during_execution", is_error: true });
-    if (text === "just answer") say({ type: "result", result: "Done", is_error: false, structured_output: { notes: [] } });
+    if (text === "two at once") for (const n of ["r1", "r2"]) say({ type: "control_request", request_id: n, request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: n }, agent_id: "helper " + n } });
+    else if (text === "with a helper") {
+      say({ type: "system", subtype: "background_tasks_changed", tasks: [{ task_type: "local_agent" }, { task_type: "local_bash" }] });
+      say({ type: "result", result: "The helper is at it", is_error: false, structured_output: { notes: [] } });
+      setTimeout(() => say({ type: "control_request", request_id: "r1", request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "ls" } } }), 100);
+    } else if (text === "just answer") say({ type: "result", result: "Done", is_error: false, structured_output: { notes: [] } });
     else if (text) say({ type: "control_request", request_id: "r1", request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: text } } });
-    if (line.type === "control_response") say({ type: "result", result: JSON.stringify(line.response), is_error: false });
+    if (process.argv.includes("--helper") && line.type === "control_response") say({ type: "system", subtype: "background_tasks_changed", tasks: [{ task_type: "local_bash" }] });
+    if (line.type === "control_response" && !(process.argv.includes("--two") && !global.isSecond && (global.isSecond = true))) say({ type: "result", result: JSON.stringify(line.response), is_error: false });
   }
 });
 process.stdin.on("end", () => process.exit(0));
@@ -108,19 +114,22 @@ test("runs a chat by itself: it is on the list from the start, asks through Coll
   const asks = new Asks(() => {});
   const file = path.join(tmp, "runs.json");
   let changes = 0;
-  const runs = new Runs(file, asks, () => changes++);
+  const running = new Map<string, number>();
+  const keeper = { begins: (session: string, pid: number) => void running.set(session, pid), ends: (session: string) => void running.delete(session) };
+  const runs = new Runs(file, asks, keeper, () => changes++);
   const start = (text: string, ...more: string[]) => runs.start([process.execPath, "-e", CLAUDE, "--", ...more], { root: tmp, text, args: [] });
   const { session, ended } = start("npm test\nplease");
   const status = () => runs.agents().find((a) => a.sessionId === session);
   assert.deepEqual([status()?.status, status()?.name, runs.isAtWork(session)], ["busy", "npm test", true]);
+  assert.ok(running.get(session)! > 0, "whoever would open the chat a second time can find out");
   await until(() => asks.of(session));
   assert.deepEqual([status()?.status, status()?.waitingFor], ["waiting", "permission prompt"]);
   await asks.of(session)!.answer({ behavior: "allow" });
   const end = await ended;
   assert.deepEqual(JSON.parse(end.text).response, { updatedInput: { command: "npm test\nplease" }, behavior: "allow" });
-  assert.deepEqual([end.isOk, status()?.status, runs.isAtWork(session)], [true, "idle", false]);
+  assert.deepEqual([end.isOk, status()?.status, runs.isAtWork(session), running.size], [true, "idle", false, 0]);
   assert.ok(changes >= 3);
-  assert.equal(new Runs(file, asks, () => {}).get(session)?.root, tmp, "another window knows it, too");
+  assert.equal(new Runs(file, asks, keeper, () => {}).get(session)?.root, tmp, "another window knows it, too");
 
   const stopped = start("npm start");
   await until(() => asks.of(stopped.session));
@@ -133,4 +142,22 @@ test("runs a chat by itself: it is on the list from the start, asks through Coll
   assert.equal((await start("x", "--broken").ended).problem, "Claude Code ended with 3");
   const missing = runs.start([path.join(tmp, "nowhere")], { root: tmp, text: "x", args: [] });
   assert.match((await missing.ended).problem!, /ENOENT/);
+
+  // Two helpers ask at the same time. Neither question gets lost.
+  const two = start("two at once", "--two");
+  const asked = () => asks.of(two.session)?.ask;
+  await until(() => asked());
+  assert.deepEqual([asked()!.object, asked()!.helper], ["r1", "helper r1"]);
+  await asks.of(two.session)!.answer({ behavior: "allow" });
+  assert.equal(asked()!.object, "r2");
+  assert.ok(asks.of(two.session)!.at > 0);
+  await asks.of(two.session)!.answer({ behavior: "allow" });
+  assert.equal((await two.ended).isOk, true);
+
+  // Claude has answered, but a helper still wants something. Without anyone to ask, it would be told no.
+  const helped = start("with a helper", "--helper");
+  await until(() => asks.of(helped.session));
+  await asks.of(helped.session)!.answer({ behavior: "allow" });
+  const last = await helped.ended;
+  assert.deepEqual([JSON.parse(last.text).response.behavior, last.answer], ["allow", { notes: [] }]);
 });

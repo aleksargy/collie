@@ -25,6 +25,10 @@ nav button:hover, nav [aria-current] { color: var(--text); }
 nav [aria-current]::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: var(--accent); }
 .badge { min-width: 16px; height: 16px; margin-left: 6px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 10.5px; font-weight: 600; line-height: 16px; text-align: center; }
 
+/* Only where there is room for it beside the tabs. */
+.logo { flex: none; width: 20px; height: 20px; margin: 5px 0 0 auto; }
+@media (max-width: 380px) { .logo { display: none; } }
+
 main { flex: 1; min-height: 0; overflow: hidden auto; padding: 2px 0 12px; }
 
 /* Rows */
@@ -105,6 +109,9 @@ kbd { display: inline-block; min-width: 17px; padding: 0 4px; border: 1px solid 
 /* All of it, or nobody would know what they allow. */
 .asked .what { white-space: normal; overflow-wrap: anywhere; }
 .asked code { color: var(--text); }
+.asked.cut .what { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.next { color: var(--green); }
+.next .icon { width: 12px; height: 12px; margin-right: 3px; vertical-align: -2px; }
 .fold { gap: 6px; color: var(--quiet); }
 .fold > .icon { width: 14px; height: 14px; }
 .count { color: var(--faint); font-size: 12px; }

@@ -1,3 +1,5 @@
+<img src="vscode/media/logo.svg" alt="Collie's logo: a dog's face, up close" width="80">
+
 # collie 🐕
 
 **One config for all your projects and coding agents, on top of [herdr](https://herdr.dev).**

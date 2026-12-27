@@ -139,7 +139,7 @@ class Collie implements vscode.Disposable, Parts {
     this.shared = new Shared(path.join(this.storage, "3"));
     if (isFirst && fs.existsSync(path.join(this.storage, "2", "set-up"))) this.shared.panes = "old";
     this.memory = context.workspaceState;
-    this.runs = new Runs(path.join(this.shared.dir, RUNS), this.asks, () => this.lookAgain());
+    this.runs = new Runs(path.join(this.shared.dir, RUNS), this.asks, { begins: (session, pid) => this.one.begins(session, pid), ends: (session) => this.one.ends(session) }, () => this.lookAgain());
     this.one = OneWindow.in(this.storage);
     this.windows = new Windows(this);
     this.claudeCode = new ClaudeCode(this, path.dirname(context.extensionPath));
@@ -198,6 +198,17 @@ class Collie implements vscode.Disposable, Parts {
         const { bucket, entry } = row;
         return `Claude ${{ needs: waitingText(entry.agent), working: "is working", finished: "is done", quiet: "is done" }[bucket]}.`;
       },
+      askOf: (session) => this.asks.of(session)?.ask,
+      saysNext: (session) => this.answers.saysNext(session),
+      answer: (ask, isYes) => this.answers.reply(ask, isYes),
+      choose: (session, title) => this.answers.choose(session, title, false),
+      isAtWork: (session) => this.runs.isAtWork(session),
+      open: async (key) => {
+        const row = this.chats.known.find((r) => r.key === key);
+        if (row) await this.navigation.open(row);
+      },
+      failed: (e) => this.failed(e),
+      onChange: () => this.redraw(),
     });
     this.bar.name = "Collie";
     this.bar.command = "collie.show";
@@ -437,16 +448,17 @@ class Collie implements vscode.Disposable, Parts {
 
   /** `key` is that of the chat's row, if it has one. */
   private aboutOf(session: string | undefined, key?: string): About {
-    const { asks, chatPane, chats, handoffs, inspection, stage, work } = this;
+    const { answers, asks, chatPane, chats, handoffs, inspection, reading, stage, work } = this;
     const row = key === undefined ? undefined : chats.known.find((r) => r.key === key);
     return {
       ask: asks.of(session)?.ask,
+      next: answers.saysNext(session),
       handoff: handoffs.of(session),
       done: key === undefined ? undefined : work.doneBy(key),
       findings: row && inspection.of(row),
       file: row && work.lastFile(row.key, row.root),
       canStop: handoffs.atWorkFor(session) !== undefined,
-      isOnShow: key === undefined ? stage.isHere && session !== undefined && chatPane.session === session : chatPane.onShow.key === key,
+      isOnShow: key === undefined ? stage.isHere && session !== undefined && chatPane.session === session : (reading.inSight ?? chatPane.onShow.key) === key,
     };
   }
 

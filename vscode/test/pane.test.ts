@@ -89,8 +89,8 @@ test("tells the quiet chats of today from older ones", () => {
 
 test("in the Inbox, whoever waits longest comes first, whatever project it is in", () => {
   const rows = [row("/p/api", "short", "needs", 2), row("/p/shop", "long", "needs", 30), row("/p/api", "before", "finished", 8), row("/p/shop", "just now", "finished", 1), row("/p/api", "asleep", "quiet", 50)];
-  const { waiting, ready, quiet } = turnsOf(paneOf(facts(rows, { chosen: ["/p/api", "/p/shop"] })));
-  assert.deepEqual([waiting, ready, quiet].map((all) => all.map((c) => c.title)), [["long", "short"], ["just now", "before"], ["asleep"]]);
+  const { waiting, ready, working } = turnsOf(paneOf(facts(rows, { chosen: ["/p/api", "/p/shop"] })));
+  assert.deepEqual([waiting, ready, working].map((all) => all.map((c) => c.title)), [["long", "short"], ["just now", "before"], []], "a quiet one is nobody's turn");
 });
 
 test("lists only what someone chose, or put into a group", () => {

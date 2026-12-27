@@ -91,7 +91,8 @@ The box grows with what you write until it has half of the panel, and then it sc
 
 What you write goes to Claude word for word, in a new chat of that project. You don't have to go there: the chat works in the background, shows up under its project, and asks in Collie when it needs something. It starts with the permission mode that Claude Code's extension is set to (`claudeCode.initialPermissionMode`).
 
-- **While it works,** a click on it opens a tab where you can follow what is said. Once it is done, a click opens it in Claude Code's chat, and you go on from there.
+- **While it works,** a click on it opens a tab where you can follow what is said, and answer what it asks. Once it is done, **Open it on the right** or a click in the list opens it in Claude Code's chat, and you go on from there.
+- **It is in one place at a time.** While Collie runs it, it doesn't open in Claude Code's chat, because each of the two would only know half of it. If you choose it in Claude Code's own list, that says so.
 - **If you close VS Code,** the chat goes on until it is done or has to ask something. One that had to ask is listed as interrupted when you come back.
 - **Several at once** is fine, also in one project. If two chats that are at work change the same file, a line under them says so. **Compare** shows the file as it was before the two of them and as it is now.
 
@@ -106,14 +107,16 @@ When a chat asks for a permission, Collie shows what it wants to do, with **Allo
 - **Allow** is for this one time. To allow something from now on, answer in the chat.
 - **For a change to a file,** Collie only says which file. Click the chat to see the change first.
 - **A command that is too long to show** has **Look at it** instead. Nobody should say yes to something they can't see.
-- **A plan** has **Read it**, which opens the chat.
+- **A plan** has **Read it**.
+- **A chat that you started from Collie** shows all of it in its tab, with **Allow** and **Deny** below it: the whole command, what goes out of a file and what comes in, or the plan. **Look at it** and **Read it** bring you there. For any other chat, they open the chat itself.
+- **If the next question comes right after your answer,** it says **Allowed. Next:** in front of it, so that you can tell the two apart. If several helpers of a chat ask at once, their questions come one after the other.
 - **A question** has **Answer**. You choose from a list, or write an answer of your own.
 - **Deny** stops Claude there, as it does in the chat, and it waits for what you say.
 - **A chat that runs somewhere else,** or that you opened before you updated Collie, only has **Open**.
 
 ### The Inbox
 
-It has everything that is your turn, whichever project it is in. `↑` and `↓` go from one to the next, and each button shows the letter that presses it.
+It has everything that is your turn, whichever project it is in, and what is at work. Quiet chats are only on the Projects tab. `↑` and `↓` go from one to the next, and each button shows the letter that presses it.
 
 - **Accept** says that you have seen it. It doesn't commit anything.
 - **Comment** opens the changes of the chat, where you can [comment on a line](#comment-on-a-change).
@@ -591,6 +594,11 @@ Tested the same way with Collie 0.23.0, on 2026-12-27:
 - **The update from 0.12.0** straight to 0.23.0: projects, groups, the archive and the settings are still there.
 - **[Getting started](https://github.com/aleksargy/collie/blob/main/docs/getting-started.md),** step by step in a VS Code without Collie: installing the file, setting up the window, a chat in another project with **Allow**, the Inbox, changing the project, and **Start over…**.
 
+Tested the same way with Collie 0.24.0, on 2026-12-27 with the real Claude Code 2.1.358 and a stand-in for the model:
+
+- **What a chat that you started from Collie asks:** a command of 300 letters right after a first question, a change to a file, a question with a choice, and a plan of 40 lines that is longer than the tab, each answered in its tab. After **Deny**, the file was as before. Two helpers in the background that asked at the same time: both questions came, one after the other, and both commands ran.
+- **One place at a time:** a click on the project while Collie runs its chat, the same chat chosen in Claude Code's own list, and opening it there once it was done, with all that was said in it.
+
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
@@ -614,7 +622,7 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 to 0.23.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.24.0 in VS Code on a Mac
 - [ ] Changes to real skills on claude.ai, as they arrive on a Mac
 - [ ] A trial from beginning to end with a real Claude: whether it tells big from small, keeps the old files, and what a test takes
 - [ ] A month of a real record: what a real Claude makes of it, and how well the skills write it
@@ -628,6 +636,7 @@ Not tested yet:
 - [ ] Chats of a real dev container in Collie's window, with its own Claude Code sign-in, and after a rebuild
 - [ ] A click on a chat that is open in a tab goes to that tab, and doesn't open it twice
 - [ ] A click on a notification of the Mac
+- [ ] What a chat asks that you started from Collie in a dev container, in its tab
 - [ ] macOS's question whether Collie may send notifications, on a Mac that hasn't answered it yet
 - [ ] A real Dev Containers window next to Collie's: going there, and closing it
 - [ ] The archive with a real dev container

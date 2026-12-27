@@ -7,6 +7,10 @@ import type { Parts } from "./parts.ts";
 
 /** Claude Code offers this with every question, too. */
 const OTHER = "Something else…";
+/** If the next question comes later than that, nobody takes it for the last one. */
+const NEXT_MS = 60_000;
+/** Nobody has read a question that came up only now. A click right then was for what was there before. */
+const GLANCE_MS = 500;
 /** Claude Code needs about so long until its list of chats knows of an answer. */
 const HEARD_MS = 1200;
 
@@ -25,6 +29,7 @@ export class Answers {
   async reply(ask: Ask, isYes: boolean): Promise<void> {
     const open = this.collie.asks.of(ask.session);
     if (!open || JSON.stringify(open.ask) !== JSON.stringify(ask)) return void inform("That question has been answered already.");
+    if (isYes && Date.now() - open.at < GLANCE_MS) return;
     await this.give(open, isYes ? yes(ask) : NO);
   }
 
@@ -42,6 +47,14 @@ export class Answers {
     return at !== undefined && this.collie.chats.readAt < at + HEARD_MS && !this.collie.asks.of(session);
   }
 
+  /** What became of the last question, if the chat asks the next one right after it. */
+  saysNext(session: string | undefined): string | undefined {
+    const open = this.collie.asks.of(session);
+    const last = session === undefined ? undefined : this.last.get(session);
+    if (!open || last?.decision.behavior !== "allow" || open.at - last.at > NEXT_MS) return undefined;
+    return last.decision.updatedInput ? "Answered." : "Allowed.";
+  }
+
   /** The same for the chat with this name, when someone clicks. `object` is what they saw. */
   async replyTo(session: string, object: string, isYes: boolean): Promise<void> {
     const open = this.collie.asks.of(session);
@@ -49,13 +62,13 @@ export class Answers {
     await this.reply(open.ask, isYes);
   }
 
-  /** Lets the person choose an answer, one question after the other. False if they would rather go to the chat. */
-  async choose(session: string, title: string): Promise<boolean> {
+  /** Lets the person choose an answer, one question after the other. False if they would rather go to the chat, which only `canGo` offers. */
+  async choose(session: string, title: string, canGo = true): Promise<boolean> {
     const open = this.collie.asks.of(session);
     if (!open || open.ask.kind !== "question" || !open.ask.questions.length) return false;
     const answers: Record<string, string> = {};
     for (const question of open.ask.questions) {
-      const answer = await askOne(question, title);
+      const answer = await askOne(question, title, canGo);
       if (answer === undefined) return true;
       if (answer === SHOW) return false;
       answers[question.question] = answer;
@@ -72,11 +85,11 @@ export class Answers {
 const SHOW = Symbol("show");
 
 /** Undefined if they changed their mind. */
-async function askOne({ question, choices, isMulti }: Question, title: string): Promise<string | typeof SHOW | undefined> {
+async function askOne({ question, choices, isMulti }: Question, title: string, canGo: boolean): Promise<string | typeof SHOW | undefined> {
   const show = "Go to the chat";
   const items = [
     ...choices.map(({ label, description }) => ({ label, detail: description })),
-    ...(isMulti ? [] : [{ label: "", kind: vscode.QuickPickItemKind.Separator }, { label: OTHER }, { label: show }]),
+    ...(isMulti ? [] : [{ label: "", kind: vscode.QuickPickItemKind.Separator }, { label: OTHER }, ...(canGo ? [{ label: show }] : [])]),
   ];
   const options = { title, placeHolder: question, ignoreFocusOut: true };
   const picked = isMulti ? await vscode.window.showQuickPick(items, { ...options, canPickMany: true as const }) : await vscode.window.showQuickPick(items, options);

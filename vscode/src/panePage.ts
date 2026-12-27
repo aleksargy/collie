@@ -3,6 +3,7 @@
 import { accentOf } from "./accent.ts";
 import { turnsOf } from "./inbox.ts";
 import { box, openBox, updateBox } from "./page/box.ts";
+import { logo } from "./page/icons.ts";
 import { focusFirst, inboxPage, onInboxKey } from "./page/inbox.ts";
 import { lessonsPage } from "./page/lessons.ts";
 import { linesPage } from "./page/lines.ts";
@@ -47,7 +48,7 @@ state.draw = () => {
   document.body.dataset.theme = theme;
   colour();
   main.dataset.page = page;
-  nav.replaceChildren(...TABS.map((t) => tab(t, pane)));
+  nav.replaceChildren(...TABS.map((t) => tab(t, pane)), logo());
   main.replaceChildren(...PAGES[page](pane).filter((c): c is Node | string => Boolean(c)));
   foot.replaceChildren(...[planRow(pane, page)].filter((e) => e !== undefined));
   updateBox(pane);

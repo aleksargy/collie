@@ -29,6 +29,8 @@ export interface Ask {
   session: string;
   /** The one of its helpers that asks. */
   helper?: string;
+  /** What Claude Code calls what it wants to use, for example "Bash". */
+  tool: string;
   kind: "permission" | "question" | "plan";
   /** What it wants to do, for example "Run", and `npm test`. */
   verb: string;
@@ -54,7 +56,7 @@ export function askOf(session: string, tool: string, input: Record<string, unkno
   const file = nameOfFile(text("file_path") || text("notebook_path") || text("path"), root);
   const ask = (verb: string, object: string, isWhole = object !== ""): Ask => {
     const isShort = object.length <= LONGEST && !object.includes("\n");
-    return { session, kind: "permission", verb, object: isShort ? object : `${object.split("\n")[0]!.slice(0, LONGEST)}…`, isWhole: isWhole && isShort, questions: [], input };
+    return { session, tool, kind: "permission", verb, object: isShort ? object : `${object.split("\n")[0]!.slice(0, LONGEST)}…`, isWhole: isWhole && isShort, questions: [], input };
   };
   switch (tool) {
     case "Bash":
@@ -158,14 +160,16 @@ const SETTLED_MS = 3000;
 /** The chat's question, and what a yes or no to it does. */
 export interface Open {
   ask: Ask;
+  /** Since when it is the one that the person has to answer. */
+  at: number;
   answer: (decision: Decision) => Promise<void>;
 }
 
 export class Asks {
   /** By place, and there by the hook's process. The place is the container's id, or empty for this computer. */
   private readonly places = new Map<string, Map<string, Ask>>();
-  /** Those of chats that Collie runs itself, which need no hook. */
-  private readonly own = new Map<string, Open>();
+  /** Those of chats that Collie runs itself, which need no hook. Several helpers of a chat can ask at once: the first one counts. */
+  private readonly own = new Map<string, (Open & { id: string })[]>();
   private readonly containers = new Map<string, Container>();
   /** Those that have an answer, until their hooks have read it. */
   private readonly answered = new Set<string>();
@@ -239,12 +243,12 @@ export class Asks {
   /** What the chat asks now. When several of its helpers ask, the first. */
   of(session: string | undefined): Open | undefined {
     if (session === undefined) return undefined;
-    const own = this.own.get(session);
+    const [own] = this.own.get(session) ?? [];
     if (own) return own;
     const first = this.open().find((o) => o.ask.session === session);
     if (!first) return undefined;
     const { place, id, ask } = first;
-    return { ask, answer: (decision) => this.reply(place, id, JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision } })) };
+    return { ask, at: this.since.get(ask) ?? 0, answer: (decision) => this.reply(place, id, JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision } })) };
   }
 
   private async reply(place: string, id: string, answer: string): Promise<void> {
@@ -253,9 +257,17 @@ export class Asks {
     await run(place ? this.containers.get(place) : undefined, ANSWER, [id], answer);
   }
 
-  /** For a chat that Collie runs itself. Undefined takes the question back. */
-  set(session: string, open: Open | undefined): void {
-    if (open) this.own.set(session, open);
+  /** For a chat that Collie runs itself. `id` is what Claude Code calls the question. */
+  add(session: string, id: string, { ask, answer }: Omit<Open, "at">): void {
+    this.own.set(session, [...(this.own.get(session) ?? []), { id, ask, answer, at: Date.now() }]);
+  }
+
+  /** The question is answered or taken back, or without `id` all of them. */
+  remove(session: string, id?: string): void {
+    const [first, ...others] = this.own.get(session) ?? [];
+    const rest = id === undefined || !first ? [] : [first, ...others].filter((o) => o.id !== id);
+    if (rest[0] && rest[0] !== first) rest[0] = { ...rest[0], at: Date.now() };
+    if (rest.length) this.own.set(session, rest);
     else this.own.delete(session);
   }
 }

@@ -30,3 +30,19 @@ th, td { padding: 3px 10px; border: 1px solid var(--line); text-align: left; ver
 blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--quiet); }
 .quiet { margin: 4px 0 0; color: var(--quiet); }
 footer { padding-top: 10px; }
+footer button { margin-left: 10px; color: var(--text); }
+
+/* What the chat asks. Nothing in it scrolls by itself: what is out of sight there would be easy to miss. */
+.asks { margin-top: 14px; padding: 14px 0 6px; border-top: 1px solid var(--line); outline: none; }
+.asks h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.asks h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+.next { margin: 0 0 8px; color: var(--green); }
+.icon { width: 14px; height: 14px; margin-right: 5px; fill: currentColor; vertical-align: -2px; }
+.part { margin-top: 10px; }
+.part > pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.part .in { color: var(--green); }
+.part .out { color: var(--red); }
+.part.plan { padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; }
+.part.plan pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.buttons .quiet { margin-left: 4px; }

@@ -158,8 +158,8 @@ export function wordsIn(message: unknown): string {
   // Editors put context in tags before the person's own words. Commands like /clear are in tags too.
   const own = texts.find((t) => !WRAPPED.test(t));
   if (own) return own;
-  // A program that passes on what someone said elsewhere can put all of it in tags.
-  const passedOn = texts.find((t) => !/^<(ide|system|command|local-command)[-_]/.test(t)) ?? "";
+  // A program that passes on what someone said elsewhere can put all of it in tags. But so does Claude Code when a helper is done.
+  const passedOn = texts.find((t) => !/^<(ide|system|command|local-command|task)[-_]/.test(t)) ?? "";
   return passedOn.replace(ATTACHED, "").replace(/<((?:ide|system)[-_][\w-]*)\b[^]*?<\/\1>/gi, "").replace(/<\/?[a-z][^<>]*>/gi, "").replace(/\s*\n\s*/g, "\n").trim();
 }
 

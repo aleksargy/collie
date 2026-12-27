@@ -30,6 +30,27 @@ export function svg(tag: string, props: Record<string, string | number>, ...chil
 export const icon = (name: keyof typeof PATHS, look = "") =>
   svg("svg", { class: `icon ${look}`, viewBox: "0 0 16 16", "aria-hidden": "true" }, svg("path", { d: PATHS[name] }));
 
+/** Collie's own sign, the same as media/logo.svg. */
+export const logo = () =>
+  svg(
+    "svg",
+    { class: "logo", viewBox: "0 0 512 512", "aria-hidden": "true" },
+    svg("clipPath", { id: "tile" }, svg("rect", { width: 512, height: 512, rx: 116 })),
+    svg(
+      "g",
+      { "clip-path": "url(#tile)" },
+      svg("rect", { width: 512, height: 512, fill: "#5b6b86" }),
+      svg("path", { fill: "#fbf7ee", d: "M224-4h64c0 116 12 180 52 240 52 70 74 144 64 280H108c-10-136 12-210 64-280 40-60 52-124 52-240Z" }),
+    ),
+    svg(
+      "g",
+      { fill: "#17191e" },
+      svg("circle", { cx: 118, cy: 208, r: 32 }),
+      svg("circle", { cx: 394, cy: 208, r: 32 }),
+      svg("path", { stroke: "#17191e", "stroke-width": 55.8, "stroke-linejoin": "round", d: "M201.9 331.9h108.2L256 394.1Z" }),
+    ),
+  );
+
 /** `background`: Claude has answered, and goes on once something in the background is done. */
 export type State = "needs" | "working" | "background" | "finished" | "failed" | "quiet";
 

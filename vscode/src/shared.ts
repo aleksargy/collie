@@ -271,7 +271,7 @@ export function speaker(windows: Win[]): Win | undefined {
   return byPid.find((w) => w.focused) ?? byPid[0];
 }
 
-function isAlive(pid: number): boolean {
+export function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;

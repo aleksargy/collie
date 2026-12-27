@@ -129,6 +129,7 @@ test("a chat without a title is called by what was asked", () => {
   const titled = (text: string) => titleIn(write(at("asked.jsonl"), entry([{ type: "text", text }])));
   assert.equal(titled(`@"/tmp/a b.png" <system-note>Hidden</system-note>\n<chat from="phone">\n <message id="1">Tidy up\nplease</message></chat>`), "Tidy up");
   assert.equal(titled("<command-name>/clear</command-name>"), "");
+  assert.equal(titled("<task-notification>\n<task-id>a1</task-id>\n<summary>A helper is done</summary>\n</task-notification>"), "", "Claude Code says that, not the person");
   assert.equal(titled("<ide_opened_file>x</ide_opened_file>"), "");
 });
 

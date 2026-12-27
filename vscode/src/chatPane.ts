@@ -98,8 +98,8 @@ export class ChatPane {
       const move = shared.moveOf(session);
       if (move?.into && move.at >= (lastWordIn(chats.fileOf(root, session)) ?? 0)) continue;
       const [key, entry] = entryOf(session);
-      // A chat that runs somewhere else can't be here too.
-      if (entry && !(await isHere(session))) continue;
+      // A chat that runs somewhere else can't be here too, and neither can one that Collie runs.
+      if (runs.isAtWork(session) || (entry && !(await isHere(session)))) continue;
       await this.open(root, session, key);
       return;
     }
@@ -144,6 +144,7 @@ export class ChatPane {
   private isNow(root: string | undefined, session?: string, key?: string): void {
     this.root = root;
     this.session = session;
+    this.collie.reading.leave(session); // it is here now
     this.hasStopped = false;
     this.hasBegun = session !== undefined;
     this.onShow = { at: Date.now(), ...(key === undefined ? {} : { key }) };

@@ -5,17 +5,14 @@ import { turnsOf } from "../inbox.ts";
 import type { Chat, Pane, PointLine } from "../pane.ts";
 import { REASONS, summed, type Proof, type Reason } from "../proof.ts";
 import { icon, ring } from "./icons.ts";
-import { aboutChat, action, answersTo, button, chatItems, clashRow, code, diff, el, focus, folder, lookOf, onRightClick, pips, plural, span, type Child } from "./parts.ts";
+import { aboutChat, action, answersTo, button, chatItems, clashRow, code, diff, el, focus, folder, lookOf, nextOf, onRightClick, pips, plural, span, type Child } from "./parts.ts";
 import { fold, isUnfolded, keep, send, state } from "./state.ts";
-
-/** Quiet chats are for looking back, and nobody looks back further than this here. */
-const MOST_QUIET = 20;
 
 /** More of them than this are behind one more click. */
 const MOST_POINTS = 4;
 
 export function inboxPage(pane: Pane): Child[] {
-  const { waiting, ready, working, quiet } = turnsOf(pane);
+  const { waiting, ready, working } = turnsOf(pane);
   const clashes = pane.sections.flatMap((s) => s.projects).flatMap(({ root, clashes: all }) => all.map((c) => ({ root, ...c })));
   const isInClash = (c: Chat) => clashes.some((x) => x.root === c.root && x.chats.includes(c.name));
   const { news, last } = pane.months;
@@ -28,7 +25,6 @@ export function inboxPage(pane: Pane): Child[] {
     ...clashes.map((c) => clashRow(c.root, c, "row")),
     ...part("Found, but never settled", [...pane.points.slice(0, MOST_POINTS).map(pointRow), ...rest(pane.points.slice(MOST_POINTS))], pane.points.length),
     ...(pane.left.length ? folder("left", "Left on purpose", String(pane.left.length), () => pane.left.map(leftRow), "label") : []),
-    ...(quiet.length ? folder("quiet", "Quiet", String(quiet.length), () => quiet.slice(0, MOST_QUIET).map((c) => small(c)), "label") : []),
   ];
 }
 
@@ -49,7 +45,7 @@ function waitingCard(chat: Chat): HTMLElement {
   const answers = answersTo(chat, "item", true);
   const canOpen = ask && (ask.kind === "question" || (ask.kind === "permission" && ask.isWhole));
   const open = canOpen && action(`item:open:${name}`, "Open", () => send({ do: "open", root, name }), "", "O");
-  return card(chat, [el("b", {}, project), " ", ...what], el("div", { class: "actions" }, ...answers, open));
+  return card(chat, [...(ask ? nextOf(ask) : []), el("b", {}, project), " ", ...what], el("div", { class: "actions" }, ...answers, open));
 }
 
 function readyCard(chat: Chat): HTMLElement {
@@ -129,8 +125,8 @@ function leftRow({ id, root, kind, text, source, place, why }: PointLine): HTMLE
 }
 
 function small(chat: Chat, isInClash = false): HTMLElement {
-  const { root, name, title, state: how, project, step, isFromToday } = chat;
-  const e = button(`small:${name}`, `row chat ${how}${isFromToday ? " today" : ""}`, () => send({ do: "open", root, name }), ring(lookOf(chat)), span("what", title), span("project-name", project), pips(step), isInClash && icon("warning", "warns"));
+  const { root, name, title, state: how, project, step } = chat;
+  const e = button(`small:${name}`, `row chat ${how}`, () => send({ do: "open", root, name }), ring(lookOf(chat)), span("what", title), span("project-name", project), pips(step), isInClash && icon("warning", "warns"));
   e.title = aboutChat(chat);
   return onRightClick(e, ...chatItems(chat));
 }

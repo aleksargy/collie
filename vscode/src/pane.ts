@@ -44,7 +44,10 @@ export interface Chat {
   /** Claude has answered, and goes on once these are done: what still runs in the background. */
   waitsFor?: string[];
   /** What Collie can answer for the person. */
-  ask?: Pick<Ask, "kind" | "verb" | "object" | "isWhole">;
+  ask?: Pick<Ask, "kind" | "verb" | "object" | "isWhole"> & {
+    /** What became of the question before, if this one came right after it. */
+    next?: string;
+  };
   /** What it changed. */
   done?: Done;
   /** What a fresh chat found: how many notes, and whether the chat has them. */
@@ -234,6 +237,8 @@ export type Order =
 /** What Collie knows of a chat besides what is in its row. */
 export interface About {
   ask?: Ask | undefined;
+  /** What became of the question before that, if it was only a moment ago. */
+  next?: string | undefined;
   handoff?: Handoff | undefined;
   done?: Done | undefined;
   findings?: Findings | undefined;
@@ -363,7 +368,7 @@ function chatOf(facts: Facts, r: Row): Chat {
     ...(isAtWork && handoff?.now !== "review" && handoff?.now !== "fix" ? { isReviewPlanned: handoff?.now === "build" } : {}),
     ...(about.canStop ? { canStop: true } : {}),
     ...(step === undefined ? {} : { step }),
-    ...(r.bucket === "needs" && ask ? { ask: { kind: ask.kind, verb: ask.verb, object: ask.object, isWhole: ask.isWhole } } : {}),
+    ...(r.bucket === "needs" && ask ? { ask: { kind: ask.kind, verb: ask.verb, object: ask.object, isWhole: ask.isWhole, ...(about.next ? { next: about.next } : {}) } } : {}),
     ...(done ? { done } : {}),
     ...(r.bucket === "finished" && findings ? { proofs: findings.proofs, says: findings.says, missing: findings.missing.length } : {}),
     ...(reviewed && handoff!.now !== "review" ? { review: { notes: reviewed.notes ?? 0, isHandedOver: !handoff!.notes } } : {}),

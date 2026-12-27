@@ -1,0 +1,9 @@
+/* The buttons in the tabs in the middle of the window. The colours are in themes.css. */
+
+button { height: 26px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 5px; background: none; color: inherit; font: inherit; font-size: 12.5px; line-height: 24px; cursor: pointer; }
+button:hover { background: var(--hover); }
+button.link { height: auto; padding: 0; border: 0; color: var(--link); font-size: inherit; line-height: inherit; }
+button.link:hover { background: none; text-decoration: underline; }
+button.first { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 500; }
+button.first:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 2px; }

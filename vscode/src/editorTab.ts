@@ -2,7 +2,7 @@
 
 import * as vscode from "vscode";
 import type { Theme } from "./themes.ts";
-import { foldersOf, pageHtml } from "./webPage.ts";
+import { foldersOf, logoOf, pageHtml } from "./webPage.ts";
 
 /** What the tab shows. */
 export interface TabDrawing<Page> {
@@ -54,9 +54,10 @@ export class EditorTab<Page extends { title: string }, Do> implements vscode.Dis
   private open(): vscode.WebviewPanel {
     const { extension, name, title, drawing, click } = this.about;
     const tab = vscode.window.createWebviewPanel(`collie.${name}`, title, vscode.ViewColumn.One, { enableScripts: true, enableFindWidget: true, retainContextWhenHidden: true, localResourceRoots: foldersOf(extension) });
+    tab.iconPath = logoOf(extension);
     tab.webview.onDidReceiveMessage((what: Do | "ready") => (what === "ready" ? this.draw() : click(what as Do)));
     tab.onDidDispose(() => (this.tab = undefined));
-    tab.webview.html = pageHtml(tab.webview, extension, name, drawing().theme, ["tab", name]);
+    tab.webview.html = pageHtml(tab.webview, extension, name, drawing().theme, ["buttons", "tab", name]);
     return tab;
   }
 }

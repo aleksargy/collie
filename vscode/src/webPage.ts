@@ -5,6 +5,9 @@ import type { Theme } from "./themes.ts";
 
 export const foldersOf = (extension: vscode.Uri) => ["media", "dist"].map((dir) => vscode.Uri.joinPath(extension, dir)) as [vscode.Uri, vscode.Uri];
 
+/** Collie's logo, for the tabs with these pages. */
+export const logoOf = (extension: vscode.Uri) => vscode.Uri.joinPath(foldersOf(extension)[0], "logo.svg");
+
 /** `name` is that of its script in dist/, and `styles` are in media/. Whatever is shown in it, nothing else can load or run, and nothing can go out. */
 export function pageHtml(webview: vscode.Webview, extension: vscode.Uri, name: string, theme: Theme, styles = [name]): string {
   const [media, dist] = foldersOf(extension);

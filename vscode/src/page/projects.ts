@@ -107,10 +107,12 @@ function chatRows(chat: Chat, isArchived?: boolean): HTMLElement[] {
   const row = button(`chat:${name}`, `row chat ${how}${isFromToday ? " today" : ""}`, () => send({ do: "open", root, name }), ring(lookOf(chat)), span("what", title), span("step", step === undefined && waitsFor ? plural(waitsFor.length, "task") : pips(step)), span("ago", ago));
   row.title = aboutChat(chat);
   if (isOnShow) row.setAttribute("aria-current", "true");
-  const under = (text: Child[], buttons: Child[]) => el("div", { class: "row asked" }, span("what", ...text), ...buttons);
+  const under = (text: Child[], buttons: Child[], look = "") => el("div", { class: `row asked${look}` }, span("what", ...text), ...buttons);
+  // Nobody can say yes to it here anyway, so this only has to say what it is about.
+  const isCut = chat.ask?.kind === "permission" && !chat.ask.isWhole;
   return [
     onRightClick(row, ...chatItems(chat, isArchived)),
-    ...(how === "needs" ? [under(questionOf(chat), answersTo(chat, "row"))] : []),
+    ...(how === "needs" ? [under(questionOf(chat), answersTo(chat, "row"), isCut ? " cut" : "")] : []),
     ...(how === "finished" && review && !review.isHandedOver ? [under([`${plural(review.notes, "note")} from the review`], [action(`row:fix:${name}`, "Fix", () => send({ do: "handOver", root, name }), "asks")])] : []),
   ];
 }

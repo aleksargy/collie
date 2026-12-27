@@ -45,6 +45,13 @@ export function folder(id: string, name: string, count: string, inside: () => Ch
 /** What it wants, in the words of a line under its title. */
 export function questionOf({ ask, doing }: Chat): Child[] {
   if (!ask) return [doing];
+  return [...nextOf(ask), ...wordsOf(ask)];
+}
+
+/** Without that, the second of two questions looks as if the answer to the first one was lost. */
+export const nextOf = ({ next }: NonNullable<Chat["ask"]>): Child[] => (next ? [span("next", icon("check"), `${next} Next:`), " "] : []);
+
+function wordsOf(ask: NonNullable<Chat["ask"]>): Child[] {
   if (ask.kind === "question") return [`“${ask.object}”`];
   if (ask.kind === "plan") return ["Has a plan for you to read"];
   return [`${ask.verb} `, code(ask.object), "?"];

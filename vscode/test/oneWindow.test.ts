@@ -180,6 +180,31 @@ test("in all other windows nothing changes", unix, () => {
   assert.deepEqual(start(api, "--resume", "x", `--add-dir=${shop}`), [api, "[--resume]", "[x]", `[--add-dir=${shop}]`]);
 });
 
+test("a chat that Collie runs doesn't open a second time, in no window", unix, () => {
+  const { shop, api, one, start, addChat, claude } = setting("running");
+  one.write(shop, false);
+  one.show(shop);
+  addChat(shop, "own");
+  one.begins("own", process.pid);
+  for (const cwd of [one.home, api]) {
+    for (const args of [["--resume=own"], ["--verbose", "--resume", "own"]]) {
+      const { status, stderr, stdout } = spawnSync(one.program, [claude, ...args], { cwd, encoding: "utf8" });
+      assert.deepEqual([status, stdout], [1, ""]);
+      assert.match(stderr, /^Collie is running this chat right now/);
+    }
+  }
+  assert.deepEqual(start(one.home, "--resume=other"), [shop, "[--resume=other]"]);
+  one.ends("own");
+  assert.deepEqual(start(one.home, "--resume=own"), [shop, "[--resume=own]"]);
+
+  // VS Code crashed, and Claude with it.
+  const { pid } = spawnSync("true");
+  one.begins("own", pid);
+  assert.deepEqual(start(one.home, "--resume=own"), [shop, "[--resume=own]"]);
+  one.prepare();
+  assert.deepEqual(fs.readdirSync(path.join(one.dir, "running")), []);
+});
+
 test("Claude Code finds the old chats of the project on show", unix, () => {
   const { shop, api, config, one, addChat } = setting("history");
   // From a time before Collie's program was in place.

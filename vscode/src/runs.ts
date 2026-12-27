@@ -14,6 +14,10 @@ import { SharedMap } from "./sharedMap.ts";
 import { titleFrom } from "./typed.ts";
 import { parse } from "./transcripts.ts";
 
+/** Once Claude has answered and its last helper is done, it says one more thing. If that doesn't come, this is how long to wait. */
+const LAST_WORD_MS = 30_000;
+/** What Claude Code calls what runs in the background and works by itself. */
+const HELPERS = ["local_agent", "local_workflow"];
 /** So long it has to stop by itself. */
 const STOP_MS = 5000;
 const KEEP_MS = 60 * 24 * 60 * 60_000;
@@ -73,15 +77,34 @@ export const readerArgs = (schema: string) => [
 /** Claude Code keeps a copy of each file before it changes it. It has to be asked to when no person is there. */
 const COPIES = { CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING: "true" };
 
+/** One whose program is there. */
+interface Live {
+  child: ChildProcess;
+  statusAt: number;
+  isStopped?: boolean;
+  /** Claude has answered. Its helpers can still be at work, and ask something. */
+  hasAnswered?: boolean;
+  /** How many helpers are at work. */
+  helpers: number;
+}
+
+/** Who has to know which chats Collie runs right now. `pid` is their program. */
+export interface Keeper {
+  begins(session: string, pid: number): void;
+  ends(session: string): void;
+}
+
 export class Runs {
   private readonly asks: Asks;
+  private readonly keeper: Keeper;
   private readonly onChange: () => void;
   private readonly saved: SharedMap<Run>;
-  private readonly live = new Map<string, { child: ChildProcess; statusAt: number; isStopped?: boolean }>();
+  private readonly live = new Map<string, Live>();
 
   /** `file` holds the list while VS Code is closed. */
-  constructor(file: string, asks: Asks, onChange: () => void) {
+  constructor(file: string, asks: Asks, keeper: Keeper, onChange: () => void) {
     this.asks = asks;
+    this.keeper = keeper;
     this.onChange = onChange;
     this.saved = new SharedMap(file, ({ startedAt }, now) => now - startedAt > KEEP_MS);
   }
@@ -116,12 +139,14 @@ export class Runs {
     // Without a name, Claude Code would call the chat by whatever was said last in it.
     const which = chat ? [`--resume=${id}`] : [`--session-id=${id}`, `--name=${title}`];
     const child = spawn(program, [...before, ...ALWAYS, ...args, ...which], { cwd: root, env: { ...childEnv(), ...COPIES, ...env }, stdio: ["pipe", "pipe", "pipe"] });
-    this.live.set(id, { child, statusAt: Date.now() });
+    this.live.set(id, { child, statusAt: Date.now(), helpers: 0 });
+    if (child.pid !== undefined) this.keeper.begins(id, child.pid);
     this.saved.set(id, { root, text: title, startedAt: Date.now(), ...(container ? { container } : {}), ...(reviews === undefined ? {} : { reviews }) });
     const ended = this.follow(id, child, root).then((end): End => {
       const { isStopped } = this.live.get(id) ?? {};
       this.live.delete(id);
-      this.asks.set(id, undefined);
+      this.keeper.ends(id);
+      this.asks.remove(id);
       const run = this.saved.get(id);
       if (run) this.saved.set(id, { ...run, endedAt: Date.now() });
       this.onChange();
@@ -141,7 +166,11 @@ export class Runs {
     child.stdout!.setEncoding("utf8").on("data", (part: string) => {
       const lines = (rest += part).split("\n");
       rest = lines.pop()!;
-      for (const line of lines) end = this.hear(id, child, root, parse(line)) ?? end;
+      for (const line of lines) {
+        const now = this.hear(id, child, root, parse(line));
+        // What it says about its helpers comes after the answer that was asked for.
+        if (now) end = { ...now, ...(now.answer === undefined && end?.answer !== undefined ? { answer: end.answer } : {}) };
+      }
     });
     return new Promise((resolve) => {
       const done = (problem: string) => resolve(end ?? { isOk: false, text: "", problem });
@@ -152,26 +181,35 @@ export class Runs {
 
   /** Returns how it went, once Claude is done. */
   private hear(id: string, child: ChildProcess, root: string, said: Record<string, unknown>): End | undefined {
-    const { type, request_id, request, result, is_error, structured_output, modelUsage } = said;
+    const { type, subtype: about, request_id, request, result, is_error, structured_output, modelUsage, tasks } = said;
+    const live = this.live.get(id);
     if (type === "control_request") {
-      const { subtype, tool_name, input = {}, permission_suggestions } = request as { subtype?: string; tool_name?: string; input?: Record<string, unknown>; permission_suggestions?: unknown };
+      const { subtype, tool_name, input = {}, permission_suggestions, agent_id } = request as { subtype?: string; tool_name?: string; input?: Record<string, unknown>; permission_suggestions?: unknown; agent_id?: unknown };
+      const name = String(request_id);
       const reply = (response: object) => child.stdin!.write(`${JSON.stringify({ type: "control_response", response: { request_id, ...response } })}\n`);
       if (subtype !== "can_use_tool") return void reply({ subtype: "error", error: "Collie doesn't know this." });
       const answer = async (decision: Decision) => {
-        this.asks.set(id, undefined);
+        this.asks.remove(id, name);
         reply({ subtype: "success", response: decision.behavior === "allow" ? { updatedInput: input, ...decision } : decision });
         this.moved(id);
       };
       const rules = rulesIn(permission_suggestions);
-      this.asks.set(id, { ask: { ...askOf(id, String(tool_name), input, root), ...(rules.length ? { rules } : {}) }, answer });
+      this.asks.add(id, name, { ask: { ...askOf(id, String(tool_name), input, root), ...(rules.length ? { rules } : {}), ...(typeof agent_id === "string" ? { helper: agent_id } : {}) }, answer });
       this.moved(id);
     }
     if (type === "control_cancel_request") {
-      this.asks.set(id, undefined);
+      this.asks.remove(id, String(request_id));
       this.moved(id);
     }
+    if (about === "background_tasks_changed" && live) {
+      // Only these can still ask something. A command can also be a server, which never ends.
+      live.helpers = Array.isArray(tasks) ? (tasks as Record<string, unknown>[]).filter((t) => HELPERS.includes(String(t?.task_type))).length : 0;
+      if (live.hasAnswered && !live.helpers) setTimeout(() => !live.helpers && child.stdin!.end(), LAST_WORD_MS).unref();
+    }
     if (type !== "result") return undefined;
-    child.stdin!.end(); // that is how it knows that nothing else will come
+    if (live) live.hasAnswered = true;
+    // That is how it knows that nothing else will come. A helper that asks for permission after that would be told no.
+    if (!live?.helpers || live.isStopped) child.stdin!.end();
     const text = typeof result === "string" ? result : "";
     const spent = spentIn(modelUsage);
     return { isOk: !is_error, text, ...(structured_output === undefined ? {} : { answer: structured_output }), ...(is_error ? { problem: text } : {}), ...(spent ? { spent } : {}) };
@@ -189,6 +227,8 @@ export class Runs {
     if (!live) return;
     live.isStopped = true;
     live.child.stdin!.write(`${JSON.stringify({ type: "control_request", request_id: "collie-stop", request: { subtype: "interrupt" } })}\n`);
+    // It has nothing to say to that when only its helpers are at work.
+    if (live.hasAnswered) live.child.stdin!.end();
     setTimeout(() => live.child.kill(), STOP_MS).unref();
   }
 }
