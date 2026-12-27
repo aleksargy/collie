@@ -147,6 +147,8 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
       return settings.setCalm(click.value === true);
     case "systemNotifications":
       return settings.setSystemNotifications(click.value === true);
+    case "playsSound":
+      return settings.setPlaysSound(click.value === true);
     case "testNotification":
       return notifications.test();
     case "chooseProjects":

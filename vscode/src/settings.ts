@@ -149,6 +149,15 @@ export class Settings {
     return this.set("systemNotifications", on);
   }
 
+  /** Whether there is a sound when a chat needs the person or has failed. */
+  get playsSound(): boolean {
+    return this.all.get("sound", true);
+  }
+
+  setPlaysSound(on: boolean): Promise<void> {
+    return this.set("sound", on);
+  }
+
   /** What the person chose for this project, or else for all of them. */
   notifyOf(root: string): Notify {
     return readNotify(this.notifications[root], this.notifyForAll);

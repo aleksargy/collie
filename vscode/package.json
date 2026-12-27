@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "All your projects and their Claude Code chats in one window: start a chat in any of them, answer what they ask, and see what they changed and how many tokens that took.",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -319,7 +319,13 @@
           "type": "boolean",
           "default": true,
           "scope": "application",
-          "description": "Also show a macOS notification while you are in another app. A click on it goes to the chat."
+          "description": "On a Mac, tell you with a macOS notification, also while VS Code is in front. A click on it goes to the chat. Without this, and on other computers, VS Code tells you in the corner of its window."
+        },
+        "collie.sound": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "On a Mac, play a sound when a chat needs you or stops with an error. There is none when a chat finishes."
         },
         "collie.refreshSeconds": {
           "type": "number",

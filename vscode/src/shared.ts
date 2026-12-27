@@ -50,6 +50,8 @@ const ARCHIVE = "hidden";
 const OUT = " out";
 /** Of so many chats, Collie remembers that a Mac notification was about them. */
 const MOST_NOTIFIED = 20;
+/** For so long after a notification has come, a click is about that one. macOS takes it out of sight by then. */
+const IN_SIGHT_MS = 8_000;
 
 export class Shared {
   readonly dir: string;
@@ -215,17 +217,24 @@ export class Shared {
     return path.join(this.inbox, "clicked");
   }
 
-  /** Which chats the last Mac notifications were about, the newest one at the end. */
-  notified(key: string): void {
-    const others = this.lastNotified().filter((k) => k !== key);
-    fs.writeFileSync(path.join(this.dir, "notified"), [...others, key].slice(-MOST_NOTIFIED).join("\n"));
+  /** Notes which chats the last Mac notifications were about, the newest one at the end. */
+  notified(key: string, at: number): void {
+    const others = this.lastNotified().filter((n) => n.key !== key);
+    fs.writeFileSync(path.join(this.dir, "notified"), [...others, { key, at }].slice(-MOST_NOTIFIED).map((n) => `${n.at} ${n.key}`).join("\n"));
   }
 
-  private lastNotified(): string[] {
-    return (read(path.join(this.dir, "notified")) ?? "").split("\n").filter(Boolean);
+  private lastNotified(): { key: string; at: number }[] {
+    const lines = (read(path.join(this.dir, "notified")) ?? "").split("\n").filter(Boolean);
+    return lines.map((l) => {
+      const [, at, key] = /^(\d+) (.+)$/.exec(l) ?? [, 0, l]; // up to 0.22.0 without a time
+      return { key: key!, at: Number(at) };
+    });
   }
 
-  /** Someone just clicked a notification: that of one of these chats. Only the first window to ask gets it. */
+  /**
+   * Someone just clicked a notification: that of one of these chats. If one had only just come, it is that one. Only
+   * the first window to ask gets it.
+   */
   takeClick(now: number): string[] | undefined {
     const at = fs.statSync(this.clicked, { throwIfNoEntry: false })?.mtimeMs;
     if (at === undefined) return undefined;
@@ -234,7 +243,10 @@ export class Shared {
     } catch {
       return undefined;
     }
-    return now - at < MESSAGE_KEEP_MS ? this.lastNotified() : undefined;
+    if (now - at >= MESSAGE_KEEP_MS) return undefined;
+    const all = this.lastNotified();
+    const inSight = all.filter((n) => at - n.at < IN_SIGHT_MS);
+    return (inSight.length ? inSight : all).map((n) => n.key);
   }
 
   tidy(now: number, entries: State["entries"]): void {

@@ -464,6 +464,7 @@ class Collie implements vscode.Disposable, Parts {
       ...(problem ? { problem } : {}),
       pane: paneOf({
         aboutOf: (session, key) => this.aboutOf(session, key),
+        lookedAt: chats.lookedAt,
         overlaps: this.work.overlaps,
         plan: this.meter.plan(),
         asksPlan: settings.asksPlan,
@@ -498,6 +499,7 @@ class Collie implements vscode.Disposable, Parts {
         // One that has finished stays while it is open for reading.
         elsewhere: chats.elsewhere.filter((r) => r.bucket !== "quiet" || r.key === this.reading.key),
         systemNotifications: settings.systemNotifications,
+        playsSound: settings.playsSound,
         isMac: process.platform === "darwin",
         panes: this.shared.panes,
         isCalm: settings.isCalm,

@@ -46,10 +46,13 @@ export class Chats {
   private readonly tasks: Tasks;
   /** Commands that go on for ever, as the person has said. */
   private readonly endless: SharedMap<{ at: number }>;
+  /** When the person last opened a chat from one of Collie's lists. By name, as in `nameOf`. */
+  private readonly looks: SharedMap<{ at: number }>;
 
   constructor(collie: Chats["collie"]) {
     this.collie = collie;
     this.endless = new SharedMap(path.join(collie.shared.dir, "endless.json"), ({ at }, now) => now - at > DAY_MS);
+    this.looks = new SharedMap(path.join(collie.shared.dir, "looks.json"), ({ at }, now) => now - at > DAY_MS);
     this.tasks = new Tasks((id) => this.endless.get(id) !== undefined);
   }
 
@@ -193,6 +196,16 @@ export class Chats {
   see(rows: Row[]): void {
     for (const r of rows) this.collie.shared.markSeen(r.key, Date.now());
     this.collie.redraw();
+  }
+
+  lookAt(name: string): void {
+    this.looks.set(name, { at: Date.now() });
+  }
+
+  /** By name. Without those that were more than a day ago. */
+  get lookedAt(): (name: string) => number | undefined {
+    const all = this.looks.all; // reads the file only once for all of them
+    return (name) => all.get(name)?.at;
   }
 
   // The archive

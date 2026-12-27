@@ -99,6 +99,7 @@ kbd { display: inline-block; min-width: 17px; padding: 0 4px; border: 1px solid 
 .signs { display: flex; gap: 3px; }
 .chat, .project .asked, .project .clash, .project > .fold { padding-left: 27px; }
 .chat.quiet { color: var(--quiet); }
+.chat.today { color: var(--today); }
 .chat[aria-current] { background: var(--on-show); color: var(--text); }
 .asked { padding: 2px 14px 3px 47px !important; min-height: 26px; font-size: 12px; color: var(--quiet); }
 /* All of it, or nobody would know what they allow. */
@@ -227,6 +228,7 @@ stop { stop-color: var(--c); }
 .lines .sign.failed { fill: var(--red); }
 .lines .sign.quiet { fill: var(--faint); }
 .head.gone .title { color: var(--quiet); }
+.head.gone.today .title { color: var(--today); }
 .tick { fill: none; stroke: var(--base); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 path.bridge { fill: none; stroke: var(--yellow); stroke-width: 1.4; stroke-dasharray: 2 2; }
 path.bridge.full { fill: var(--yellow); stroke: var(--base); stroke-width: 2; stroke-dasharray: none; paint-order: stroke; }

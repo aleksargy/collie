@@ -82,7 +82,7 @@ function projectLines({ root, name, place, chats, history, clashes }: Project, g
 const toGraph = ({ state, step, past, bars }: Chat): GraphChat => ({ hasBar: Boolean(bars), look: state === "finished" ? "done" : state === "failed" ? "failed" : state, isAside: state === "working" && step === 2, past });
 
 function head(chat: Chat): HTMLElement {
-  const { root, name, title, state: how, ago, bars, doing, done, review } = chat;
+  const { root, name, title, state: how, ago, bars, doing, done, isFromToday, review } = chat;
   const at = { root, name };
   const waits = how === "finished" && review && !review.isHandedOver;
   const isGone = how === "quiet";
@@ -95,7 +95,7 @@ function head(chat: Chat): HTMLElement {
     : []; // prettier-ignore
   const e = el(
     "div",
-    { class: `head${isGone ? " gone" : ""}${bars ? " timed" : ""}` },
+    { class: `head${isGone ? " gone" : ""}${isFromToday ? " today" : ""}${bars ? " timed" : ""}` },
     el("div", { class: "top" }, button(`line:${name}`, "title what", () => send({ do: "open", ...at }), title), span("ago", ago)),
     el("div", { class: "about" }, span("what", ...about), ...buttons),
     bars && bar(bars),

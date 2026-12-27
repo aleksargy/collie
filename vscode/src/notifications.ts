@@ -1,11 +1,12 @@
-// Says when a chat needs the person, or has finished, unless they are looking at it.
+// Says when a chat needs the person, or has finished, unless they are looking at it. On a Mac, that is a notification of
+// the Mac, wherever they are. In the corner of VS Code it only says so where the Mac can't.
 
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { waitingText } from "./agents.ts";
 import { sentenceOf } from "./asks.ts";
 import type { EventKind } from "./ledger.ts";
-import { appOf, clickedOn, MacNotifier, showPlain } from "./macNotifier.ts";
+import { appOf, clickedOn, MacNotifier, NotAllowed, openSystemSettings, playSound, showPlain } from "./macNotifier.ts";
 import { inform, warn } from "./messages.ts";
 import type { Parts } from "./parts.ts";
 import type { Row } from "./rows.ts";
@@ -20,6 +21,8 @@ const MOST_LATE_MS = 30 * 60_000;
 export class Notifications {
   private readonly collie: Parts;
   private readonly mac: MacNotifier | undefined;
+  /** What a click on a notification about Collie's own work shows, by its key. */
+  private readonly shows = new Map<string, () => void>();
 
   /** `icon` is for Collie's own app on a Mac. */
   constructor(collie: Parts, icon: string) {
@@ -47,13 +50,13 @@ export class Notifications {
       log.info(`“${row.title}” (${row.key}): ${event.kind}${inFront || onShow ? ", but you are looking at it" : ""}`);
       if (inFront && row.bucket === "finished") chats.see([row]);
       // Which chat the side bar shows is partly a guess, so there the list still says that it finished.
-      else if (!inFront && !onShow) await this.say(row, event.kind, all.some((w) => w.focused));
+      else if (!inFront && !onShow) this.say(row, event.kind).catch((e) => this.collie.failed(e));
     }
-    if (settings.remindAfter) await this.remind(settings.remindAfter * 60_000, all.some((w) => w.focused));
+    if (settings.remindAfter) this.remind(settings.remindAfter * 60_000);
   }
 
   /** Once more, about a chat that has waited for so long without a look. */
-  private async remind(after: number, vscodeInFront: boolean): Promise<void> {
+  private remind(after: number): void {
     const { chatPane, chats, settings, shared } = this.collie;
     for (const row of chats.rows) {
       const { since } = row.entry;
@@ -63,41 +66,44 @@ export class Notifications {
       const late = Date.now() - since - after;
       // One that has waited since yesterday is no longer a reason to interrupt anyone.
       if (late < 0 || late > MOST_LATE_MS || row.key === chatPane.onShow.key) continue;
-      if (shared.claim(`${row.key}-again`, since)) await this.say(row, row.bucket === "needs" ? "needs" : row.entry.failed ? "failed" : "finished", vscodeInFront, ` ${lasting(Date.now() - since)} ago`);
+      if (!shared.claim(`${row.key}-again`, since)) continue;
+      const kind = row.bucket === "needs" ? "needs" : row.entry.failed ? "failed" : "finished";
+      this.say(row, kind, ` ${lasting(Date.now() - since)} ago`).catch((e) => this.collie.failed(e));
     }
   }
 
   /** A fresh chat has looked at its work. By now, that it finished is no longer news by itself. */
   async sayReviewed(row: Row): Promise<void> {
-    const { chatPane, settings, shared, windows } = this.collie;
+    const { chatPane, settings, shared } = this.collie;
     const isOnShow = vscode.window.state.focused && row.key === chatPane.onShow.key;
     if (settings.notifyOf(row.root) !== "all" || isOnShow) return;
     if (row.entry.event) shared.claim(row.key, row.entry.event.at); // or it would be said twice
-    await this.say(row, "finished", windows.all().some((w) => w.focused));
+    await this.say(row, "finished");
   }
 
   /** Collie itself is done with something. */
   async sayDone(title: string, text: string, show: () => void): Promise<void> {
+    this.shows.set(title, show);
+    if (await this.sayOnMac(title, title, text)) return;
     const go = "Show Me";
     void inform(`${title}: ${text}`, go).then((choice) => choice === go && show());
-    if (!this.collie.windows.all().some((w) => w.focused) && this.collie.settings.systemNotifications) await this.sayOnMac(title, text);
   }
 
-  /** `when` is for one that it says again. */
-  private async say(row: Row, kind: EventKind, vscodeInFront: boolean, when = ""): Promise<void> {
-    const { answers, asks, chats, navigation, settings, shared } = this.collie;
+  /** `when` is for one that it says again. On a Mac, it takes until the notification is there, so nobody waits for this. */
+  private async say(row: Row, kind: EventKind, when = ""): Promise<void> {
+    const { answers, asks, chats, handoffs, navigation } = this.collie;
     const ask = kind === "needs" ? asks.of(row.entry.agent.sessionId)?.ask : undefined;
     const now = { needs: ask ? sentenceOf(ask) : waitingText(row.entry.agent), finished: "has finished", failed: "stopped with an error" }[kind];
+    const why = kind === "failed" ? handoffs.problemOf(row.entry.agent.sessionId) : undefined;
     const what = !when ? now : kind === "needs" ? `still ${now}` : `${kind === "finished" ? "finished" : now}${when}, and you haven't looked at it`;
+    const text = why ? `${what}: ${why}` : what;
+    if (await this.sayOnMac(row.key, row.project, `${row.title} ${text}`, kind !== "finished")) return;
     const [allow, deny, show] = ["Allow", "Deny", "Show Me"];
-    void inform(`${row.project}: “${row.title}” ${what}.`, ...(ask?.isWhole ? [allow, deny] : []), show).then((choice) => {
+    void inform(`${row.project}: “${row.title}” ${text}${why ? "" : "."}`, ...(ask?.isWhole ? [allow, deny] : []), show).then((choice) => {
       if (choice === show) void navigation.open(chats.rows.find((r) => r.key === row.key) ?? row);
       // By now it can be another question.
       else if (choice && ask) void answers.reply(ask, choice === allow);
     });
-    if (vscodeInFront || !settings.systemNotifications) return;
-    shared.notified(row.key);
-    await this.sayOnMac(row.project, `${row.title} ${what}`);
   }
 
   /** Goes to the chat of the Mac notification that was just clicked, if there is one. */
@@ -105,31 +111,56 @@ export class Notifications {
     const { chats, navigation, setUp, shared } = this.collie;
     const notified = shared.takeClick(now);
     if (!notified) return;
+    const show = notified.length === 1 ? this.shows.get(notified[0]!) : undefined;
+    if (show) return show();
     const row = clickedOn(notified, chats.shown);
     // Whoever has something to say comes first there.
     await (row ? navigation.open(row) : setUp.showPane());
   }
 
-  /** False if it isn't from Collie's own app, so that a click on it doesn't lead back here. */
-  private async sayOnMac(title: string, text: string): Promise<boolean> {
+  /**
+   * `key` is what a click on it leads to. If it `isUrgent`, it can come with a sound. False if it doesn't show up under
+   * Collie's own name, so that VS Code has to say it.
+   */
+  private async sayOnMac(key: string, title: string, text: string, isUrgent = false): Promise<boolean> {
     if (process.platform !== "darwin") return false;
-    const { log } = this.collie;
-    try {
-      if (!this.mac) throw new Error("this VS Code isn't a Mac app");
-      await this.mac.show(title, text);
-      return true;
-    } catch (e) {
-      log.warn(`No notification from Collie's own app: ${(e as Error).message}`);
-      await showPlain(title, text).catch((e: Error) => log.warn(`No macOS notification: ${e.message}`));
-      return false;
+    const { log, settings, windows } = this.collie;
+    if (settings.systemNotifications) {
+      try {
+        await this.showOnMac(key, title, text, isUrgent);
+        return true;
+      } catch (e) {
+        log.warn(`No notification from Collie's own app: ${(e as Error).message}`);
+        // Whoever is in another app doesn't see what VS Code says. But a no to Collie isn't a yes to Script Editor.
+        const isUnseen = !(e instanceof NotAllowed) && !windows.all().some((w) => w.focused);
+        if (isUnseen) await showPlain(title, text).catch((e: Error) => log.warn(`No macOS notification: ${e.message}`));
+      }
     }
+    if (isUrgent && settings.playsSound) await playSound().catch((e: Error) => log.warn(`No sound: ${e.message}`));
+    return false;
+  }
+
+  private async showOnMac(key: string, title: string, text: string, isUrgent: boolean): Promise<void> {
+    if (!this.mac) throw new Error("this VS Code isn't a Mac app");
+    this.collie.shared.notified(key, Date.now());
+    await this.mac.show(key, title, text, isUrgent && this.collie.settings.playsSound);
   }
 
   async test(): Promise<void> {
-    if (await this.sayOnMac("Collie", "This is how it looks when a chat is done.")) return;
-    const go = "Show Log";
-    const text = "Collie couldn't send this notification itself, so it came from Script Editor, and a click on it doesn't lead back here. Collie's log says why.";
-    if ((await warn(text, go)) === go) this.collie.log.show();
+    try {
+      await this.showOnMac("test", "Collie", "This is how it looks when a chat needs you.", true);
+    } catch (e) {
+      this.collie.log.warn(`No notification from Collie's own app: ${(e as Error).message}`);
+      if (e instanceof NotAllowed) {
+        const go = "Open System Settings";
+        const text = "macOS doesn't show Collie's notifications, so VS Code tells you in this corner instead. You can allow them in System Settings, under Notifications and then Collie.";
+        if ((await warn(text, go)) === go) await openSystemSettings();
+        return;
+      }
+      const go = "Show Log";
+      const text = "Collie couldn't send a notification of the Mac, so VS Code tells you in this corner instead. Collie's log says why.";
+      if ((await warn(text, go)) === go) this.collie.log.show();
+    }
   }
 
   /** Is the person looking at this agent right now? */

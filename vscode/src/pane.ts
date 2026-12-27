@@ -16,7 +16,7 @@ import { placeOf, sayPoint, sourceOf, type Point, type PointKind } from "./point
 import type { Folder } from "./projectFolders.ts";
 import { projectOf } from "./projects.ts";
 import type { Proof, Reason } from "./proof.ts";
-import { ago, sortRows, type Row } from "./rows.ts";
+import { ago, midnight, sortRows, type Row } from "./rows.ts";
 import type { ShiftLine } from "./shiftLines.ts";
 import { stepOf, type Handoff, type Past } from "./steps.ts";
 import type { Theme } from "./themes.ts";
@@ -66,6 +66,8 @@ export interface Chat {
   canStop?: boolean;
   /** The one in Claude Code's chat on the right. */
   isOnShow?: boolean;
+  /** It is quiet, but the person had to do with it today. */
+  isFromToday?: boolean;
 }
 
 /** Something that was done, for the Lines tab. */
@@ -167,6 +169,7 @@ export interface Pane {
   /** Whether Claude has a part in them by itself. */
   writesMonth: boolean;
   systemNotifications: boolean;
+  playsSound: boolean;
   isMac: boolean;
   panes: Panes;
   isCalm: boolean;
@@ -212,7 +215,7 @@ export type Click =
   | { do: "theme"; value: Theme }
   | { do: "calm"; value: boolean }
   | { do: "size"; window: number; left: number }
-  | { do: "systemNotifications"; value: boolean };
+  | { do: "systemNotifications" | "playsSound"; value: boolean };
 
 /** What Collie tells the page. */
 export interface Drawing {
@@ -249,6 +252,8 @@ export interface Facts extends Omit<Pane, "sections" | "elsewhere" | "points" | 
   /** `key` is that of a row. An old chat has none. */
   aboutOf: (session: string | undefined, key?: string) => About;
   overlaps: Overlap[];
+  /** When the person last opened it. `name` is as in `nameOf`. */
+  lookedAt: (name: string) => number | undefined;
   rows: Row[];
   /** Those to show of projects that aren't listed. */
   elsewhere: Row[];
@@ -278,7 +283,7 @@ export function listedProjects(chosen: string[], groups: Groups): string[] {
 }
 
 export function paneOf(facts: Facts): Pane {
-  const { groups, chosen, archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, day, exam, findsLessons, hasLine, lessons, months, plan, reasons, reminds, shifts, writesMonth } = facts;
+  const { groups, chosen, archiveAfter, systemNotifications, playsSound, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, day, exam, findsLessons, hasLine, lessons, months, plan, reasons, reminds, shifts, writesMonth } = facts;
   const rows = sortRows([...facts.rows]);
   const roots = listedProjects(chosen, groups);
   const projects = roots.map((root) => projectFor(facts, rows, root)).sort((a, b) => a.name.localeCompare(b.name));
@@ -290,7 +295,7 @@ export function paneOf(facts: Facts): Pane {
     sections: sections.filter((s) => s.projects.length),
     elsewhere: sortRows([...facts.elsewhere]).map((r) => chatOf(facts, r)),
     points: pointsOf(facts.points, roots), left: pointsOf(facts.left, roots),
-    archiveAfter, systemNotifications, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasLine, plan, day, reasons, reminds, lessons, exam, findsLessons, shifts, months, writesMonth,
+    archiveAfter, systemNotifications, playsSound, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasLine, plan, day, reasons, reminds, lessons, exam, findsLessons, shifts, months, writesMonth,
   }; // prettier-ignore
 }
 
@@ -363,6 +368,7 @@ function chatOf(facts: Facts, r: Row): Chat {
     ...(r.bucket === "finished" && findings ? { proofs: findings.proofs, says: findings.says, missing: findings.missing.length } : {}),
     ...(reviewed && handoff!.now !== "review" ? { review: { notes: reviewed.notes ?? 0, isHandedOver: !handoff!.notes } } : {}),
     ...(isOnShow ? { isOnShow } : {}),
+    ...(r.bucket === "quiet" && isFromToday(facts, nameOf(agent), r.at) ? { isFromToday: true } : {}),
     ...barsFor(facts, agent.sessionId),
   }; // prettier-ignore
 }
@@ -392,8 +398,11 @@ function pastOf(past: Past[], now: number): PastLine[] {
 
 function oldChatOf(facts: Facts, { root, session, title, at }: OldChat, project: string): Chat {
   const { isOnShow, handoff } = facts.aboutOf(session);
-  return { name: session, title, root, project, state: "quiet", ago: ago(facts.now - at), at, doing: "", past: pastOf(handoff?.past ?? [], facts.now), ...(isOnShow ? { isOnShow } : {}), ...barsFor(facts, session) };
+  return { name: session, title, root, project, state: "quiet", ago: ago(facts.now - at), at, doing: "", past: pastOf(handoff?.past ?? [], facts.now), ...(isOnShow ? { isOnShow } : {}), ...(isFromToday(facts, session, at) ? { isFromToday: true } : {}), ...barsFor(facts, session) };
 }
+
+/** Whether the person has opened it since midnight, or something was said in it. */
+const isFromToday = ({ lookedAt, now }: Facts, name: string, at: number) => Math.max(at, lookedAt(name) ?? 0) >= midnight(now);
 
 /** The settings are typed by hand too, so only take what they can be. */
 export function readNotify(value: unknown, fallback: Notify): Notify {

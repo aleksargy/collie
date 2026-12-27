@@ -94,7 +94,7 @@
 body, .look {
   --hair: color-mix(in srgb, var(--text) 9%, transparent); --edge: color-mix(in srgb, var(--text) 18%, transparent);
   --track: color-mix(in srgb, var(--text) 15%, transparent); --hover: color-mix(in srgb, var(--text) 6%, transparent);
-  --faint: color-mix(in srgb, var(--quiet) 72%, var(--base));
+  --faint: color-mix(in srgb, var(--quiet) 72%, var(--base)); --today: color-mix(in srgb, var(--text) 50%, var(--quiet));
 }
 body:not([data-theme="vscode"]) {
   --blue: color-mix(in srgb, var(--accent) 45%, var(--text)); --magenta: var(--yellow); --cyan: var(--green);

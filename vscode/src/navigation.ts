@@ -2,6 +2,7 @@
 
 import * as os from "node:os";
 import * as vscode from "vscode";
+import { nameOf } from "./agents.ts";
 import { hostOf } from "./host.ts";
 import { complain, inform } from "./messages.ts";
 import { nextUp } from "./nextUp.ts";
@@ -125,7 +126,10 @@ export class Navigation {
     const { chats } = this.collie;
     const row = chats.named(name);
     if (row) await this.open(row);
-    else if (chats.has(root, name)) await this.openOld(root, name);
+    else if (chats.has(root, name)) {
+      chats.lookAt(name);
+      await this.openOld(root, name);
+    }
   }
 
   /** For the key: the chat that needs the person, or else one that has failed or finished. */
@@ -146,6 +150,7 @@ export class Navigation {
     const { chats, log, projectList, stage, windows } = this.collie;
     const { agent } = row.entry;
     const mine = ++this.asked;
+    chats.lookAt(nameOf(agent));
     if (row.bucket === "finished") chats.see([row]);
     if (this.collie.runs.isAtWork(agent.sessionId)) {
       if ((await this.go(row.root)) || !stage.isHere) await this.read(row);

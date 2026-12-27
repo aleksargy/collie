@@ -1,5 +1,6 @@
 // What the Lessons tab says: what the person keeps saying, and whether the rules they made of it hold.
 
+import { midnight } from "./rows.ts";
 import { dayOfMonth, type Lesson, type Message } from "./repeated.ts";
 
 /** Something that the person said more than once. */
@@ -123,7 +124,6 @@ const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const often = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
 const list = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
-const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
 /** Whole days, by the calendar. Rounded, because some days have 23 or 25 hours. */
 const daysSince = (at: number, now: number) => Math.round((midnight(now) - midnight(at)) / DAY_MS);
 

@@ -20,7 +20,7 @@ All your projects and their Claude Code chats in one VS Code window. Start a cha
 - **Everything else belongs to the project you clicked.** Its files, Source Control, open tabs, chat and terminal take the place of the last project's. The chats in the other projects keep working, and when you come back, everything is as you left it.
 - **Claude Code's own chat, with room.** When you open a file, the file gets a place beside it, and when you close it, the chat has the room again. The terminal is a long bar below both. One project can have several chats at once.
 - **Your theme.** Collie takes the colours of your VS Code theme, and hides the bars and buttons that you don't need for this, only in its own window.
-- **A notification when a chat needs you, finishes or fails.** And one key that takes you to the chat that has waited longest.
+- **A notification when a chat needs you, finishes or fails.** On a Mac it is one of the Mac's own, with a sound if the chat can't go on without you. And one key that takes you to the chat that has waited longest.
 - **Comment on a change.** Click a line in a diff and write what you think of it. It goes to the chat that made the change.
 - **What Claude wrote down.** The Notes tab lists the notes that Claude keeps in each project, for you to read, correct or delete.
 
@@ -54,7 +54,8 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | Choose which projects are listed | Click **Choose projects…** under the list |
 | Go to a project | Click it |
 | Give a project a window of its own | Right-click it and choose **Open in a window of its own** |
-| Go to a chat | Click it. In a notification, click **Show Me** |
+| Go to a chat | Click it, or its notification. In a message of VS Code, click **Show Me** |
+| See which chats are from today | Look for the brighter ones. A quiet chat that you opened since midnight, or in which something was said, stands out a little from the older ones |
 | Go to the chat that needs you | Press `Ctrl+Shift+N` on a Mac, or `Ctrl+Alt+N` elsewhere. Press it again for the next one |
 | Carry on with an older chat | Click it and write something. If the project has many chats, the older ones are under **more**, and those of more than 14 days ago under **Archive** |
 | Read a chat that runs outside VS Code | Click it. A tab shows what was said, and where to write in it |
@@ -361,11 +362,15 @@ Do this before you uninstall Collie. Otherwise Claude Code goes on starting its 
 
 ### Notifications
 
-On a Mac, Collie shows them through a small app of its own, which it makes the first time. macOS asks once whether **Collie** may send notifications. Until you allow it, none show up. You can also do that later, in System Settings under Notifications. A click opens the chat. If several chats have something to say, macOS doesn't tell which one you clicked, and Collie shows its list. To try it, click the gear and then **Test**. If Collie can't make its app, notifications come from Script Editor, and a click on one doesn't lead to the chat. The test then tells you so, and the log says why.
+On a Mac, Collie uses the Mac's own notifications, whether you are in VS Code or in another app. There is a sound when a chat needs you or stops with an error, and none when it finishes. A newer notification about a chat takes the place of the last one. A click opens the chat. macOS doesn't tell which notification you clicked: right after one has come, Collie takes it for that one. Later, if several chats have something to say, it shows its list.
 
-Collie doesn't notify you about the chat you are looking at. Claude Code doesn't say which chat its pane shows, so this only works for a chat you opened from Collie's list or have just started. If you change chats in Claude Code's own list, you may get a notification too many.
+They come from a small app, which Collie makes the first time. macOS then asks once whether **Collie** may send notifications. Until you allow it, or if Collie can't make its app, VS Code tells you in the corner of its window, where you can also click **Allow** or **Deny**. To try it, click the gear and then **Test**, which also says what is in the way. How the notifications look and whether they may make a sound is up to System Settings, under Notifications and **Collie**, and a Focus keeps them quiet.
 
-When a chat asks something while you are in another project, Claude Code shows a notification of its own as well, with **View**. It has no setting for that. **Show Me** in Collie's brings up the project along with the chat.
+Behind the gear you can turn the sound off, or **As a Mac notification**. Without that, and on other computers, you get VS Code's messages. The sound is only there on a Mac.
+
+Collie doesn't notify you about the chat you are looking at. Claude Code doesn't say which chat its pane shows, so this only works for a chat you opened from Collie's list or have just started. If you change chats in Claude Code's own list, you may get a notification too many. After a click on Claude Code's own **+**, Collie stays quiet about the chat that was there before, until you write something in the new one. The **+** beside the project in Collie's list doesn't have that problem.
+
+When a chat asks something while you are in another project, Claude Code shows a message of its own as well, in the corner of the window and with **View**. Claude Code has no setting for that, but VS Code can mute it: point at the message, click its gear, and choose **Turn Off Info and Warning Notifications from 'Claude Code for VS Code'**. Collie's notification brings up the project along with the chat.
 
 ### Colours
 
@@ -468,7 +473,7 @@ Some things rest on more than that command:
 
 ## What is proven
 
-Seen on a Mac on 2026-12-22, with Collie 0.1.0, desktop VS Code and the Claude Code extension 2.1.353: it installs from the file, and a chat in another window's Claude Code panel shows up with its title. The same day with Collie 0.1.1 and Docker Desktop: chats in a real dev container show up under their project in the list of a normal window, one of them as Working. And with Collie 0.6.0: Collie's one window is set up, a click changes the project in it, and the terminal of a real dev container opens in it. The chats of that container didn't show up, because they were too big for 0.6.0. With 0.6.1 they did, and so did the files they had changed. On 2026-12-23, with Collie 0.8.0 on macOS 26.6: the window with the terminal bar. Its notifications came from Script Editor, because Collie couldn't make its app. The repaired app of 0.9.0 was made and sent a notification, and macOS asked whether Collie may.
+Seen on a Mac on 2026-12-22, with Collie 0.1.0, desktop VS Code and the Claude Code extension 2.1.353: it installs from the file, and a chat in another window's Claude Code panel shows up with its title. The same day with Collie 0.1.1 and Docker Desktop: chats in a real dev container show up under their project in the list of a normal window, one of them as Working. And with Collie 0.6.0: Collie's one window is set up, a click changes the project in it, and the terminal of a real dev container opens in it. The chats of that container didn't show up, because they were too big for 0.6.0. With 0.6.1 they did, and so did the files they had changed. On 2026-12-23, with Collie 0.8.0 on macOS 26.6: the window with the terminal bar. Its notifications came from Script Editor, because Collie couldn't make its app. The repaired app of 0.9.0 was made and sent a notification, and macOS asked whether Collie may. On 2026-12-27, with macOS 26.6.2 and the notifier of 0.23.0 started by itself, outside VS Code: notifications with and without a sound, and two about the same chat. By macOS's own log, each was shown as a banner, and the sound was played. A notification sent the old way, as up to 0.22.0, is refused there once the new way was used.
 
 Tested on Linux in VS Code 1.117 (code-server), with a stand-in for `claude`: the list, notifications, starting Claude in a project, one window for several projects, going to an agent in a background session, a terminal or another window, and what you see when `claude` is missing or answers nonsense. With the real `claude` 2.1.355 and Docker 29.10: a session in a container labelled like a dev container shows up in the list, under the right project. Its edits, a subagent's edits and a notebook edit show up as changed files with the right diff, and edits in the container too. For these, the real `claude` ran against a stand-in for the model.
 
@@ -576,6 +581,13 @@ Tested the same way with Collie 0.22.0, on 2026-12-27:
 - **Changes without one:** by a chat, by hand, for all projects, in a skill on claude.ai, also after Claude Code had put it into another folder, a new skill, and one that went again right away. A change to one of Anthropic's skills and going to another branch are not on the list. The skills on claude.ai were made up, in folders like those that Claude Code 2.1.358 makes.
 - **Before and after,** for one file and for several, and the chat behind a change.
 
+Tested the same way with Collie 0.23.0, on 2026-12-27:
+
+- **Notifications of the Mac,** with a stand-in for the Mac's own tools that writes down what it is told to show: a question, a finished and a failed chat, each while VS Code was in front, and the chat on show, about which there was none. A click right after one, and a later one while several chats had something to say. The sound turned off, the Mac's notifications turned off, macOS that says no, and an app that can't be made: in the last three, VS Code's message came instead, and the sound with it.
+- **Muting Claude Code's own message** in VS Code.
+- **Chats from today** in Projects, Inbox and Lines: one with something said today, and an older one after a click on it.
+- **The update from 0.12.0** straight to 0.23.0: projects, groups, the archive and the settings are still there.
+
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
@@ -599,7 +611,7 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 to 0.22.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.23.0 in VS Code on a Mac
 - [ ] Changes to real skills on claude.ai, as they arrive on a Mac
 - [ ] A trial from beginning to end with a real Claude: whether it tells big from small, keeps the old files, and what a test takes
 - [ ] A month of a real record: what a real Claude makes of it, and how well the skills write it
@@ -612,7 +624,8 @@ Not tested yet:
 - [ ] Starting over on a Mac
 - [ ] Chats of a real dev container in Collie's window, with its own Claude Code sign-in, and after a rebuild
 - [ ] A click on a chat that is open in a tab goes to that tab, and doesn't open it twice
-- [ ] macOS notifications: one that shows up, and a click on it
+- [ ] A click on a notification of the Mac
+- [ ] macOS's question whether Collie may send notifications, on a Mac that hasn't answered it yet
 - [ ] A real Dev Containers window next to Collie's: going there, and closing it
 - [ ] The archive with a real dev container
 - [ ] The Notes tab on a Mac

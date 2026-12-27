@@ -32,6 +32,7 @@ const facts = (rows: Row[], more: Partial<Facts> = {}): Facts => ({
   notifyOf: (root) => (root === "/p/blog" ? "off" : "all"),
   isDown: () => false,
   aboutOf: () => ({ isOnShow: false }),
+  lookedAt: () => undefined,
   overlaps: [],
   asksPlan: true,
   points: [],
@@ -50,6 +51,7 @@ const facts = (rows: Row[], more: Partial<Facts> = {}): Facts => ({
   archiveAfter: 14,
   elsewhere: [],
   systemNotifications: true,
+  playsSound: true,
   isMac: true,
   panes: "inPlace",
   isCalm: true,
@@ -71,6 +73,18 @@ test("whoever waits longest comes first, and chats are under their project", () 
   assert.deepEqual(projects.map((p) => [p.name, p.place, p.here, p.notify]), [["api", "dev container", false, "all"], ["blog", "main", false, "off"], ["shop", "main", true, "all"]]);
   assert.deepEqual(projects[2]!.chats.map((c) => [c.title, c.doing, c.ago]), [["new", "asks for permission", "2m"], ["done", "ready for you", "3m"], ["busy", "working", "1m"]]);
   assert.deepEqual(projects[2]!.quiet.map((c) => c.title), ["asleep"]);
+});
+
+test("tells the quiet chats of today from older ones", () => {
+  const now = new Date(2026, 11, 27, 0, 30).getTime();
+  const at = (min: number) => ({ at: now - min * MIN });
+  const resting = (id: string, min: number): Row => ({ ...row("/p/shop", id, "quiet", 0, { sessionId: id }), ...at(min) });
+  const rows = [resting("said-today", 10), resting("yesterday", 40), resting("opened-today", 3000), { ...row("/p/shop", "busy", "working", 0), ...at(1) }];
+  const old = ["old", "old-opened-today"].map((session) => ({ root: "/p/shop", session, title: session, isArchived: false, ...at(5000) }));
+  const lookedAt = (name: string) => (name.includes("opened-today") ? now - 5 * MIN : now - 45 * MIN);
+  const { chats, quiet } = projectsOf(facts(rows, { chosen: ["/p/shop"], old, now, lookedAt }))[0]!;
+  assert.deepEqual(quiet.filter((c) => c.isFromToday).map((c) => c.title), ["said-today", "opened-today", "old-opened-today"]);
+  assert.equal(chats[0]!.isFromToday, undefined, "it is white anyway");
 });
 
 test("in the Inbox, whoever waits longest comes first, whatever project it is in", () => {

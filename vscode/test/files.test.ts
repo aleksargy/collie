@@ -389,12 +389,28 @@ test("windows share one list, and one of them speaks", async () => {
 test("one window gets the click on a Mac notification", () => {
   const [a, b] = [new Shared(at("shared4")), new Shared(at("shared4"))];
   assert.equal(a.takeClick(Date.now()), undefined);
-  for (const key of ["first", "second", "first"]) a.notified(key);
+  const long = Date.now() - 60_000;
+  for (const key of ["first", "second", "first"]) a.notified(key, long);
   fs.writeFileSync(a.clicked, "");
   assert.deepEqual(b.takeClick(Date.now()), ["second", "first"]);
   assert.equal(a.takeClick(Date.now()), undefined);
   fs.writeFileSync(a.clicked, "");
   assert.equal(a.takeClick(Date.now() + 60_000), undefined);
+});
+
+test("a click right after a notification is about that one", () => {
+  const s = new Shared(at("shared5"));
+  fs.writeFileSync(path.join(s.dir, "notified"), "from-before"); // up to 0.22.0 without a time
+  s.notified("old one", Date.now() - 60_000);
+  const click = () => {
+    fs.writeFileSync(s.clicked, "");
+    return s.takeClick(Date.now());
+  };
+  assert.deepEqual(click(), ["from-before", "old one"]);
+  s.notified("new", Date.now() - 2_000);
+  assert.deepEqual(click(), ["new"]);
+  s.notified("newer", Date.now());
+  assert.deepEqual(click(), ["new", "newer"], "it can be either");
 });
 
 test("remembers who went into the archive and who came out, for a year", () => {

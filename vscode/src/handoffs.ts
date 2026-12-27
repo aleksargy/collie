@@ -22,6 +22,8 @@ export class Handoffs {
   private readonly collie: Parts;
   /** By the id of the chat that builds. */
   private readonly saved: SharedMap<Handoff>;
+  /** Why a chat that Collie ran couldn't go on. */
+  private readonly problems = new Map<string, string>();
 
   constructor(collie: Parts) {
     this.collie = collie;
@@ -55,13 +57,24 @@ export class Handoffs {
     const mode = vscode.workspace.getConfiguration("claudeCode").get<string>("initialPermissionMode", "");
     const args = ["--permission-prompt-tool=stdio", ...(MODES.includes(mode) ? [`--permission-mode=${mode}`] : [])];
     const run = runs.start(where.command, { root, text, container: where.container, args, chat, ...(title === undefined ? {} : { title }) });
-    void run.ended.then((end) => this.complainAbout(root, end));
+    void run.ended.then((end) => this.ended(root, run.session, end));
     this.collie.lookAgain();
     return run.session;
   }
 
-  private complainAbout(root: string, { problem }: End): void {
-    if (problem) void complain(`${projectOf(root).name}: Claude Code couldn't go on. ${problem.split("\n")[0]}`);
+  private ended(root: string, session: string, { problem }: End): void {
+    this.problems.delete(session);
+    if (!problem) return;
+    const why = problem.split("\n")[0]!;
+    this.collie.log.warn(`Claude Code couldn't go on with ${session}: ${why}`);
+    this.problems.set(session, why);
+    // What is on the list gets a notification anyway.
+    const isListed = this.collie.chats.rows.some((r) => r.entry.agent.sessionId === session);
+    if (!isListed) void complain(`${projectOf(root).name}: Claude Code couldn't go on. ${why}`);
+  }
+
+  problemOf(session: string | undefined): string | undefined {
+    return session === undefined ? undefined : this.problems.get(session);
   }
 
   /** Tells the chat something. If it is open in Claude Code's chat, it goes into the box there, and the person sends it. */

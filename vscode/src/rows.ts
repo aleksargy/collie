@@ -41,6 +41,9 @@ export function sortRows(rows: Row[]): Row[] {
   return rows.sort((a, b) => (a.bucket === "needs" && b.bucket === "needs" ? a.at - b.at : b.at - a.at));
 }
 
+/** When the day began that `at` is in. */
+export const midnight = (at: number): number => new Date(at).setHours(0, 0, 0, 0);
+
 export function ago(ms: number): string {
   const min = Math.floor(ms / 60_000);
   if (min < 1) return "now";

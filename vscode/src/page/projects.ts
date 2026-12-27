@@ -103,8 +103,8 @@ function chatsOf({ root, here, chats, quiet, archive, clashes }: Project): Child
 
 /** The chat, and under it what it asks. Without `isArchived`, the chat has no archive to go to. */
 function chatRows(chat: Chat, isArchived?: boolean): HTMLElement[] {
-  const { root, name, title, state: how, step, ago, isOnShow, review, waitsFor } = chat;
-  const row = button(`chat:${name}`, `row chat ${how}`, () => send({ do: "open", root, name }), ring(lookOf(chat)), span("what", title), span("step", step === undefined && waitsFor ? plural(waitsFor.length, "task") : pips(step)), span("ago", ago));
+  const { root, name, title, state: how, step, ago, isOnShow, isFromToday, review, waitsFor } = chat;
+  const row = button(`chat:${name}`, `row chat ${how}${isFromToday ? " today" : ""}`, () => send({ do: "open", root, name }), ring(lookOf(chat)), span("what", title), span("step", step === undefined && waitsFor ? plural(waitsFor.length, "task") : pips(step)), span("ago", ago));
   row.title = aboutChat(chat);
   if (isOnShow) row.setAttribute("aria-current", "true");
   const under = (text: Child[], buttons: Child[]) => el("div", { class: "row asked" }, span("what", ...text), ...buttons);

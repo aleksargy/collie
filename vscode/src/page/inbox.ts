@@ -129,8 +129,8 @@ function leftRow({ id, root, kind, text, source, place, why }: PointLine): HTMLE
 }
 
 function small(chat: Chat, isInClash = false): HTMLElement {
-  const { root, name, title, state: how, project, step } = chat;
-  const e = button(`small:${name}`, `row chat ${how}`, () => send({ do: "open", root, name }), ring(lookOf(chat)), span("what", title), span("project-name", project), pips(step), isInClash && icon("warning", "warns"));
+  const { root, name, title, state: how, project, step, isFromToday } = chat;
+  const e = button(`small:${name}`, `row chat ${how}${isFromToday ? " today" : ""}`, () => send({ do: "open", root, name }), ring(lookOf(chat)), span("what", title), span("project-name", project), pips(step), isInClash && icon("warning", "warns"));
   e.title = aboutChat(chat);
   return onRightClick(e, ...chatItems(chat));
 }
