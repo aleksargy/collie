@@ -2,6 +2,8 @@
 
 All your projects and their Claude Code chats in one VS Code window. Start a chat in any of them, answer what they ask, and see what they changed, without leaving what you are doing.
 
+**New here?** [Getting started](https://github.com/aleksargy/collie/blob/main/docs/getting-started.md) has the first steps on one page.
+
 ![A VS Code window with the Material Theme High Contrast: on the left Collie's panel with four projects and their chats, two of the chats asking something with the buttons Allow, Deny and Answer, and the files and Source Control below it. Next to it a file, Claude Code's chat, and the terminal as a long bar below both](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode.png)
 
 - **One panel for all projects.** It lists chats in the Claude Code panel, `claude` in a terminal and background agents, whichever window they are in. That includes chats in [dev containers](https://code.visualstudio.com/docs/devcontainers/containers).
@@ -587,6 +589,7 @@ Tested the same way with Collie 0.23.0, on 2026-12-27:
 - **Muting Claude Code's own message** in VS Code.
 - **Chats from today** in Projects, Inbox and Lines: one with something said today, and an older one after a click on it.
 - **The update from 0.12.0** straight to 0.23.0: projects, groups, the archive and the settings are still there.
+- **[Getting started](https://github.com/aleksargy/collie/blob/main/docs/getting-started.md),** step by step in a VS Code without Collie: installing the file, setting up the window, a chat in another project with **Allow**, the Inbox, changing the project, and **Start over…**.
 
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 

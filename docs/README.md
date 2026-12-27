@@ -4,6 +4,7 @@ These notes exist so that a person or a coding agent starting cold in this repo 
 
 | Doc | Read it | What it gives you |
 | --- | --- | --- |
+| [getting-started.md](getting-started.md) | To use Collie for VS Code | The first steps on one page: setting it up, every day, and good to know |
 | [design.md](design.md) | First | What collie is, how its four parts work, and the decisions behind them |
 | [roadmap.md](roadmap.md) | Before any work | Where things stand, the first-run checklists, and what comes after |
 | [herdr.md](herdr.md) | Before touching `herdr.py`, `up.py`, `dash.py` or the fake herdr | Every herdr command collie relies on, and which assumptions nobody has checked yet |
