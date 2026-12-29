@@ -189,6 +189,9 @@ export interface Pane {
   writesMonth: boolean;
   systemNotifications: boolean;
   playsSound: boolean;
+  /** Whether the Mac stays awake while a chat is at work, and whether Collie is keeping it awake right now. */
+  keepsAwake: boolean;
+  isKeptAwake: boolean;
   isMac: boolean;
   panes: Panes;
   isCalm: boolean;
@@ -235,7 +238,7 @@ export type Click =
   | { do: "theme"; value: Theme }
   | { do: "calm"; value: boolean }
   | { do: "size"; window: number; left: number }
-  | { do: "systemNotifications" | "playsSound"; value: boolean };
+  | { do: "systemNotifications" | "playsSound" | "keepsAwake"; value: boolean };
 
 /** What Collie tells the page. */
 export interface Drawing {
@@ -309,7 +312,7 @@ export function listedProjects(chosen: string[], groups: Groups): string[] {
 }
 
 export function paneOf(facts: Facts): Pane {
-  const { groups, chosen, archiveAfter, systemNotifications, playsSound, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, day, exam, findsLessons, hasFlock, hasLine, lessons, months, plan, reasons, reminds, shifts, writesMonth } = facts;
+  const { groups, chosen, archiveAfter, systemNotifications, playsSound, keepsAwake, isKeptAwake, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, day, exam, findsLessons, hasFlock, hasLine, lessons, months, plan, reasons, reminds, shifts, writesMonth } = facts;
   const rows = sortRows([...facts.rows]);
   const roots = listedProjects(chosen, groups);
   const projects = roots.map((root) => projectFor(facts, rows, root)).sort((a, b) => a.name.localeCompare(b.name));
@@ -321,7 +324,7 @@ export function paneOf(facts: Facts): Pane {
     sections: sections.filter((s) => s.projects.length),
     elsewhere: sortRows([...facts.elsewhere]).map((r) => chatOf(facts, r)),
     points: pointsOf(facts.points, roots), left: pointsOf(facts.left, roots),
-    archiveAfter, systemNotifications, playsSound, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasFlock, hasLine, plan, day, reasons, reminds, lessons, exam, findsLessons, shifts, months, writesMonth,
+    archiveAfter, systemNotifications, playsSound, keepsAwake, isKeptAwake, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasFlock, hasLine, plan, day, reasons, reminds, lessons, exam, findsLessons, shifts, months, writesMonth,
   }; // prettier-ignore
 }
 

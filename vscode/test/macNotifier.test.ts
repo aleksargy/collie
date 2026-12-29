@@ -17,6 +17,23 @@ test("a path can't end the text it is in", () => {
   assert.ok(script.includes(String.raw`quoted form of "/Users/me/a \"b\" \\c/clicked" &`), script);
 });
 
+test("the app looks for what to take away before it takes its start for a click", () => {
+  const script = scriptOf("/clicked", "/Code.app");
+  const [remove, list, click, show] = ['item 2 of argv is "--remove"', 'item 2 of argv is "--list"', "is less than 7", "addNotificationRequest"].map((part) => script.indexOf(part));
+  assert.ok(remove! > 0 && remove! < list! && list! < click! && click! < show!, script);
+  assert.ok(script.includes("removeDeliveredNotificationsWithIdentifiers:theKeys"));
+  // Words that are AppleScript's own can't be names. An app that doesn't compile shows nothing at all.
+  for (const taken of ["given", "file"]) assert.doesNotMatch(script, new RegExp(String.raw`(set|on \w+\(.*)\b${taken}\b( to|[,)])`), taken);
+});
+
+test("there is nothing to take away where Collie never had its app", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "collie-app-"));
+  // It would need the icon to build one, and there is none.
+  await new MacNotifier(dir, path.join(dir, "icon"), "/clicked", "/Code.app").remove(["k1", "k2"]);
+  assert.deepEqual(fs.readdirSync(dir), []);
+  fs.rmSync(dir, { recursive: true });
+});
+
 test("the icon is in the package", () => {
   assert.equal(fs.readFileSync("media/collie.icns").toString("latin1", 0, 4), "icns");
   assert.ok(fs.readFileSync(".vscodeignore", "utf8").includes("!media/collie.icns"));

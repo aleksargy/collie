@@ -426,6 +426,21 @@ test("one window gets the click on a Mac notification", () => {
   assert.equal(a.takeClick(Date.now() + 60_000), undefined);
 });
 
+test("every window knows which notifications may still be on the Mac", () => {
+  const [a, b] = [new Shared(at("shared-told")), new Shared(at("shared-told"))];
+  assert.deepEqual(a.told, []);
+  a.told = [{ key: "one", since: 10 }, { key: "two", since: 20 }, { key: "one", since: 30 }];
+  assert.deepEqual(b.told, [{ key: "one", since: 30 }, { key: "two", since: 20 }], "a newer one takes the place of the last one about a chat");
+  b.told = [];
+  assert.deepEqual(a.told, []);
+  assert.equal(fs.existsSync(path.join(a.dir, "told")), false);
+  // What an older Collie left there is looked for once, by one window.
+  assert.equal(a.hasOldNotifications(), true);
+  assert.equal(b.hasOldNotifications(), false);
+  a.clear(); // someone starts over
+  assert.equal(b.hasOldNotifications(), true);
+});
+
 test("a click right after a notification is about that one", () => {
   const s = new Shared(at("shared5"));
   fs.writeFileSync(path.join(s.dir, "notified"), "from-before"); // up to 0.22.0 without a time

@@ -167,6 +167,15 @@ export class Settings {
     return this.set("sound", on);
   }
 
+  /** Whether the Mac stays awake while a chat is at work. */
+  get keepsAwake(): boolean {
+    return this.all.get("keepAwake", true);
+  }
+
+  setKeepsAwake(on: boolean): Promise<void> {
+    return this.set("keepAwake", on);
+  }
+
   /** What the person chose for this project, or else for all of them. */
   notifyOf(root: string): Notify {
     return readNotify(this.notifications[root], this.notifyForAll);

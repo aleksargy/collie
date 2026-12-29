@@ -36,6 +36,7 @@ export function settingsPage(pane: Pane): Child[] {
     pane.isMac && el("div", { class: "row" }, choice("checkbox", "system", pane.systemNotifications, "As a Mac notification", (on) => send({ do: "systemNotifications", value: on })), pane.systemNotifications && button("test", "act end", () => send({ do: "testNotification" }), "Test")),
     pane.isMac && el("div", { class: "row" }, choice("checkbox", "sound", pane.playsSound, "With a sound when it needs me or fails", (on) => send({ do: "playsSound", value: on }))),
     el("div", { class: "row" }, choice("checkbox", "reminds", pane.reminds, "Once more, if I haven't looked after 10 minutes", (on) => send({ do: "reminds", value: on }))),
+    ...(pane.isMac ? awakePart(pane) : []),
     el("h2", {}, "When a chat is done"),
     el("div", { class: "row" }, choice("checkbox", "comparesWork", pane.comparesWork, "Compare it with what I asked for", (on) => send({ do: "comparesWork", value: on }))),
     el("p", { class: "hint" }, "A fresh chat does that, unless you have looked first. It can only read. That uses a little of your plan, and stops once 80% is used."),
@@ -65,6 +66,15 @@ export function settingsPage(pane: Pane): Child[] {
     button("startOver", "act", () => send({ do: "startOver" }), "Start over…"),
     el("h2", {}, "Colours of this panel"),
     el("div", { class: "looks", role: "radiogroup", "aria-label": "Colours of this panel" }, ...looks),
+  ];
+}
+
+function awakePart(pane: Pane): Child[] {
+  const now = pane.isKeptAwake ? " Collie is keeping it awake right now." : "";
+  return [
+    el("h2", {}, "While a chat is at work"),
+    el("div", { class: "row" }, choice("checkbox", "keepsAwake", pane.keepsAwake, "Keep the Mac awake", (on) => send({ do: "keepsAwake", value: on }))),
+    el("p", { class: "hint" }, `For the chats of the projects on your list, and for two minutes after the last one stops. The screen may still go dark, and a closed lid still puts the Mac to sleep.${now}`),
   ];
 }
 

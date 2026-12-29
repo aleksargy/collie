@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { Move, Seen, State } from "./ledger.ts";
+import type { Told } from "./notice.ts";
 
 /** Which chats Collie has started itself. Nothing else knows that, and the chats stay when someone starts over. */
 export const RUNS = "runs.json";
@@ -52,6 +53,8 @@ const OUT = " out";
 const OPENED = " opened";
 /** Of so many chats, Collie remembers that a Mac notification was about them. */
 const MOST_NOTIFIED = 20;
+/** So many Mac notifications Collie remembers, to take them away again. Nobody leaves that many there. */
+const MOST_SHOWN = 200;
 /** For so long after a notification has come, a click is about that one. macOS takes it out of sight by then. */
 const IN_SIGHT_MS = 8_000;
 
@@ -198,6 +201,11 @@ export class Shared {
     return createNew(path.join(this.dir, "wide"));
   }
 
+  /** True once: for the first window that asks after Collie learned to take its Mac notifications away. Older ones left theirs there. */
+  hasOldNotifications(): boolean {
+    return createNew(path.join(this.dir, "swept"));
+  }
+
   /** Which paint the chats of each project have, as in paint.ts. Projects that were on the list once keep theirs. */
   get paint(): Record<string, number> {
     return readJson<Record<string, number>>(path.join(this.dir, "paint.json")) ?? {};
@@ -243,6 +251,22 @@ export class Shared {
       const [, at, key] = /^(\d+) (.+)$/.exec(l) ?? [, 0, l]; // up to 0.22.0 without a time
       return { key: key!, at: Number(at) };
     });
+  }
+
+  /** The Mac notifications that may still be there, in the list of all notifications. There is one for a chat at most. */
+  get told(): Told[] {
+    const lines = (read(path.join(this.dir, "told")) ?? "").split("\n");
+    return lines.flatMap((l) => {
+      const [, since, key] = /^(\d+) (.+)$/.exec(l) ?? [];
+      return key ? [{ key, since: Number(since) }] : [];
+    });
+  }
+
+  set told(told: Told[]) {
+    const file = path.join(this.dir, "told");
+    const perChat = [...new Map(told.map((t) => [t.key, t])).values()];
+    if (perChat.length) fs.writeFileSync(file, perChat.slice(-MOST_SHOWN).map((t) => `${t.since} ${t.key}`).join("\n"));
+    else fs.rmSync(file, { force: true });
   }
 
   /**

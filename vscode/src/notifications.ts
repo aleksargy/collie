@@ -1,5 +1,6 @@
 // Says when a chat needs the person, or has finished, unless they are looking at it. On a Mac, that is a notification of
-// the Mac, wherever they are. In the corner of VS Code it only says so where the Mac can't.
+// the Mac, wherever they are. In the corner of VS Code it only says so where the Mac can't. Once the person has dealt
+// with what a Mac notification was about, Collie takes it away again.
 
 import * as path from "node:path";
 import * as vscode from "vscode";
@@ -7,7 +8,7 @@ import { waitingText } from "./agents.ts";
 import type { EventKind } from "./ledger.ts";
 import { appOf, clickedOn, MacNotifier, NotAllowed, openSystemSettings, playSound, showPlain } from "./macNotifier.ts";
 import { inform, warn } from "./messages.ts";
-import { cut, noticeOf, shortOf } from "./notice.ts";
+import { cut, dealtWith, noticeOf, shortOf, type Told } from "./notice.ts";
 import type { Parts } from "./parts.ts";
 import type { Row } from "./rows.ts";
 import { speaker } from "./shared.ts";
@@ -55,6 +56,29 @@ export class Notifications {
       else if (!inFront && !onShow) this.say(row, event.kind).catch((e) => this.collie.failed(e));
     }
     if (settings.remindAfter) this.remind(settings.remindAfter * 60_000);
+    this.clear(true);
+  }
+
+  /**
+   * Takes the Mac's notifications away that are about something the person has dealt with: a question that has its
+   * answer, a chat that they opened or ticked off. `isRead`: the list of chats has just been read.
+   */
+  clear(isRead = false): void {
+    const { chats, log, shared, windows } = this.collie;
+    if (!this.mac || !chats.isKnown) return;
+    const told = shared.told;
+    if ((!told.length && !isRead) || speaker(windows.all())?.pid !== process.pid) return;
+    const open = chats.rows.filter((r) => r.bucket === "needs" || r.bucket === "finished").map(toldOf);
+    const mine = dealtWith(told, open);
+    // An older Collie left its notifications there, and kept no list of them. So this tries the chats it knows, once.
+    const old = isRead && shared.hasOldNotifications() ? dealtWith([], open, chats.known.map((r) => r.key)).filter((key) => !mine.includes(key)) : [];
+    if (!mine.length && !old.length) return;
+    shared.told = told.filter(({ key }) => !mine.includes(key));
+    const about = mine.length === 1 ? "a chat" : `${mine.length} chats`;
+    this.mac.remove([...mine, ...old]).then(
+      () => mine.length && log.info(`Took away the Mac's notification about ${about} that you have dealt with.`),
+      (e: Error) => log.warn(`Couldn't take the Mac's notifications away: ${e.message}`),
+    );
   }
 
   /** Once more, about a chat that has waited for so long without a look. */
@@ -93,12 +117,14 @@ export class Notifications {
 
   /** `when` is for one that it says again. On a Mac, it takes until the notification is there, so nobody waits for this. */
   private async say(row: Row, kind: EventKind, when = ""): Promise<void> {
-    const { answers, asks, chats, handoffs, navigation } = this.collie;
+    const { answers, asks, chats, handoffs, navigation, settings, shared } = this.collie;
     const ask = kind === "needs" ? asks.of(row.entry.agent.sessionId)?.ask : undefined;
     const now = { needs: ask ? shortOf(ask) : waitingText(row.entry.agent), finished: "has finished", failed: "stopped with an error" }[kind];
     const why = kind === "failed" ? handoffs.problemOf(row.entry.agent.sessionId) : undefined;
     const what = !when ? now : kind === "needs" ? `still ${now}` : `${kind === "finished" ? "finished" : now}${when}, and you haven't looked at it`;
     const text = why ? `${what}: ${cut(why, LONGEST_WHY)}` : what;
+    // Noted before it is there: whoever looks for what to take away must not take this one for the last one about the chat.
+    if (this.mac && settings.systemNotifications) shared.told = [...shared.told, toldOf(row)];
     if (await this.sayOnMac(row.key, row.project, noticeOf(row.title, text), kind !== "finished")) return;
     const [allow, deny, show] = ["Allow", "Deny", "Show Me"];
     void inform(`${row.project}: “${row.title}” ${text}${why ? "" : "."}`, ...(ask?.isWhole ? [allow, deny] : []), show).then((choice) => {
@@ -184,6 +210,9 @@ export class Notifications {
     if (open.length) chats.see(open);
   }
 }
+
+/** What a notification about the chat says is so since then. */
+const toldOf = ({ key, entry }: Row): Told => ({ key, since: entry.since ?? 0 });
 
 function isTabInSight({ name }: vscode.Terminal): boolean {
   return vscode.window.tabGroups.all.some(({ activeTab }) => activeTab?.input instanceof vscode.TabInputTerminal && activeTab.label === name);

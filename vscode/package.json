@@ -2,7 +2,7 @@
   "name": "collie",
   "displayName": "Collie",
   "description": "All your projects and their Claude Code chats in one window: start a chat in any of them, answer what they ask, and see what they changed.",
-  "version": "0.27.0",
+  "version": "0.28.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -325,13 +325,19 @@
           "type": "boolean",
           "default": true,
           "scope": "application",
-          "description": "On a Mac, tell you with a macOS notification, also while VS Code is in front. A click on it goes to the chat. Without this, and on other computers, VS Code tells you in the corner of its window."
+          "description": "On a Mac, tell you with a macOS notification, also while VS Code is in front. A click on it goes to the chat, and it goes away again once you have answered, opened the chat or ticked it off. Without this, and on other computers, VS Code tells you in the corner of its window."
         },
         "collie.sound": {
           "type": "boolean",
           "default": true,
           "scope": "application",
           "description": "On a Mac, play a sound when a chat needs you or stops with an error. There is none when a chat finishes."
+        },
+        "collie.keepAwake": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "On a Mac, keep it awake while a chat of the projects on your list is at work, and for two minutes after. Chats in dev containers count too. The screen may still go dark, and the Mac still goes to sleep when you close its lid."
         },
         "collie.refreshSeconds": {
           "type": "number",

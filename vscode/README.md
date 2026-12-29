@@ -28,7 +28,8 @@ The other pictures on this page are older than the flock. They show a ring for e
 - **Everything else belongs to the project you clicked.** Its files, Source Control, open tabs, chat and terminal take the place of the last project's. The chats in the other projects keep working, and when you come back, everything is as you left it.
 - **Claude Code's own chat, with room.** When you open a file, the file gets a place beside it, and when you close it, the chat has the room again. The terminal is a long bar below both. One project can have several chats at once.
 - **Your theme.** Collie takes the colours of your VS Code theme, and hides the bars and buttons that you don't need for this, only in its own window.
-- **A notification when a chat needs you, finishes or fails.** On a Mac it is one of the Mac's own, with a sound if the chat can't go on without you. And one key that takes you to the chat that has waited longest.
+- **A notification when a chat needs you, finishes or fails.** On a Mac it is one of the Mac's own, with a sound if the chat can't go on without you. Once you have answered, opened the chat or ticked it off, Collie takes the notification away again. And one key that takes you to the chat that has waited longest.
+- **A Mac that stays awake while a chat works.** Collie keeps it from going to sleep for as long as a chat of your projects is at work, and lets it sleep again once they are all done.
 - **Comment on a change.** Click a line in a diff and write what you think of it. It goes to the chat that made the change.
 - **What Claude wrote down.** The Notes tab lists the notes that Claude keeps in each project, for you to read, correct or delete.
 
@@ -431,9 +432,19 @@ They come from a small app, which Collie makes the first time. macOS then asks o
 
 Behind the gear you can turn the sound off, or **As a Mac notification**. Without that, and on other computers, you get VS Code's messages. The sound is only there on a Mac.
 
+A notification of the Mac goes away by itself once what it says isn't so any more: you answered the question, in Collie or in the chat, you opened the chat that had finished, or you ticked it off in the Inbox. That takes a few seconds, and makes no sound. A chat that still waits for your answer keeps its notification, also after you have opened it. Collie remembers which notifications it has shown, so one from before you closed VS Code goes the same way. It can't take away VS Code's own messages, nor the notifications that a Collie before 0.28.0 left there about chats that aren't on its list any more.
+
 Collie doesn't notify you about the chat you are looking at. Claude Code doesn't say which chat its pane shows, so this only works for a chat you opened from Collie's list or have just started. If you change chats in Claude Code's own list, you may get a notification too many. After a click on Claude Code's own **+**, Collie stays quiet about the chat that was there before, until you write something in the new one. The **+** beside the project in Collie's list doesn't have that problem.
 
 When a chat asks something while you are in another project, Claude Code shows a message of its own as well, in the corner of the window and with **View**. Claude Code has no setting for that, but VS Code can mute it: point at the message, click its gear, and choose **Turn Off Info and Warning Notifications from 'Claude Code for VS Code'**. Collie's notification brings up the project along with the chat.
+
+### A Mac that stays awake
+
+Left alone, a Mac goes to sleep after a while, and then every chat stops in the middle of its work until someone wakes it. So while a chat of the projects on your list is at work, Collie keeps the Mac awake, and for two minutes after the last one has stopped, because a chat often rests for a moment between two steps. A chat in a dev container counts, and so does one that waits for a command in the background. A chat that waits for you doesn't: nothing happens there until you answer.
+
+Collie uses macOS's own `caffeinate` for that, the way `caffeinate -i` does it: the Mac doesn't go to sleep for want of something to do. The screen may still go dark and lock. **A closed lid still puts the Mac to sleep**, and so does **Sleep** in the Apple menu. The hold ends with VS Code, also if VS Code crashes. To see it, run `pmset -g assertions` in a terminal while a chat works, and look for `caffeinate`.
+
+Behind the gear, **Keep the Mac awake** turns this off, and the line under it says whether Collie is keeping the Mac awake right now. On other computers Collie does nothing of the kind.
 
 ### Colours
 
@@ -508,6 +519,8 @@ Chats on SSH hosts and in Codespaces aren't listed.
 
 Every 3 seconds, or every 15 while VS Code isn't in front and no chat works or waits, Collie runs `claude agents --json --all`, which is [Claude Code's supported way](https://code.claude.com/docs/en/agent-view.md#read-session-state-from-a-script) to read what its sessions are doing. Several VS Code windows share one reading, and only the window in front shows the notification.
 
+On a Mac, Collie starts two of macOS's own tools: its small app for the notifications, and `caffeinate` while a chat is at work.
+
 Collie itself sends nothing anywhere. What goes to Anthropic, Claude Code sends: the chats you start, the reviews and exams you ask for, the comparisons with what you asked for, the messages that you wrote for the Lessons tab, what your skills wrote down about a month if you want Claude to read it, and the question how much of your plan is used.
 
 Some things rest on more than that command:
@@ -543,7 +556,7 @@ Some things rest on more than that command:
 
 ## What is proven
 
-Seen on a Mac on 2026-12-22, with Collie 0.1.0, desktop VS Code and the Claude Code extension 2.1.353: it installs from the file, and a chat in another window's Claude Code panel shows up with its title. The same day with Collie 0.1.1 and Docker Desktop: chats in a real dev container show up under their project in the list of a normal window, one of them as Working. And with Collie 0.6.0: Collie's one window is set up, a click changes the project in it, and the terminal of a real dev container opens in it. The chats of that container didn't show up, because they were too big for 0.6.0. With 0.6.1 they did, and so did the files they had changed. On 2026-12-23, with Collie 0.8.0 on macOS 26.6: the window with the terminal bar. Its notifications came from Script Editor, because Collie couldn't make its app. The repaired app of 0.9.0 was made and sent a notification, and macOS asked whether Collie may. On 2026-12-27, with macOS 26.6.2 and the notifier of 0.23.0 started by itself, outside VS Code: notifications with and without a sound, and two about the same chat. By macOS's own log, each was shown as a banner, and the sound was played. A notification sent the old way, as up to 0.22.0, is refused there once the new way was used.
+Seen on a Mac on 2026-12-22, with Collie 0.1.0, desktop VS Code and the Claude Code extension 2.1.353: it installs from the file, and a chat in another window's Claude Code panel shows up with its title. The same day with Collie 0.1.1 and Docker Desktop: chats in a real dev container show up under their project in the list of a normal window, one of them as Working. And with Collie 0.6.0: Collie's one window is set up, a click changes the project in it, and the terminal of a real dev container opens in it. The chats of that container didn't show up, because they were too big for 0.6.0. With 0.6.1 they did, and so did the files they had changed. On 2026-12-23, with Collie 0.8.0 on macOS 26.6: the window with the terminal bar. Its notifications came from Script Editor, because Collie couldn't make its app. The repaired app of 0.9.0 was made and sent a notification, and macOS asked whether Collie may. On 2026-12-27, with macOS 26.6.2 and the notifier of 0.23.0 started by itself, outside VS Code: notifications with and without a sound, and two about the same chat. By macOS's own log, each was shown as a banner, and the sound was played. A notification sent the old way, as up to 0.22.0, is refused there once the new way was used. On 2026-12-29, with macOS 26.6.2 and the code of 0.28.0 run by itself, outside VS Code: Collie's app, made anew from the new script in the place of the one that 0.25.0 had made, showed two notifications without asking for permission again, and took each of them away. macOS's list of what was there said so each time, and macOS's log had a banner for the two that were shown and none for taking them away. Taking away one that was never there did no harm, and none of it counted as a click. `caffeinate` held the Mac awake by `pmset -g assertions` for as long as Collie held it, was gone after, and ended by itself with the process it was started for.
 
 Tested on Linux in VS Code 1.117 (code-server), with a stand-in for `claude`: the list, notifications, starting Claude in a project, one window for several projects, going to an agent in a background session, a terminal or another window, and what you see when `claude` is missing or answers nonsense. With the real `claude` 2.1.355 and Docker 29.10: a session in a container labelled like a dev container shows up in the list, under the right project. Its edits, a subagent's edits and a notebook edit show up as changed files with the right diff, and edits in the container too. For these, the real `claude` ran against a stand-in for the model.
 
@@ -690,6 +703,16 @@ Tested the same way with Collie 0.27.0, on 2026-12-29 with VS Code 1.151.1, the 
 - **The +** beside a project that wasn't on show, and the one in the list on top: Collie went to that project, and Claude Code's own panel had a new chat. **Start a chat from here…** on the right-click menu still opened the box, and that chat ran in the background.
 - **What a notification says,** in VS Code's own message, because this was no Mac: for a chat that wanted to run a long command it said "wants to run a command", and all of the command was in Collie's panel.
 
+Tested the same way with Collie 0.28.0, with stand-ins for the Mac's own tools that write down what they are told:
+
+- **A notification that goes away again:** after a tick in the Inbox, after a click on the chat that had finished, after **Allow** in Collie, and after an answer in the chat itself, also when the chat finished right after it and said nothing new. Each took a few seconds.
+- **A notification that stays:** for a chat that waited for an answer, also after it was opened; and the one about a chat's end, which came after the one about its question had been taken away.
+- **After VS Code was closed and opened again:** the notification of a chat that had finished was still there, and went with a tick.
+- **What an older Collie left:** at its first look, 0.28.0 took away the one about a chat that was dealt with, and kept those of 18 chats that still waited.
+- **With the Mac's notifications turned off,** VS Code's own message came, and Collie noted nothing to take away. When macOS refused them, the try to take one away did no harm.
+- **Staying awake:** one hold for two chats at work, tied to VS Code's process; none while no chat worked; gone two minutes after the last chat had stopped, also while another chat still waited for an answer; gone at once when VS Code was closed; **Keep the Mac awake** turned off and on again while a chat worked; and the line under it.
+- **Off a Mac,** with the file as it is: none of this was there. A chat that finished gave VS Code's own message, and went from the Inbox with a tick, as before.
+
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
@@ -699,6 +722,10 @@ Known gaps:
 - While a helper of Claude's own runs, the chat looks like one at work, without dots or lambs, because Claude Code 2.1.358 calls it busy.
 - In the rows of the Projects tab a sheep is 24 pixels wide. Its hat and its sign are there, but small. The field, the Inbox and the page behind the gear have them at twice the size.
 - In the field, a walking sheep goes behind the dog, and the pen shows at most a third of the field's width. The words under it have the number of all that are ready.
+
+- VS Code's own messages stay until you close them. Only the Mac's notifications go by themselves.
+- With the lid closed, a Mac sleeps whatever Collie does, and the chats stop until it wakes.
+- A chat that Claude Code calls busy for hours keeps the Mac awake for as long.
 
 - Collie knows that a check ran and how it ended, not whether it checks anything useful. A test that Claude wrote so that it always passes counts as passed.
 - Collie reads every few seconds. So a question can show up a moment after the chat asks it, and two chats can have changed the same file for up to 5 seconds before the warning comes.
@@ -719,7 +746,7 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 to 0.27.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.28.0 in VS Code on a Mac
 - [ ] Changes to real skills on claude.ai, as they arrive on a Mac
 - [ ] A trial from beginning to end with a real Claude: whether it tells big from small, keeps the old files, and what a test takes
 - [ ] A month of a real record: what a real Claude makes of it, and how well the skills write it
@@ -748,6 +775,9 @@ Not tested yet:
 - [ ] Light themes since Collie 0.5.0
 - [ ] The flock on a Mac with a sharp screen, and the new logo in the Mac's notifications
 - [ ] A Mac notification since Collie 0.27.0, with what happened on its first line and the chat on its second
+- [ ] From VS Code on a Mac: a notification that goes away once its chat is dealt with, and the Mac that stays awake while a chat works. Both were seen there with Collie's code run by itself
+- [ ] A chat in a real dev container that keeps the Mac awake
+- [ ] How long a Mac really stays awake that way: over an hour, on battery, and with the screen locked
 - [ ] Skills of your claude.ai account on the course: how Claude Code names them in the transcript, and whether the command that Collie makes of that name starts them
 - [ ] What a real model makes of "Build what you have planned." and of the words for a pull request
 - [ ] A real helper of Claude's own next to its chat

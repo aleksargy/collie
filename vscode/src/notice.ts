@@ -1,5 +1,5 @@
 // What a notification says about a chat: first what happened, in a few words, then which chat it is. All of what Claude
-// wants is in Collie's panel, where there is room for it.
+// wants is in Collie's panel, where there is room for it. And which notifications have had their day.
 
 import type { Ask } from "./asks.ts";
 
@@ -45,4 +45,24 @@ export function shortOf(ask: Ask): string {
 export function noticeOf(title: string, what: string): string {
   const first = what === "has finished" ? "Finished" : what.charAt(0).toUpperCase() + what.slice(1);
   return `${first}\n${cut(title, LONGEST_TITLE)}`;
+}
+
+/** A chat, and since when it is as its notification says: since it asked that, or since it finished. */
+export interface Told {
+  key: string;
+  since: number;
+}
+
+/**
+ * Which notifications to take away, by the chats they are about: those that say something that isn't so any more,
+ * because the person answered, opened the chat or ticked it off. A chat that asked and then finished while someone
+ * looked at it gets no new notification, so the one with its question has to go as well. `told` are the notifications
+ * that may still be there. `open` are the chats that need the person or have finished. `others` are chats to try as
+ * well, without knowing whether they ever had one.
+ */
+export function dealtWith(told: Told[], open: Told[], others: string[] = []): string[] {
+  const stays = new Set(open.map(({ key, since }) => `${key} ${since}`));
+  const waiting = new Set(open.map(({ key }) => key));
+  const gone = told.filter(({ key, since }) => !stays.has(`${key} ${since}`)).map(({ key }) => key);
+  return [...new Set([...gone, ...others.filter((key) => !waiting.has(key))])];
 }

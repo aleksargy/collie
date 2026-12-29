@@ -55,6 +55,8 @@ const facts = (rows: Row[], more: Partial<Facts> = {}): Facts => ({
   elsewhere: [],
   systemNotifications: true,
   playsSound: true,
+  keepsAwake: true,
+  isKeptAwake: false,
   isMac: true,
   panes: "inPlace",
   isCalm: true,

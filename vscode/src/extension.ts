@@ -4,6 +4,7 @@ import * as vscode from "vscode";
 import { isInterrupted, waitingText } from "./agents.ts";
 import { Answers } from "./answers.ts";
 import { Asks } from "./asks.ts";
+import { Awake } from "./awake.ts";
 import { ChangedFiles } from "./changedFiles.ts";
 import { ChatPane } from "./chatPane.ts";
 import { Chats } from "./chats.ts";
@@ -109,6 +110,8 @@ class Collie implements vscode.Disposable, Parts {
   readonly answers: Answers;
   readonly meter: Meter;
   readonly notifications: Notifications;
+  /** Only a Mac has what it takes. In a container, this isn't the computer that would go to sleep. */
+  private readonly awake = process.platform === "darwin" ? new Awake((text) => this.log.info(text)) : undefined;
   readonly navigation: Navigation;
   readonly setUp: SetUp;
   readonly windows: Windows;
@@ -282,6 +285,7 @@ class Collie implements vscode.Disposable, Parts {
   stop(): void {
     this.isGone = true;
     clearTimeout(this.timer);
+    this.awake?.release("Collie no longer looks at the chats here");
   }
 
   start(): void {
@@ -307,6 +311,7 @@ class Collie implements vscode.Disposable, Parts {
       await this.chats.read(now ? 0 : every * 0.8);
       await this.lookInto();
       this.showSums();
+      this.stayAwake();
       await this.notifications.tell();
       this.notifications.seeOpenTab();
       this.windows.checkInbox();
@@ -332,6 +337,13 @@ class Collie implements vscode.Disposable, Parts {
       const wait = isSoon ? SOON_MS : this.isAwaited ? every : Math.max(every, CALM_MS);
       if (!this.isGone) this.timer = setTimeout(() => void this.tick(isSoon), wait);
     }
+  }
+
+  /** While a chat of the projects on the list is at work, the Mac must not go to sleep over it. */
+  private stayAwake(): void {
+    if (!this.awake) return;
+    if (!this.settings.keepsAwake) return this.awake.release("You turned that off");
+    this.awake.follow(this.chats.shown.filter((r) => r.bucket === "working").length, Date.now());
   }
 
   /** What the chats ask, what they have changed, and whether another chat should go on with it. */
@@ -412,6 +424,7 @@ class Collie implements vscode.Disposable, Parts {
   redraw(): void {
     this.chats.sort();
     this.showSums();
+    this.notifications.clear(); // someone may just have ticked a chat off
     this.draw();
   }
 
@@ -532,6 +545,8 @@ class Collie implements vscode.Disposable, Parts {
         elsewhere: chats.elsewhere.filter((r) => r.bucket !== "quiet" || r.key === this.reading.key),
         systemNotifications: settings.systemNotifications,
         playsSound: settings.playsSound,
+        keepsAwake: settings.keepsAwake,
+        isKeptAwake: this.awake?.isHolding ?? false,
         isMac: process.platform === "darwin",
         panes: this.shared.panes,
         isCalm: settings.isCalm,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { askOf } from "../src/asks.ts";
-import { cut, noticeOf, shortOf } from "../src/notice.ts";
+import { cut, dealtWith, noticeOf, shortOf } from "../src/notice.ts";
 
 const ask = (tool: string, input: Record<string, unknown>) => askOf("s1", tool, input, "/code/shop");
 
@@ -49,4 +49,16 @@ test("a cut text is one line and never longer than asked", () => {
   assert.equal(cut("abcdefghij", 10), "abcdefghij");
   assert.equal(cut("abcdefghijk", 10), "abcdefghi…");
   assert.equal(cut("abcdefgh ijk", 10), "abcdefgh…");
+});
+
+test("a notification goes once what it says isn't so any more", () => {
+  const told = [{ key: "asked", since: 10 }, { key: "done", since: 20 }, { key: "answered", since: 30 }];
+  const open = [{ key: "asked", since: 10 }, { key: "done", since: 20 }, { key: "new", since: 40 }];
+  assert.deepEqual(dealtWith(told, open), ["answered"], "the others still wait for the person");
+  assert.deepEqual(dealtWith([], open), []);
+  assert.deepEqual(dealtWith([{ key: "gone", since: 1 }], []), ["gone"], "its chat isn't on the list any more");
+  // It asked, and then finished while someone looked at it: nothing new was said, and the question is no longer open.
+  assert.deepEqual(dealtWith([{ key: "asked", since: 10 }], [{ key: "asked", since: 15 }]), ["asked"]);
+  // From before Collie kept a list: it tries each chat it knows that isn't waiting for the person.
+  assert.deepEqual(dealtWith([{ key: "answered", since: 30 }], open, ["asked", "quiet", "answered"]), ["answered", "quiet"]);
 });

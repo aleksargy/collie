@@ -30,6 +30,8 @@ That's on a Mac. Elsewhere, press `Ctrl+Alt` instead of `Ctrl+Shift`.
 ## Good to know
 
 - With the first notification, macOS asks whether **Collie** may send them. Say yes, or you only get VS Code's messages.
+- A Mac notification goes away again once you have answered, opened or ticked off what it was about.
+- While a chat is at work, Collie keeps your Mac from going to sleep, unless you close the lid. The gear has a switch for it.
 - Closing VS Code stops the chats in Claude Code's pane. They're still on the list when you open it again.
 - **Lines** is nearly empty on the first day. **Lessons** starts with what you wrote to Claude in the last 30 days.
 - Collie uses a little of your Claude plan by itself: to compare finished work with what you asked for, and to find lessons once a week. You can turn both off.

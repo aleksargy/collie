@@ -3,7 +3,9 @@
 // macOS shows a notification under the app that sent it, and a click opens that app. Sent with `osascript`,
 // that is Script Editor. So Collie has the Mac build a tiny app of its own, with tools every Mac has. The app
 // shows what it is started with, and notes whether macOS lets it. Started with nothing, it was a click: then it
-// leaves a note for Collie and brings VS Code to the front.
+// leaves a note for Collie and brings VS Code to the front. Started with "--remove", it takes notifications away again
+// that it has shown, without a sound or a banner. Started with "--list", it notes which of them are still there: Collie
+// never asks that, it is for whoever checks on a Mac that the rest works.
 //
 // AppleScript's own "display notification" won't do. It is the old way to send one, and macOS drops those of an app
 // that has ever asked for its settings, which is the new way. It says so only in its log (seen with macOS 26.6).
@@ -18,6 +20,12 @@ const APP = "Collie.app";
 const ID = "io.github.aleksargy.collie.notifier";
 /** One that every Mac has. */
 const SOUND = "Glass";
+/** What the app notes once it has taken notifications away. */
+const GONE = "gone";
+/** The first line of the app's note about the ones that are there. What they are about comes after it, a line each. */
+export const THERE = "there:";
+/** So many at once, so that the line that starts the app stays short. */
+const MOST_AT_ONCE = 100;
 
 // The stock icon wins over ours unless its other traces go too. Changing the app breaks its signature, so sign it again.
 const FINISH = `
@@ -37,9 +45,10 @@ cp "$icon" "$app/Contents/Resources/applet.icns"
 /usr/bin/codesign --verify --deep --strict "$app"`;
 
 /**
- * `clicked`: the file to leave after a click. `vscode`: the VS Code to bring to the front. The app gets what it is
- * about, a title, a text, the name of a sound or "-", and the file for its note, see `isAllowed`. Mind AppleScript's own
- * words when you name something: "given" is one.
+ * `clicked`: the file to leave after a click. `vscode`: the VS Code to bring to the front. To show one, the app gets
+ * what it is about, a title, a text, the name of a sound or "-", and the file for its note, see `isAllowed`. To take
+ * some away, it gets "--remove", the file for its note, and what they were about. For the ones that are there, it gets
+ * "--list" and the file. Mind AppleScript's own words when you name something: "given" and "file" are two.
  */
 export function scriptOf(clicked: string, vscode: string): string {
   const text = (s: string) => `"${s.replace(/[\\"]/g, "\\$&")}"`;
@@ -49,6 +58,14 @@ use framework "UserNotifications"
 use scripting additions
 on run
 	set argv to (current application's NSProcessInfo's processInfo()'s arguments()) as list
+	if (count of argv) is greater than 3 and item 2 of argv is "--remove" then
+		my takeAway(items 4 thru -1 of argv, item 3 of argv)
+		return
+	end if
+	if (count of argv) is greater than 2 and item 2 of argv is "--list" then
+		my listTo(item 3 of argv)
+		return
+	end if
 	if (count of argv) is less than 7 then
 		do shell script "/usr/bin/touch " & quoted form of ${text(clicked)} & " && /usr/bin/open -a " & quoted form of ${text(vscode)}
 		return
@@ -73,6 +90,31 @@ on run
 	end try
 	do shell script "/bin/echo " & quoted form of found & " > " & quoted form of (item 7 of argv)
 end run
+on takeAway(theKeys, noteFile)
+	try
+		set theCenter to current application's UNUserNotificationCenter's currentNotificationCenter()
+		theCenter's removeDeliveredNotificationsWithIdentifiers:theKeys
+		theCenter's removePendingNotificationRequestsWithIdentifiers:theKeys
+		delay 1
+		set found to "${GONE}"
+	on error problem
+		set found to problem
+	end try
+	do shell script "/bin/echo " & quoted form of found & " > " & quoted form of noteFile
+end takeAway
+on listTo(noteFile)
+	try
+		set theCenter to current application's UNUserNotificationCenter's currentNotificationCenter()
+		set theShown to (theCenter's deliveredNotifications()) as list
+		set found to "${THERE}"
+		repeat with i from 1 to (count of theShown)
+			set found to found & linefeed & (((item i of theShown)'s request()'s identifier()) as text)
+		end repeat
+	on error problem
+		set found to problem
+	end try
+	do shell script "/bin/echo " & quoted form of found & " > " & quoted form of noteFile
+end listTo
 on allowedBy(theCenter)
 	try
 		set theirs to theCenter's notificationSettings()
@@ -116,7 +158,9 @@ export class MacNotifier {
   private readonly folder: string;
   private readonly icon: string;
   private readonly script: string;
-  private built: Promise<string> | undefined;
+  private building: Promise<string> | undefined;
+  /** One after the other, so that taking one away never overtakes a newer one about the same chat. */
+  private last: Promise<unknown> = Promise.resolve();
 
   constructor(folder: string, icon: string, clicked: string, vscode: string) {
     this.folder = folder;
@@ -125,28 +169,70 @@ export class MacNotifier {
   }
 
   /** The sound comes from macOS, so it stays quiet while the person doesn't want to be disturbed. A new one takes the place of the last one with this key. */
-  async show(key: string, title: string, text: string, sound: boolean): Promise<void> {
-    this.built ??= this.build().catch((e) => {
-      this.built = undefined; // the next time may go better
-      throw e;
+  show(key: string, title: string, text: string, sound: boolean): Promise<void> {
+    return this.inTurn(async () => {
+      const note = await this.start("--show", key, title, text, sound ? SOUND : "-");
+      const isShown = note === undefined ? undefined : isAllowed(note);
+      if (isShown === undefined) throw new Error(note || "the app ended early");
+      if (!isShown) throw new NotAllowed(`macOS doesn't show them (${note})`);
     });
-    const app = await this.built;
-    const file = path.join(this.folder, `note-${randomUUID()}`);
-    // A new instance each time, because one that is still running wouldn't get the text. It takes a good second.
-    await run("/usr/bin/open", ["-g", "-n", "-W", app, "--args", "--show", key, title, text, sound ? SOUND : "-", file]);
-    const note = readIfThere(file)?.trim();
-    fs.rmSync(file, { force: true });
-    const isShown = note === undefined ? undefined : isAllowed(note);
-    if (isShown === undefined) throw new Error(note || "the app ended early");
-    if (!isShown) throw new NotAllowed(`macOS doesn't show them (${note})`);
   }
 
-  /** Builds the app, unless the one from last time will do. */
+  /** Takes away the ones with these keys that are still there. Without a sound, and nothing comes on the screen. */
+  remove(keys: string[]): Promise<void> {
+    return this.inTurn(async () => {
+      // Without the app, Collie has never shown one on this Mac.
+      if (!fs.existsSync(path.join(this.folder, APP))) return;
+      for (let i = 0; i < keys.length; i += MOST_AT_ONCE) {
+        const note = await this.start("--remove", ...keys.slice(i, i + MOST_AT_ONCE));
+        if (note !== GONE) throw new Error(note || "the app ended early");
+      }
+    });
+  }
+
+  private inTurn(work: () => Promise<void>): Promise<void> {
+    const mine = this.last.then(work, work);
+    this.last = mine.catch(() => undefined);
+    return mine;
+  }
+
+  /** Starts the app with these, and gives back what it noted. The file for its note comes right after `what`, or at the end. */
+  private async start(what: "--show" | "--remove", ...rest: string[]): Promise<string | undefined> {
+    const app = await this.ready();
+    const file = path.join(this.folder, `note-${randomUUID()}`);
+    // A new instance each time, because one that is still running wouldn't get the text. It takes a good second.
+    await run("/usr/bin/open", ["-g", "-n", "-W", app, "--args", what, ...(what === "--show" ? [...rest, file] : [file, ...rest])]);
+    const note = readIfThere(file)?.trim();
+    fs.rmSync(file, { force: true });
+    return note;
+  }
+
+  /**
+   * The app, built from this very script. A window that still runs an older Collie builds its own in the same place,
+   * and that one would take "--remove" for a click. So this looks each time.
+   */
+  private ready(): Promise<string> {
+    const app = path.join(this.folder, APP);
+    try {
+      if (fs.existsSync(app) && readIfThere(this.stamp) === this.madeFrom()) return Promise.resolve(app);
+    } catch (e) {
+      return Promise.reject(e as Error);
+    }
+    this.building ??= this.build().finally(() => (this.building = undefined));
+    return this.building;
+  }
+
+  private get stamp(): string {
+    return path.join(this.folder, "made-from");
+  }
+
+  private madeFrom(): string {
+    return createHash("sha256").update(this.script).update(FINISH).update(fs.readFileSync(this.icon)).digest("hex");
+  }
+
   private async build(): Promise<string> {
     const app = path.join(this.folder, APP);
-    const stamp = path.join(this.folder, "made-from");
-    const madeFrom = createHash("sha256").update(this.script).update(FINISH).update(fs.readFileSync(this.icon)).digest("hex");
-    if (fs.existsSync(app) && readIfThere(stamp) === madeFrom) return app;
+    const madeFrom = this.madeFrom();
     // Not in a temporary folder: macOS drops notifications from apps in there.
     const work = path.join(this.folder, `new-${process.pid}`);
     fs.rmSync(work, { recursive: true, force: true });
@@ -157,7 +243,7 @@ export class MacNotifier {
       await run("/bin/sh", ["-c", FINISH, "sh", fresh, this.icon, ID]);
       fs.rmSync(app, { recursive: true, force: true });
       fs.renameSync(fresh, app);
-      fs.writeFileSync(stamp, madeFrom);
+      fs.writeFileSync(this.stamp, madeFrom);
     } finally {
       fs.rmSync(work, { recursive: true, force: true });
     }
