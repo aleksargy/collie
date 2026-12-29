@@ -89,6 +89,7 @@ const back = (content: string) => ({ message: { role: "user", content: [{ type: 
 test("only what the person typed counts as theirs", () => {
   assert.deepEqual(wordsOf(line({}), false), { text: "too long", at: now });
   assert.deepEqual(wordsOf(line({ origin: { kind: "human" } }), false), { text: "too long", at: now });
+  assert.deepEqual(wordsOf(line({ message: { content: "<!-- reply 1 -->\n> Is that all right?\n\ntoo long" } }), false), { text: "too long", at: now }, "without what they answer to");
   assert.equal(wordsOf(line({ origin: { kind: "task-notification" } }), false), undefined);
   assert.equal(wordsOf(line({ isMeta: true }), false), undefined);
   assert.equal(wordsOf(line({ entrypoint: "sdk-cli" }), false), undefined);

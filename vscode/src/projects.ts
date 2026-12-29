@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { Agent } from "./agents.ts";
-import { firstPromptIn, readStart } from "./transcripts.ts";
+import { firstPromptIn, readStart, saysNothing } from "./transcripts.ts";
 
 export interface Project {
   root: string;
@@ -130,8 +130,6 @@ export function isInside(child: string, parent: string): boolean {
 }
 
 const titles = new Map<string, string>();
-/** What every chat is called that a project on claude.ai starts on this computer. */
-const FROM_A_PROJECT = "Local session (from a project)";
 
 /**
  * The agent's name. Claude Code calls a new chat something like `my-app-3f` until it has a title, and
@@ -139,7 +137,7 @@ const FROM_A_PROJECT = "Local session (from a project)";
  */
 export function titleOf(a: Agent, transcript = transcriptOf(a)): string {
   const name = a.name ?? path.basename(ownFolder(a));
-  if (a.name && a.name !== FROM_A_PROJECT && !isPlaceholder(a.name, ownFolder(a))) return a.name;
+  if (a.name && !saysNothing(a.name) && !isPlaceholder(a.name, ownFolder(a))) return a.name;
   if (!a.sessionId) return name;
   let title = titles.get(a.sessionId);
   if (title === undefined) {

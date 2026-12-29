@@ -66,6 +66,16 @@ export function isInterrupted(a: Agent): boolean {
   return a.waitingFor === INTERRUPTED;
 }
 
+/** Whether it runs in Claude Code's chat, and not in the background, in a terminal or in another program. Where Collie can't tell which program it is, it may be in there. */
+export function isInExtension({ kind, entrypoint = EXTENSION }: Agent): boolean {
+  return kind === "interactive" && entrypoint === EXTENSION;
+}
+
+/** Whether Collie can't tell it anything, because another program has it. With one that isn't running any more, Collie goes on itself. */
+export function isOutOfReach(a: Agent): boolean {
+  return a.pid !== undefined && a.entrypoint !== OWN && !isInExtension(a);
+}
+
 export function activityOf(a: Agent): Activity {
   // An open prompt wins: a background session can be "working" and still ask for something.
   if (a.status === "waiting" || a.state === "blocked") return "needs";

@@ -24,6 +24,18 @@ function words(html: string): HTMLElement {
   return e;
 }
 
+/** What the person wrote. What they answer to is in lines that start with ">". */
+function own(text: string): HTMLElement {
+  const parts: { isQuote: boolean; lines: string[] }[] = [];
+  for (const line of text.split("\n")) {
+    const isQuote = line.startsWith(">");
+    if (parts.at(-1)?.isQuote !== isQuote) parts.push({ isQuote, lines: [] });
+    parts.at(-1)!.lines.push(isQuote ? line.replace(/^> ?/, "") : line);
+  }
+  const said = parts.map(({ isQuote, lines }) => ({ isQuote, text: lines.join("\n").trim() })).filter((p) => p.text);
+  return el("div", { class: "words plain" }, ...said.map((p) => el(p.isQuote ? "blockquote" : "div", {}, p.text)));
+}
+
 function entry({ who, html, text = "", did }: Page["said"][number], i: number, all: Page["said"]): HTMLElement {
   // Claude often says several things in a row.
   const goesOn = html !== undefined && all[i - 1]?.html !== undefined;
@@ -31,7 +43,7 @@ function entry({ who, html, text = "", did }: Page["said"][number], i: number, a
     "article",
     html === undefined ? { class: "person" } : {},
     !goesOn && el("h2", {}, who),
-    html === undefined ? el("div", { class: "words plain" }, text) : words(html),
+    html === undefined ? own(text) : words(html),
     did !== "" && el("p", { class: "quiet" }, `Used ${did}`),
   );
 }

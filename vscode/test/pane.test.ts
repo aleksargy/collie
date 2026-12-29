@@ -131,6 +131,16 @@ test("a chat that failed says so", () => {
   assert.deepEqual(projectsOf(facts([failed], { chosen: ["/p/shop"] }))[0]!.chats[0], { name: "s1", title: "x", root: "/p/shop", project: "shop", state: "failed", ago: "now", at: failed.at, doing: "stopped with an error", past: [], canReview: true });
 });
 
+test("says which chats another program has, so that nothing offers to write to them", () => {
+  const has = (more: object) => projectsOf(facts([row("/p/shop", "x", "finished", 0, more)], { chosen: ["/p/shop"] }))[0]!.chats[0]!.isOutOfReach ?? false;
+  for (const entrypoint of ["claude-desktop", "cli", "sdk-ts"]) assert.equal(has({ pid: 1, entrypoint }), true, entrypoint);
+  assert.equal(has({ pid: 1, kind: "background" }), true);
+  assert.equal(has({ pid: 1, entrypoint: "claude-vscode" }), false);
+  assert.equal(has({ pid: 1, entrypoint: "collie" }), false);
+  assert.equal(has({ pid: 1 }), false, "it may be in the chat on the right");
+  assert.equal(has({ entrypoint: "claude-desktop" }), false, "it isn't running any more, so Collie can go on with it");
+});
+
 test("a heading for each group, and one for the rest", () => {
   const groups = { Work: ["/p/shop", "/p/api"], Client: ["/p/secret"] };
   const shape = (chosen: string[]) => paneOf(facts([], { groups, chosen })).sections.map((s) => [s.group, s.projects.map((p) => p.name)]);

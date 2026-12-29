@@ -103,7 +103,7 @@ function chatsOf({ root, here, chats, quiet, archive, clashes }: Project): Child
 
 /** The chat, and under it what it asks. Without `isArchived`, the chat has no archive to go to. */
 function chatRows(chat: Chat, isArchived?: boolean): HTMLElement[] {
-  const { root, name, title, state: how, step, ago, isOnShow, isFromToday, review, waitsFor } = chat;
+  const { root, name, title, state: how, step, ago, isOnShow, isFromToday, review, waitsFor, isOutOfReach } = chat;
   const row = button(`chat:${name}`, `row chat ${how}${isFromToday ? " today" : ""}`, () => send({ do: "open", root, name }), ring(lookOf(chat)), span("what", title), span("step", step === undefined && waitsFor ? plural(waitsFor.length, "task") : pips(step)), span("ago", ago));
   row.title = aboutChat(chat);
   if (isOnShow) row.setAttribute("aria-current", "true");
@@ -113,7 +113,7 @@ function chatRows(chat: Chat, isArchived?: boolean): HTMLElement[] {
   return [
     onRightClick(row, ...chatItems(chat, isArchived)),
     ...(how === "needs" ? [under(questionOf(chat), answersTo(chat, "row"), isCut ? " cut" : "")] : []),
-    ...(how === "finished" && review && !review.isHandedOver ? [under([`${plural(review.notes, "note")} from the review`], [action(`row:fix:${name}`, "Fix", () => send({ do: "handOver", root, name }), "asks")])] : []),
+    ...(how === "finished" && review && !review.isHandedOver ? [under([`${plural(review.notes, "note")} from the review`], isOutOfReach ? [] : [action(`row:fix:${name}`, "Fix", () => send({ do: "handOver", root, name }), "asks")])] : []),
   ];
 }
 

@@ -1,6 +1,6 @@
 // Which chat the side bar on the right shows. Claude Code doesn't tell, so this follows what Collie can see.
 
-import { EXTENSION } from "./agents.ts";
+import { isInExtension } from "./agents.ts";
 import type { Row } from "./rows.ts";
 
 export interface OnShow {
@@ -14,7 +14,7 @@ export interface OnShow {
 
 /** `rows` are the chats of this window's project. When in doubt, no chat counts as shown: a notification too many beats one too few. */
 export function onShowNow(was: OnShow, rows: Row[]): OnShow {
-  const inPane = rows.filter(canBeInPane);
+  const inPane = rows.filter((r) => isInExtension(r.entry.agent));
   // After /clear, the same process goes on with another chat.
   const shown = inPane.find((r) => r.key === was.key) ?? inPane.find((r) => was.process !== undefined && processOf(r) === was.process);
   let now = shown ? onShow(shown, was.at) : was;
@@ -39,11 +39,6 @@ export function* chatsToTry(last: { session: string; isHere: boolean } | undefin
   const first = last?.isHere ? last.session : undefined;
   if (first !== undefined && !isInTab(first)) yield first;
   for (const session of files) if (session !== first && !isInTab(session)) yield session;
-}
-
-/** Not one in the background or in a terminal. Where Collie can't tell which program runs a chat, it may be in there. */
-function canBeInPane({ entry: { agent } }: Row): boolean {
-  return agent.kind === "interactive" && (agent.entrypoint ?? EXTENSION) === EXTENSION;
 }
 
 function onShow(row: Row, at: number): OnShow {

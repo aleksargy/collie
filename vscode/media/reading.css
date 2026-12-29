@@ -16,6 +16,7 @@ article { padding: 8px 0; }
 article > h2 { margin: 0 0 2px; font-size: 12px; font-weight: 600; color: var(--quiet); }
 .person { padding: 8px 12px; border-radius: 6px; background: var(--surface); }
 .plain { white-space: pre-wrap; }
+.plain > * + * { margin-top: 6px; }
 .words { overflow-wrap: break-word; }
 .words > :first-child { margin-top: 0; }
 .words > :last-child { margin-bottom: 0; }

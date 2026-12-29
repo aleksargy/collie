@@ -125,12 +125,37 @@ test("a chat without a title is called by what was asked", () => {
   assert.equal(titleOf(a("s9", "Login fix"), transcriptOf(a("s9"), at("cfg"))), "Login fix");
   assert.equal(titleOf(a("none", "my-app-7a"), transcriptOf(a("none"), at("cfg"))), "my-app-7a");
   // These say nothing about the chat either.
-  assert.equal(titleOf(a("s9", "Local session (from a project)"), transcriptOf(a("s9"), at("cfg"))), "Fix the login page");
+  for (const more of ["", "-quiet-river"]) assert.equal(titleOf(a("s9", `Local session (from a project)${more}`), transcriptOf(a("s9"), at("cfg"))), "Fix the login page");
   const titled = (text: string) => titleIn(write(at("asked.jsonl"), entry([{ type: "text", text }])));
   assert.equal(titled(`@"/tmp/a b.png" <system-note>Hidden</system-note>\n<chat from="phone">\n <message id="1">Tidy up\nplease</message></chat>`), "Tidy up");
   assert.equal(titled("<command-name>/clear</command-name>"), "");
   assert.equal(titled("<task-notification>\n<task-id>a1</task-id>\n<summary>A helper is done</summary>\n</task-notification>"), "", "Claude Code says that, not the person");
   assert.equal(titled("<ide_opened_file>x</ide_opened_file>"), "");
+});
+
+test("a chat that begins with an answer is called by what the person says, not by what they answer to", () => {
+  const titled = (text: string, ...more: string[]) => titleIn(write(at("answer.jsonl"), [JSON.stringify({ type: "user", message: { content: text } }), ...more].join("\n")));
+  const said = (text: string) => {
+    titled(text);
+    return conversationIn(at("answer.jsonl")).map((s) => s.text);
+  };
+  // As the Claude app passes it on.
+  const passedOn = (text: string) => `<chat from="phone">\n<message id="1">${text}</message>\n</chat>`;
+  const one = passedOn("&lt;!-- reply 1 --&gt;\n&gt; Shall I add a &lt;b&gt; tag &amp;amp; a test?\n&gt;\n&gt; Or later\n\nyes, but don&#39;t touch the prices\nthanks");
+  assert.equal(titled(one), "yes, but don't touch the prices");
+  assert.deepEqual(said(one), ["> Shall I add a <b> tag &amp; a test?\n>\n> Or later\nyes, but don't touch the prices\nthanks"]);
+  const two = passedOn("&lt;!-- reply 1 --&gt;\n&gt; The cart?\n\nfix it\n\n&lt;!-- reply 2 --&gt;\n&gt; The login?\n\nlater");
+  assert.equal(titled(two), "fix it");
+  assert.deepEqual(said(two), ["> The cart?\nfix it\n> The login?\nlater"]);
+  assert.equal(titled(passedOn("&lt;!-- reply --&gt;\n&gt; The cart?\n\nfix it")), "fix it");
+  assert.equal(titled(passedOn("&lt;!-- reply 1 --&gt;\n&gt; The cart is empty\n")), "The cart is empty", "there is nothing better");
+  // Without tags around it, or as it was written.
+  assert.equal(titled("&lt;!-- reply 1 --&gt;\n&gt; The cart?\n\ndon&#39;t"), "don't");
+  assert.equal(titled("<!-- reply 1 -->\n> The cart?\n\nfix it"), "fix it");
+  assert.equal(titled("Why does &lt;b&gt; show up here?"), "Why does &lt;b&gt; show up here?", "the person wrote it like that");
+  // Someone took that for the title.
+  for (const customTitle of ["&lt;!-- reply 1 --&gt;", "Local session (from a project)"]) assert.equal(titled("<!-- reply 1 -->\n> The cart?\n\nfix it", JSON.stringify({ type: "custom-title", customTitle })), "fix it");
+  assert.equal(titleOf(agent({ sessionId: "answer", name: "&lt;!-- reply 1 --&gt;" }), at("answer.jsonl")), "fix it");
 });
 
 test("a chat that is only a command is called by it, once Claude has done something with it", () => {

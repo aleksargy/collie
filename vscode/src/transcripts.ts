@@ -112,8 +112,14 @@ function titleOf(lines: string[]): string {
     if (type === "custom-title" && typeof customTitle === "string") titles[type] = customTitle;
     if (type === "ai-title" && typeof aiTitle === "string") titles[type] = aiTitle;
   }
-  return titles["custom-title"] || titles["ai-title"];
+  return Object.values(titles).find((title) => title && !saysNothing(title)) ?? "";
 }
+
+/**
+ * Whether a title is what every chat is called that a project on claude.ai starts on this computer, or only what the
+ * Claude app puts before an answer. When two chats have the same name, Claude Code adds words to one.
+ */
+export const saysNothing = (title: string) => /^(Local session \(from a project\)|(<|&lt;)!--)/.test(title);
 
 /** The first thing that the person asked. A command of theirs counts if Claude did something with it, unlike /clear. */
 export function firstPromptIn(file: string): string {
@@ -124,9 +130,18 @@ export function firstPromptIn(file: string): string {
     const { type, isMeta, isSidechain, message } = parse(line);
     if (type !== "user" || isMeta || isSidechain) return undefined;
     command ||= commandIn(message);
-    return wordsIn(message).split("\n")[0] || undefined;
+    const words = wordsIn(message);
+    // Better what they say than what they answer to.
+    return firstLine(withoutQuotes(words)) || firstLine(words).replace(/^>\s*/, "") || undefined;
   });
   return shorten(prompt ?? "");
+}
+
+const firstLine = (text: string) => text.trim().split("\n")[0]!;
+
+/** What the person says themselves. What they answer to comes in lines that start with ">". */
+export function withoutQuotes(text: string): string {
+  return text.split("\n").filter((line) => !line.startsWith(">")).join("\n").trim();
 }
 
 /** What `find` makes of the first line that it can use. A picture in the first message can be big, so this reads on for as long as it has to. */
@@ -152,16 +167,27 @@ function blocksIn(message: unknown): Block[] {
   return typeof content === "string" ? [{ type: "text", text: content }] : content;
 }
 
-/** What the person said in this message. Empty if it holds something else, like the result of a tool. */
+/** What the person said in this message, with what they answer to. Empty if it holds something else, like the result of a tool. */
 export function wordsIn(message: unknown): string {
   const texts = blocksIn(message).flatMap((b) => (b.type === "text" && b.text?.trim()) || []);
   // Editors put context in tags before the person's own words. Commands like /clear are in tags too.
   const own = texts.find((t) => !WRAPPED.test(t));
-  if (own) return own;
+  if (own) return withoutMarks(ESCAPED_MARK.test(own) ? unescape(own) : own);
   // A program that passes on what someone said elsewhere can put all of it in tags. But so does Claude Code when a helper is done.
   const passedOn = texts.find((t) => !/^<(ide|system|command|local-command|task)[-_]/.test(t)) ?? "";
-  return passedOn.replace(ATTACHED, "").replace(/<((?:ide|system)[-_][\w-]*)\b[^]*?<\/\1>/gi, "").replace(/<\/?[a-z][^<>]*>/gi, "").replace(/\s*\n\s*/g, "\n").trim();
+  const words = passedOn.replace(ATTACHED, "").replace(/<((?:ide|system)[-_][\w-]*)\b[^]*?<\/\1>/gi, "").replace(/<\/?[a-z][^<>]*>/gi, "").replace(/\s*\n\s*/g, "\n").trim();
+  // What is left can't hold tags of that program's own any more, so what looks like one is from the person.
+  return withoutMarks(unescape(words));
 }
+
+/** The Claude app puts one before each part of a message that answers something, and then what it answers to, in lines that start with ">". */
+const MARK = /<!-- reply\b[^<>]*-->\s*/g;
+const ESCAPED_MARK = /&lt;!-- reply\b/;
+const withoutMarks = (text: string) => text.replace(MARK, "");
+
+const ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'", "#x27": "'", amp: "&" };
+/** Each only once: what was "&lt;" to begin with is "&amp;lt;" here. */
+const unescape = (text: string) => text.replace(/&(lt|gt|quot|apos|#39|#x27|amp);/g, (_, name: string) => ENTITIES[name]!);
 
 /** A command like "/review the prices". */
 function commandIn(message: unknown): string {

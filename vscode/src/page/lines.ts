@@ -82,9 +82,9 @@ function projectLines({ root, name, place, chats, history, clashes }: Project, g
 const toGraph = ({ state, step, past, bars }: Chat): GraphChat => ({ hasBar: Boolean(bars), look: state === "finished" ? "done" : state === "failed" ? "failed" : state, isAside: state === "working" && step === 2, past });
 
 function head(chat: Chat): HTMLElement {
-  const { root, name, title, state: how, ago, bars, doing, done, isFromToday, review } = chat;
+  const { root, name, title, state: how, ago, bars, doing, done, isFromToday, review, isOutOfReach } = chat;
   const at = { root, name };
-  const waits = how === "finished" && review && !review.isHandedOver;
+  const waits = how === "finished" && review && !review.isHandedOver && !isOutOfReach;
   const isGone = how === "quiet";
   const about: Child[] = how === "needs" ? questionOf(chat) : how === "finished" && done ? [`${doing} · `, diff(done)] : isGone ? (done ? ["done · ", diff(done), ` in ${plural(done.files, "file")}`] : ["done"]) : [doing];
   const buttons =

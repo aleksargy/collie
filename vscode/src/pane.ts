@@ -1,7 +1,7 @@
 // What Collie's pane shows: your projects with their chats, what needs you, who handed what to whom, the notes of one
 // project at a time, and the settings.
 
-import { nameOf, waitingShort, waitingText, waitsForTasks } from "./agents.ts";
+import { isOutOfReach, nameOf, waitingShort, waitingText, waitsForTasks } from "./agents.ts";
 import type { Ask } from "./asks.ts";
 import { groupOf, type Groups } from "./groups.ts";
 import type { Panes } from "./shared.ts";
@@ -58,6 +58,8 @@ export interface Chat {
   says?: string;
   /** How much of what the person asked for isn't there. */
   missing?: number;
+  /** Another program has it, so Collie can't tell it anything. */
+  isOutOfReach?: boolean;
   past: PastLine[];
   /** When it worked today, and when it waited for the person. */
   bars?: Bar[];
@@ -374,6 +376,7 @@ function chatOf(facts: Facts, r: Row): Chat {
     ...(r.isOpened ? { opened: failed ? "failed" : "finished" } : {}),
     ...((r.bucket === "finished" || r.isOpened) && findings ? { proofs: findings.proofs, says: findings.says, missing: findings.missing.length } : {}),
     ...(reviewed && handoff!.now !== "review" ? { review: { notes: reviewed.notes ?? 0, isHandedOver: !handoff!.notes } } : {}),
+    ...(isOutOfReach(agent) ? { isOutOfReach: true } : {}),
     ...(isOnShow ? { isOnShow } : {}),
     ...(r.bucket === "quiet" && isFromToday(facts, nameOf(agent), r.at) ? { isFromToday: true } : {}),
     ...barsFor(facts, agent.sessionId),

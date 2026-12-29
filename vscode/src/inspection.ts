@@ -4,7 +4,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import type { Agent } from "./agents.ts";
+import { isOutOfReach, type Agent } from "./agents.ts";
 import { CHECK_SCHEMA, checkText, firstSentence, missingText, readChecked, type Asked, type Checked } from "./check.ts";
 import { goToFiles } from "./filesColumn.ts";
 import { findMark } from "./marks.ts";
@@ -276,13 +276,13 @@ export class Inspection {
     this.collie.chats.see([row], true);
   }
 
-  /** Has the chat that it is from settle it, or a new one if that chat is long over. */
+  /** Has the chat that it is from settle it, or a new one if that is long over or another program has it. */
   async settle(id: string): Promise<void> {
     const point = this.points.get(id);
     if (!point) return;
     const { chats, handoffs } = this.collie;
     const row = chats.rows.find((r) => r.entry.agent.sessionId === point.session);
-    const session = row ? (await handoffs.tell(row, settleText(point))) && point.session : await handoffs.start(point.root, settleText(point));
+    const session = row && !isOutOfReach(row.entry.agent) ? (await handoffs.tell(row, settleText(point))) && point.session : await handoffs.start(point.root, settleText(point));
     if (session) this.save(id, { ...point, given: { session, at: Date.now() } });
   }
 

@@ -48,17 +48,18 @@ function waitingCard(chat: Chat): HTMLElement {
 }
 
 function readyCard(chat: Chat): HTMLElement {
-  const { root, name, title, project, done, missing = 0, proofs = [], review, says } = chat;
+  const { root, name, title, project, done, missing = 0, proofs = [], review, says, isOutOfReach } = chat;
   const what: Child[] = stateIn(chat) === "failed" ? ["stopped with an error"] : done ? [diff(done), ` in ${plural(done.files, "file")}`] : ["is done"];
   const at = { root, name };
   const waits = review && !review.isHandedOver;
   const lines = summed(proofs);
   const finish = button(`item:finish:${name}`, "finish", () => send({ do: "finish", ...at }), icon("check"));
   for (const [key, value] of Object.entries({ title: "Done (E)", "aria-label": `Done with ${title}`, "aria-keyshortcuts": "E" })) finish.setAttribute(key, value);
+  const canTell = !isOutOfReach;
   const buttons = [
-    missing > 0 && action(`item:missing:${name}`, "Send back what's missing", () => send({ do: "sendMissing", ...at }), "asks", "S"),
-    waits && action(`item:fix:${name}`, "Fix the notes", () => send({ do: "handOver", ...at }), "asks", "F"),
-    lines.some((p) => p.canRunTests) && action(`item:tests:${name}`, "Run the tests", () => send({ do: "runTests", ...at }), "asks", "T"),
+    canTell && missing > 0 && action(`item:missing:${name}`, "Send back what's missing", () => send({ do: "sendMissing", ...at }), "asks", "S"),
+    canTell && waits && action(`item:fix:${name}`, "Fix the notes", () => send({ do: "handOver", ...at }), "asks", "F"),
+    canTell && lines.some((p) => p.canRunTests) && action(`item:tests:${name}`, "Run the tests", () => send({ do: "runTests", ...at }), "asks", "T"),
     done && action(`item:changes:${name}`, "See changes", () => send({ do: "chatChanges", ...at }), "", "C"),
   ].filter(Boolean);
   return card(
@@ -92,7 +93,7 @@ function pointRow(point: PointLine): HTMLElement {
   const about = button(`point:${id}`, "grow", () => send({ do: "showPoint", root, id }), span("text", text), span("source", source));
   about.title = [text, place, source].filter(Boolean).join("\n");
   const fix = action(`point:fix:${id}`, "Fix", () => send({ do: "settle", root, id }));
-  fix.title = "The chat that it is from settles it, or a new one if that is long over.";
+  fix.title = "The chat that it is from settles it, or a new one if Collie can't write to that.";
   return el("div", { class: "point" }, icon(KINDS[kind], kind === "note" || kind === "test" ? "warns" : ""), about, fix, action(`point:leave:${id}`, "Leave…", () => send({ do: "leave", root, id })));
 }
 

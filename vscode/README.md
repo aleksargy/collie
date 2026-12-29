@@ -130,7 +130,7 @@ The number on the tab counts what waits for you and what you haven't opened yet.
 
 Claude says that it is done, and most of the time that is true. Under each chat in the Inbox that has changed something is what is known for certain:
 
-- **Whether tests ran after the last change,** and whether they passed. Collie reads that from what Claude Code wrote down, not from what Claude says about it. The same goes for type checks, lint and builds. **Show** has the command and the end of what it printed. If no test ran, **Run the tests** tells the chat to do that. Projects without tests have no such line, and neither have chats that only changed texts.
+- **Whether tests ran after the last change,** and whether they passed. Collie reads that from what Claude Code wrote down, not from what Claude says about it. The same goes for type checks, lint and builds. **Show** has the command and the end of what it printed. If no test ran, **Run the tests** tells the chat to do that. Projects without tests have no such line, and neither have chats that only changed texts, patches, or things of Claude's own in `.claude`, such as plans.
 - **Whether a fresh chat reviewed it,** what came of its notes, and whether the work changed again after that.
 - **Whether all is there that you asked for.** A fresh chat reads what you wrote and looks in the code. It can only read. If something isn't there, **Send back what's missing** says so to the first chat. If that one is open in Claude Code's chat, the text goes into its box, and you send it.
 
@@ -142,7 +142,7 @@ If all of it is fine, that is one line. The comparison starts by itself when a c
 
 Below the chats, the Inbox lists what was found and then forgotten: a note of a review that nobody had gone into when you ticked the work off, a problem that Claude named in passing ("I left that for later"), a TODO that a chat wrote, and a test that it turned off. Each says which project and which chat it is from, and a click opens the place in the code.
 
-- **Fix** gives it to the chat that it is from, or to a new one if that is long over. If it turns out that it isn't settled, it is back on the list.
+- **Fix** gives it to the chat that it is from, or to a new one if that is long over or runs outside VS Code. If it turns out that it isn't settled, it is back on the list.
 - **Leave…** asks why that is fine, and you can leave the answer empty. It is under **Left on purpose** then, with **Take back**.
 
 A TODO goes off the list by itself once its line is gone from the file, and so does a test that is on again. Collie only lists what chats leave from this version on, and nothing that was in your code before.
@@ -396,6 +396,8 @@ What counts is when you or Claude last said something in the chat. So a click on
 
 Claude Code also runs in terminals of their own, and in the Claude app. The Claude app's include the chats that a project on claude.ai starts on your computer, and those have no terminal at all. Collie can't bring such a chat into its window, because then two programs would write in the same chat. So a click opens a tab with the last things said in it, which keeps up with the chat. You can't write there, and what you type goes nowhere. If the chat can be reached on claude.ai, the tab has a link to it.
 
+For the same reason, such a chat has no **Run the tests**, **Send back what's missing** or **Fix the notes** in the Inbox. What Collie knows about its work is still there, and so are **See changes** and the tick. To tell it something, go to the program that it runs in. The same goes for a chat in a terminal or in the background. A fresh chat can review it too. Once you tick the chat off, the notes are under **Found, but never settled**, and **Fix** gives them to a new chat.
+
 A chat like that often runs in a folder that isn't on your list. While it works, needs you or has just finished, it shows up at the end, under **Not on your list**, with the name of its folder. It stays out of the Inbox, the numbers above the list and on Collie's icon, the key for the chat that needs you, and the notifications, because the program it runs in tells you about it. Put its project on your list to have it there too.
 
 ### What one chat changed
@@ -455,7 +457,7 @@ Collie itself sends nothing anywhere. What goes to Anthropic, Claude Code sends:
 
 Some things rest on more than that command:
 
-- **Titles.** A new chat is called something like `my-app-3f` until Claude Code gives it a title. Until then Collie shows your first message, which it reads from the transcript. That format is internal to Claude Code. If it changes, you see `my-app-3f` again. Collie also reads there whether a chat failed or was stopped. If that changes, those count as finished.
+- **Titles.** A new chat is called something like `my-app-3f` until Claude Code gives it a title. Until then Collie shows your first message, which it reads from the transcript. If you began it with a reply to something, Collie shows what you said, not what you replied to. That format is internal to Claude Code. If it changes, you see `my-app-3f` again. Collie also reads there whether a chat failed or was stopped. If that changes, those count as finished.
 - **What an agent changed.** Collie reads the edits from the transcript, and the earlier version of a file from the copy Claude Code keeps for [rewinding](https://code.claude.com/docs/en/checkpointing). There is no such copy for a subagent's edits, so there it takes the last commit from before the edit. If git doesn't know the file, Collie says that it can't show what changed. The formats are internal to Claude Code. If they change, Collie says that the chat left no changed files.
 - **What a chat ran.** Collie reads the commands and what they printed from the transcript, and tells tests from other commands by their name, such as `npm test`, `pytest` or `make check`. It says that it can't tell how a check went if neither the exit code nor what was printed says so. If the format changes, or your tests have a name that Collie doesn't know, it says that no test ran.
 - **What still runs in the background.** `claude agents` says that a chat rests while one of its commands still runs. So Collie reads from the transcript what was started and what has ended. That format is internal to Claude Code. If it changes, such a chat counts as finished right after its answer.
@@ -611,6 +613,12 @@ Tested the same way with Collie 0.25.0, on 2026-12-27 with VS Code 1.151.1, the 
 - **Send back what's missing,** which the chat got while another project was on show.
 - **The page about a month** with a sentence on the step that should have caught the most.
 
+Tested the same way with Collie 0.26.0, on 2026-12-29 with VS Code 1.151.1, the real Claude Code 2.1.358 and a stand-in for the model. The chats outside VS Code were the real `claude` with the name that the Claude app gives itself, and not the app:
+
+- **A chat that begins with a reply,** in the form that the Claude app passes it on: its title in the Inbox, in the list, on the tab, in “Changes by …” and in “Check: …” was what the person had said, and the tab showed what they had replied to as a quote. The same with two replies in one message, and with two such chats at once.
+- **A chat outside VS Code** that had changed code: no buttons that write to it, but what is missing, that no test ran, **See changes** and the tick. A review of it, whose note was in the list below after the tick, and **Fix** gave it to a new chat. A chat of Collie's own beside it still had all its buttons, and got **Run the tests**.
+- **A chat that only made a patch and a script** in `.claude/plans`: nothing about tests.
+
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
@@ -634,7 +642,7 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 to 0.25.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.26.0 in VS Code on a Mac
 - [ ] Changes to real skills on claude.ai, as they arrive on a Mac
 - [ ] A trial from beginning to end with a real Claude: whether it tells big from small, keeps the old files, and what a test takes
 - [ ] A month of a real record: what a real Claude makes of it, and how well the skills write it

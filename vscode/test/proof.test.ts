@@ -49,7 +49,9 @@ test("knows projects with tests, and files that can break one", () => {
   assert.ok(hasTests([], '{"scripts":{"test":"vitest"}}'));
   assert.ok(!hasTests(["src"], '{"scripts":{"test":"echo \\"Error: no test specified\\" && exit 1"}}'));
   assert.ok(!hasTests(["src"], "{broken"));
-  assert.deepEqual(["a.ts", "docs/a.md", "LICENSE", "package.json"].filter(isCode), ["a.ts", "package.json"]);
+  assert.deepEqual(["a.ts", "docs/a.md", "LICENSE", "package.json", "cart.patch"].filter(isCode), ["a.ts", "package.json"]);
+  const [ofClaude, copy] = [["/p/shop/.claude/plans/cart/try.sh", "/p/shop/.claude/worktrees/cart/.claude/try.sh"], ["/p/shop/.claude/worktrees/cart/src/a.ts"]];
+  assert.deepEqual([...ofClaude, ...copy].filter(isCode), copy, "a worktree is a copy of the project");
 });
 
 test("sums it up in one line when all is well", () => {

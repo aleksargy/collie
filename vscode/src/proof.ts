@@ -118,8 +118,12 @@ export function hasTests(names: string[], packageJson: string | undefined): bool
   }
 }
 
+const NO_CODE = /\.(md|mdx|txt|rst|adoc|svg|png|jpe?g|gif|webp|ico|pdf|csv|patch|diff)$|(^|\/)(LICENSE|CHANGELOG|\.gitignore)$/i;
+/** Claude's own things: skills, plans and what goes with them. But a copy of the project, for a chat that works beside the others, is in there too. */
+const CLAUDES = /(^|\/)\.claude\/(?!worktrees\/)/;
+
 /** Whether a change to this file can break a test. */
-export const isCode = (file: string) => !/\.(md|mdx|txt|rst|adoc|svg|png|jpe?g|gif|webp|ico|pdf|csv)$|(^|\/)(LICENSE|CHANGELOG|\.gitignore)$/i.test(file);
+export const isCode = (file: string) => !NO_CODE.test(file) && !CLAUDES.test(file);
 
 export const NO_TEST = "No test has run since your last change.";
 export const RUN_TESTS = `${NO_TEST} Run the tests now. If one fails, fix the cause and run them again. Tell me in one line how it went.`;

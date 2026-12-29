@@ -3,7 +3,7 @@
 
 import * as fs from "node:fs";
 import { createInterface } from "node:readline";
-import { parse, wordsIn } from "./transcripts.ts";
+import { parse, withoutQuotes, wordsIn } from "./transcripts.ts";
 
 export interface OwnWords {
   wrote: { text: string; at: number }[];
@@ -34,7 +34,7 @@ export function wordsOf(line: string, isOwn: boolean): { text: string; at: numbe
   }
   const { kind = "human" } = (origin ?? {}) as { kind?: string };
   if (isMeta || isSidechain || kind !== "human" || !(isOwn || TYPED.includes(String(entrypoint)))) return undefined;
-  const text = wordsIn(message);
+  const text = withoutQuotes(wordsIn(message));
   return text && !text.startsWith("[Request interrupted by user") ? { text, at } : undefined;
 }
 
