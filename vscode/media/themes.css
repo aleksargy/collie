@@ -100,5 +100,16 @@ body:not([data-theme="vscode"]) {
   --blue: color-mix(in srgb, var(--accent) 45%, var(--text)); --magenta: var(--yellow); --cyan: var(--green);
   --link: var(--accent); --guide: var(--edge); --on-show: var(--surface);
 }
+/* The flock. The paint of a project is on white wool in every look, so it is the same everywhere, and none of it is a
+   colour that says how a chat is doing. The hats stand against the page: lighter on a dark one, darker on a light one.
+   These are for Collie's own sets of colours. */
+body {
+  --mark-0: #ef7a45; --mark-1: #2fa89a; --mark-2: #4f86e8; --mark-3: #d85fa8;
+  --hat-review: #82aaff; --hat-spec: #c792ea; --hat-pr: #89ddff;
+  --tuft: color-mix(in srgb, var(--green) 42%, var(--base));
+}
+body.vscode-light { --hat-review: #3f6fd1; --hat-spec: #9050c4; --hat-pr: #1b88ad; }
+/* With the colours of VS Code's theme, the hats take its blue, magenta and cyan. */
+body[data-theme="vscode"] { --hat-review: var(--blue); --hat-spec: var(--magenta); --hat-pr: var(--cyan); }
 
 body.vscode-high-contrast[data-theme] { --line: var(--text); --edge: var(--text); --hair: var(--text); --quiet: var(--text); --faint: var(--text); }

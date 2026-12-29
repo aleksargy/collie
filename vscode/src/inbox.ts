@@ -3,7 +3,7 @@
 import type { Chat, Pane } from "./pane.ts";
 
 /** How a chat is doing there. One that someone has opened is quiet everywhere else. */
-export const stateIn = ({ state, opened }: Chat): Chat["state"] => opened ?? state;
+export const stateIn = ({ state, opened }: Pick<Chat, "state" | "opened">): Chat["state"] => opened ?? state;
 
 /**
  * Those of all projects on the person's list. Whichever waits for an answer longest comes first, whatever project it is in,

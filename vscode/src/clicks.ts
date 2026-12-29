@@ -1,6 +1,7 @@
 // What happens when someone clicks in Collie's pane.
 
 import * as vscode from "vscode";
+import { CARRY_ON } from "./course.ts";
 import { readNotify, type Click } from "./pane.ts";
 import type { Parts } from "./parts.ts";
 import { askForTrust } from "./setUp.ts";
@@ -137,6 +138,16 @@ export async function obey(click: Click, collie: Parts): Promise<void> {
       return settings.setFindsLessons(click.value === true);
     case "writesMonth":
       return settings.setWritesMonth(click.value === true);
+    case "hasFlock":
+      return settings.setHasFlock(click.value === true);
+    case "sendOn": {
+      const row = chats.named(click.name);
+      return row && void (await handoffs.sendOn(row));
+    }
+    case "carryOn": {
+      const row = chats.named(click.name);
+      return row && void (await handoffs.tell(row, CARRY_ON));
+    }
     case "hasLine":
       return settings.setHasLine(click.value === true);
     case "calm":

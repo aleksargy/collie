@@ -1,8 +1,9 @@
 // What Collie's pane shows: your projects with their chats, what needs you, who handed what to whom, the notes of one
 // project at a time, and the settings.
 
-import { isOutOfReach, nameOf, waitingShort, waitingText, waitsForTasks } from "./agents.ts";
+import { isInterrupted, isOutOfReach, nameOf, waitingShort, waitingText, waitsForTasks } from "./agents.ts";
 import type { Ask } from "./asks.ts";
+import { onwardFrom, stepOfChat, type Work } from "./course.ts";
 import { groupOf, type Groups } from "./groups.ts";
 import type { Panes } from "./shared.ts";
 import type { Bucket } from "./ledger.ts";
@@ -20,6 +21,7 @@ import { ago, midnight, sortRows, type Row } from "./rows.ts";
 import type { ShiftLine } from "./shiftLines.ts";
 import { stepOf, type Handoff, type Past } from "./steps.ts";
 import type { Theme } from "./themes.ts";
+import type { Skill } from "./transcripts.ts";
 import type { DayLines, ReasonLine } from "./waitLines.ts";
 import { barsOf, type Bar, type Day } from "./waits.ts";
 import type { Done, Overlap } from "./work.ts";
@@ -75,6 +77,14 @@ export interface Chat {
   isFromToday?: boolean;
   /** How it ended. The person has opened it since, so it is quiet, but it stays in the Inbox until they are done with it. */
   opened?: "finished" | "failed";
+  /** It was cut off at work, and can't go on by itself. */
+  isInterrupted?: boolean;
+  /** Where it stands on the course from the spec to the pull request. Missing for a chat that ran no skill for any step. */
+  work?: Work;
+  /** What the button says that sends it on from there, and the letter for it. Missing where nobody can send it on now. */
+  onward?: { label: string; key: string };
+  /** The paint of its project, as in paint.ts. Missing for a project that isn't on the list. */
+  mark?: number;
 }
 
 /** Something that was done, for the Lines tab. */
@@ -140,6 +150,8 @@ export interface Project {
   notesWith?: string;
   notify: Notify;
   clashes: Clash[];
+  /** The paint that its chats have, as in paint.ts. */
+  mark: number;
 }
 
 export interface Section {
@@ -186,6 +198,8 @@ export interface Pane {
   asksPlan: boolean;
   /** Whether the box for a new chat is always there. */
   hasLine: boolean;
+  /** Whether the chats are sheep, with the dog and the field above the tabs. Without that, each one has a ring. */
+  hasFlock: boolean;
   /** How much of it that is. */
   plan?: PlanLine | undefined;
 }
@@ -195,7 +209,7 @@ export type PageName = "Projects" | "Inbox" | "Lines" | "Lessons" | "Notes" | "S
 /** What the page tells Collie: what was clicked. */
 export type Click =
   | { do: "ready" | "setUp" | "pickProjects" | "newGroup" | "allSettings" | "testNotification" | "startOver" | "trust" | "findLessons" | "newExam" | "showExam" }
-  | { do: "open" | "finish" | "chatChanges" | "review" | "stop" | "handOver" | "choose" | "check" | "runTests" | "sendMissing" | "stopWaiting"; root: string; name: string }
+  | { do: "open" | "finish" | "chatChanges" | "review" | "stop" | "handOver" | "choose" | "check" | "runTests" | "sendMissing" | "stopWaiting" | "sendOn" | "carryOn"; root: string; name: string }
   /** About a point that nobody has settled. */
   | { do: "settle" | "leave" | "takeBack" | "showPoint"; root: string; id: string }
   | { do: "start"; root: string; text: string }
@@ -208,7 +222,7 @@ export type Click =
   | { do: "writeDown"; root: string; question: string; task: string }
   /** About something that the person keeps saying. */
   | { do: "makeRule" | "makeCheck" | "fixCheck" | "refuseLesson" | "takeLessonBack"; id: string }
-  | { do: "asksPlan" | "hasLine" | "comparesWork" | "reminds" | "findsLessons" | "writesMonth"; value: boolean }
+  | { do: "asksPlan" | "hasLine" | "hasFlock" | "comparesWork" | "reminds" | "findsLessons" | "writesMonth"; value: boolean }
   | { do: "openMonth"; month: string }
   /** A change in how the person works. */
   | { do: "showShift"; id: string }
@@ -262,6 +276,10 @@ export interface Facts extends Omit<Pane, "sections" | "elsewhere" | "points" | 
   overlaps: Overlap[];
   /** When the person last opened it. `name` is as in `nameOf`. */
   lookedAt: (name: string) => number | undefined;
+  /** The skill that a chat ran last. `key` is that of its row. An old chat has none. */
+  skillOf: (root: string, session: string | undefined, key?: string) => Skill | undefined;
+  /** The paint of each project on the list. */
+  paint: Record<string, number>;
   rows: Row[];
   /** Those to show of projects that aren't listed. */
   elsewhere: Row[];
@@ -291,7 +309,7 @@ export function listedProjects(chosen: string[], groups: Groups): string[] {
 }
 
 export function paneOf(facts: Facts): Pane {
-  const { groups, chosen, archiveAfter, systemNotifications, playsSound, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, day, exam, findsLessons, hasLine, lessons, months, plan, reasons, reminds, shifts, writesMonth } = facts;
+  const { groups, chosen, archiveAfter, systemNotifications, playsSound, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, day, exam, findsLessons, hasFlock, hasLine, lessons, months, plan, reasons, reminds, shifts, writesMonth } = facts;
   const rows = sortRows([...facts.rows]);
   const roots = listedProjects(chosen, groups);
   const projects = roots.map((root) => projectFor(facts, rows, root)).sort((a, b) => a.name.localeCompare(b.name));
@@ -303,7 +321,7 @@ export function paneOf(facts: Facts): Pane {
     sections: sections.filter((s) => s.projects.length),
     elsewhere: sortRows([...facts.elsewhere]).map((r) => chatOf(facts, r)),
     points: pointsOf(facts.points, roots), left: pointsOf(facts.left, roots),
-    archiveAfter, systemNotifications, playsSound, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasLine, plan, day, reasons, reminds, lessons, exam, findsLessons, shifts, months, writesMonth,
+    archiveAfter, systemNotifications, playsSound, isMac, panes, isCalm, isRestricted, asksPlan, comparesWork, hasFlock, hasLine, plan, day, reasons, reminds, lessons, exam, findsLessons, shifts, months, writesMonth,
   }; // prettier-ignore
 }
 
@@ -342,6 +360,7 @@ function projectFor(facts: Facts, rows: Row[], root: string): Project {
     notes: notesOf(facts, root),
     ...(notesWith === undefined ? {} : { notesWith }),
     notify: notifyOf(root),
+    mark: facts.paint[root] ?? 0,
   };
 }
 
@@ -359,7 +378,10 @@ function chatOf(facts: Facts, r: Row): Chat {
   const isAtWork = r.bucket === "needs" || r.bucket === "working";
   // When it was already there as Collie first looked, nobody knows since when.
   const isUnknown = r.bucket !== "quiet" && r.entry.since === undefined;
+  const canGoOn = (r.bucket === "finished" && !failed) || r.bucket === "quiet";
   return {
+    ...onCourse(facts, r.root, agent.sessionId, handoff, canGoOn && !isOutOfReach(agent), r.key),
+    ...(r.bucket === "needs" && isInterrupted(agent) ? { isInterrupted: true } : {}),
     name: nameOf(agent), title: r.title, root: r.root, project: r.project,
     state: r.bucket === "finished" && failed ? "failed" : r.bucket,
     ago: isUnknown ? "" : ago(facts.now - r.at),
@@ -382,6 +404,16 @@ function chatOf(facts: Facts, r: Row): Chat {
     ...barsFor(facts, agent.sessionId),
   }; // prettier-ignore
 }
+
+/** Where a chat stands on the course, its project's paint, and what sends it on if something can. */
+function onCourse(facts: Facts, root: string, session: string | undefined, handoff: About["handoff"], canGoOn: boolean, key?: string): Pick<Chat, "work" | "onward" | "mark"> {
+  const skill = facts.skillOf(root, session, key);
+  const work = stepOfChat(skill, handoff);
+  const onward = work && canGoOn ? onwardFrom(work) : undefined;
+  return { ...(work ? { work } : {}), ...(onward ? { onward } : {}), ...markOf(facts, root) };
+}
+
+const markOf = ({ paint }: Facts, root: string): Pick<Chat, "mark"> => (paint[root] === undefined ? {} : { mark: paint[root] });
 
 function barsFor({ times }: Facts, session: string | undefined): { bars?: Bar[] } {
   const bars = times ? barsOf(times, session) : [];
@@ -408,7 +440,9 @@ function pastOf(past: Past[], now: number): PastLine[] {
 
 function oldChatOf(facts: Facts, { root, session, title, at }: OldChat, project: string): Chat {
   const { isOnShow, handoff } = facts.aboutOf(session);
-  return { name: session, title, root, project, state: "quiet", ago: ago(facts.now - at), at, doing: "", past: pastOf(handoff?.past ?? [], facts.now), ...(isOnShow ? { isOnShow } : {}), ...(isFromToday(facts, session, at) ? { isFromToday: true } : {}), ...barsFor(facts, session) };
+  // Further back than the Lines tab shows, its hat is off anyway. Collie only sends on a chat that is still there.
+  const course = facts.now - at < HISTORY_MS ? onCourse(facts, root, session, handoff, false) : markOf(facts, root);
+  return { ...course, name: session, title, root, project, state: "quiet", ago: ago(facts.now - at), at, doing: "", past: pastOf(handoff?.past ?? [], facts.now), ...(isOnShow ? { isOnShow } : {}), ...(isFromToday(facts, session, at) ? { isFromToday: true } : {}), ...barsFor(facts, session) };
 }
 
 /** Whether the person has opened it since midnight, or something was said in it. */

@@ -7,6 +7,7 @@ import type { Parts } from "./parts.ts";
 import { projectOf } from "./projects.ts";
 import { ago, sortRows, type Row } from "./rows.ts";
 import { offered, readLine } from "./typed.ts";
+import { START } from "./windows.ts";
 
 interface Item extends vscode.QuickPickItem {
   /** Undefined for a heading. */
@@ -133,13 +134,13 @@ export class PopOut implements vscode.Disposable {
   }
 
   private projects(): Item[] {
-    const { navigation, projectList, windows } = this.collie;
+    const { navigation, projectList } = this.collie;
     const all = projectList.roots.map((root) => ({ root, name: projectOf(root).name })).sort((a, b) => a.name.localeCompare(b.name));
     if (!all.length) return [];
     const plus = { iconPath: icon("add"), tooltip: "Start a Chat" };
     return [
       heading("Projects"),
-      ...all.map(({ root, name }): Item => ({ label: name, description: projectList.folderOf(root).branch, iconPath: icon("folder"), buttons: [plus], act: [() => (root === windows.here ? navigation.newChat() : this.collie.write(root))], run: () => navigation.go(root) })),
+      ...all.map(({ root, name }): Item => ({ label: name, description: projectList.folderOf(root).branch, iconPath: icon("folder"), buttons: [plus], act: [() => navigation.go(root, START)], run: () => navigation.go(root) })),
     ];
   }
 }

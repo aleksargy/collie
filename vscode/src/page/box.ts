@@ -1,5 +1,6 @@
-// The box for a new chat, at the bottom of every page. It opens with a key or the + beside a project, and what someone
-// writes there starts a chat in that project, while they stay where they are. Whoever likes it can keep it in sight.
+// The box for a new chat, at the bottom of every page. It opens with a key or from a project's right-click menu, and
+// what someone writes there starts a chat in that project, while they stay where they are. Whoever likes it can keep it
+// in sight.
 
 import type { Pane } from "../pane.ts";
 import { nameAtStart, type Named } from "../typed.ts";

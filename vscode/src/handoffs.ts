@@ -1,16 +1,18 @@
 // Starts chats in any project while the person stays where they are, and hands work from one chat to the next: one builds,
 // a fresh one reviews, and the first one fixes what that found. How a task moves on is in steps.ts.
 
+import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { nextWork, sendOnText, stepOfChat } from "./course.ts";
 import { complain, inform } from "./messages.ts";
 import type { Parts } from "./parts.ts";
-import { projectOf } from "./projects.ts";
+import { defaultConfigDir, projectOf, transcriptOf } from "./projects.ts";
 import type { Row } from "./rows.ts";
 import { readerArgs, type End } from "./runs.ts";
 import { SharedMap } from "./sharedMap.ts";
 import { fixText, NOTES_SCHEMA, nextStage, readNotes, reviewText, type Handoff, type Note, type Past } from "./steps.ts";
-import { conversationIn } from "./transcripts.ts";
+import { conversationIn, skillIn } from "./transcripts.ts";
 
 const KEEP_MS = 30 * 24 * 60 * 60_000;
 /** The ways to work that Claude Code's extension can start a chat with, besides asking for everything. */
@@ -93,6 +95,29 @@ export class Handoffs {
     await vscode.env.clipboard.writeText(text);
     void inform(`Collie can't write to “${row.title}”, because it doesn't run in the chat on the right. The text is copied, so that you can paste it.`);
     return false;
+  }
+
+  // Along the course
+
+  /** The skill that a chat ran last, and when. */
+  skillOf(row: Row) {
+    return skillIn(this.collie.chats.transcriptOf(row.entry.agent) ?? transcriptOf(row.entry.agent));
+  }
+
+  /**
+   * Sends a chat on to the next step: from the spec to the build, on to the review and to the pull request. If the person
+   * has a skill for that step, the chat gets its command. If not, it gets plain words, and a fresh chat does the review.
+   */
+  async sendOn(row: Row): Promise<boolean> {
+    const work = stepOfChat(this.skillOf(row), this.of(row.entry.agent.sessionId));
+    const to = work && nextWork(work);
+    if (!to) return false;
+    // What chats of this project ran lately is what works there: a skill of the person's account has a longer name.
+    const used = this.collie.chats.all.filter((r) => r.root === row.root).sort((a, b) => b.at - a.at).flatMap((r) => this.skillOf(r) ?? []).filter((s) => !s.isWords).map((s) => s.name);
+    const text = sendOnText(to, used, await skillsIn(row.root));
+    if (text !== undefined) return this.tell(row, text);
+    await this.review(row);
+    return true;
   }
 
   /** The one that is at work for this chat: a fresh one that reviews it, or the chat itself. Undefined if Collie can't stop it. */
@@ -184,4 +209,14 @@ export class Handoffs {
     this.enter(session, "fix");
     return true;
   }
+}
+
+/** The names of the skills and commands in a project's folder, and of the person's own for all projects. */
+async function skillsIn(root: string): Promise<string[]> {
+  const names = async (dir: string, isFile: boolean) => {
+    const all = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+    return all.filter((e) => (isFile ? e.isFile() && e.name.endsWith(".md") : e.isDirectory() && e.name !== "synced")).map((e) => e.name.replace(/\.md$/, ""));
+  };
+  const places = [path.join(root, ".claude"), defaultConfigDir()];
+  return (await Promise.all(places.flatMap((dir) => [names(path.join(dir, "skills"), false), names(path.join(dir, "commands"), true)]))).flat();
 }

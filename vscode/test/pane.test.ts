@@ -33,6 +33,9 @@ const facts = (rows: Row[], more: Partial<Facts> = {}): Facts => ({
   isDown: () => false,
   aboutOf: () => ({ isOnShow: false }),
   lookedAt: () => undefined,
+  skillOf: () => undefined,
+  paint: {},
+  hasFlock: true,
   overlaps: [],
   asksPlan: true,
   points: [],
@@ -243,4 +246,39 @@ test("a chat that waits for something in the background says what it is", () => 
   assert.equal(chatOf(waits("Run the evals", "Build it")).doing, "waits for 2 tasks");
   const asks = { ...waits("Run the evals"), bucket: "needs" as const };
   assert.equal(chatOf(asks).waitsFor, undefined);
+});
+
+test("a chat stands on the course by its last skill, has its project's paint, and can go on once it is done", () => {
+  const rows = [
+    row("/p/shop", "plan", "finished", 2, { sessionId: "s1" }),
+    row("/p/shop", "builds", "working", 1, { sessionId: "s2" }),
+    row("/p/shop", "plain", "finished", 3, { sessionId: "s3" }),
+    row("/p/shop", "shipped", "finished", 4, { sessionId: "s4" }),
+    row("/p/shop", "elsewhere", "finished", 5, { sessionId: "s5", pid: 1, entrypoint: "cli" }),
+    row("/p/shop", "asleep", "quiet", 50, { sessionId: "s6" }),
+  ];
+  const skills: Record<string, string> = { s1: "spec", s2: "anthropic-skills:build", s4: "pr", s5: "build", s6: "review-change" };
+  const skillOf: Facts["skillOf"] = (_root, session) => (session && skills[session] ? { name: skills[session], at: 1 } : undefined);
+  const [shop] = projectsOf(facts(rows, { chosen: ["/p/shop"], skillOf, paint: { "/p/shop": 5 } }));
+  assert.equal(shop!.mark, 5);
+  const told = (c: { title: string; work?: string; onward?: { label: string }; mark?: number }) => [c.title, c.work, c.onward?.label, c.mark];
+  assert.deepEqual(shop!.chats.map(told), [
+    ["plan", "spec", "Build it", 5],
+    ["plain", undefined, undefined, 5],
+    ["shipped", "pr", undefined, 5],
+    ["elsewhere", "build", undefined, 5],
+    ["builds", "build", undefined, 5],
+  ]);
+  assert.deepEqual(shop!.quiet.map(told), [["asleep", "review", "Draft the PR", 5]], "a quiet one can go on too");
+  const [api] = projectsOf(facts([row("/p/api", "x", "working", 1)], { chosen: ["/p/api"] }));
+  assert.equal(api!.mark, 0, "a project that has no paint yet");
+  assert.equal(api!.chats[0]!.mark, undefined);
+});
+
+test("a chat that was cut off says so, and whether the flock is shown comes with the pane", () => {
+  const chatOf = (more: object) => projectsOf(facts([row("/p/shop", "x", "needs", 1, more)], { chosen: ["/p/shop"] }))[0]!.chats[0]!;
+  assert.equal(chatOf({ waitingFor: "interrupted" }).isInterrupted, true);
+  assert.equal(chatOf({ waitingFor: "permission prompt" }).isInterrupted, undefined);
+  assert.equal(paneOf(facts([])).hasFlock, true);
+  assert.equal(paneOf(facts([], { hasFlock: false })).hasFlock, false);
 });

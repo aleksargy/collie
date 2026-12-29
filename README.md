@@ -1,4 +1,4 @@
-<img src="vscode/media/logo.svg" alt="Collie's logo: a dog's face, up close" width="80">
+<img src="vscode/media/icon.png" alt="Collie's logo: a border collie, sitting, drawn in pixels" width="128">
 
 # collie 🐕
 

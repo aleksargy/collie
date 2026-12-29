@@ -198,6 +198,15 @@ export class Shared {
     return createNew(path.join(this.dir, "wide"));
   }
 
+  /** Which paint the chats of each project have, as in paint.ts. Projects that were on the list once keep theirs. */
+  get paint(): Record<string, number> {
+    return readJson<Record<string, number>>(path.join(this.dir, "paint.json")) ?? {};
+  }
+
+  set paint(paint: Record<string, number>) {
+    writeJson(path.join(this.dir, "paint.json"), paint);
+  }
+
   /** Forgets everything. The folders stay, because other windows are using them. */
   clear(): void {
     for (const f of fs.readdirSync(this.dir, { withFileTypes: true })) {

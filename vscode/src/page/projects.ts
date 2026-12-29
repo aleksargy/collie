@@ -1,8 +1,9 @@
 // The first page: the projects with their chats, and how much of the plan is used.
 
 import type { Chat, PageName, Pane, Project, Section } from "../pane.ts";
-import { icon, ring } from "./icons.ts";
-import { aboutChat, action, answersTo, button, chatItems, clashRow, el, folder, lookOf, onRightClick, pips, plural, questionOf, span, type Child, type Item } from "./parts.ts";
+import { lambFigure } from "./figures.ts";
+import { icon } from "./icons.ts";
+import { aboutChat, action, answersTo, button, chatItems, clashRow, el, folder, onRightClick, pips, plural, questionOf, sign, span, type Child, type Item } from "./parts.ts";
 import { openBox } from "./box.ts";
 import { fold, isUnfolded, send, state } from "./state.ts";
 
@@ -74,11 +75,14 @@ function projectPart(p: Project): HTMLElement {
   const isBranch = place !== "" && !["dev container", "container not running", "not found"].includes(place);
   const isEmpty = !p.chats.length && !p.quiet.length && !p.archive.length;
   const arrow = el("button", { class: "arrow", "data-id": `fold:${root}`, "aria-expanded": String(isOpen), "aria-label": `Chats in ${name}`, click: () => fold(id) }, icon(isOpen ? "chevron-down" : "chevron-right"));
-  const go = el("button", { class: "go", title: root, "data-id": `go:${root}`, click: () => send({ do: "go", root }) }, el("b", {}, name), place !== "" && span("place", isBranch && icon("git-branch"), place));
-  // The project on show has Claude Code's own box on the right. For another one, nobody should have to go there first.
-  const add = here ? `New chat in ${name}` : `Start a chat in ${name} from here`;
-  const plus = el("button", { class: "plus", title: add, "aria-label": add, "data-id": `new:${root}`, click: () => (here ? send({ do: "newChat", root }) : openBox(root)) }, icon("add"));
-  const signs = !isOpen && p.chats.length > 0 && span("signs", ...p.chats.slice(0, 5).map((c) => ring(lookOf(c))));
+  // The same paint as on its sheep, so that nobody has to guess which colour is which project.
+  const paint = hasFlock() && el("i", { class: `paint p${p.mark % 4}${p.mark % 8 < 4 ? "" : " shoulder"}`, "aria-hidden": "true" });
+  const go = el("button", { class: "go", title: root, "data-id": `go:${root}`, click: () => send({ do: "go", root }) }, el("b", {}, name), paint, place !== "" && span("place", isBranch && icon("git-branch"), place));
+  // Always a chat in Claude Code's own panel, where the person can write in it. One that runs in the background while
+  // they stay where they are is a choice of its own, on the right-click menu.
+  const add = `New chat in ${name}`;
+  const plus = el("button", { class: "plus", title: add, "aria-label": add, "data-id": `new:${root}`, click: () => send({ do: "newChat", root }) }, icon("add"));
+  const signs = !isOpen && p.chats.length > 0 && span("signs", ...p.chats.slice(0, hasFlock() ? 3 : 5).map((c) => sign(c)));
   return el(
     "section",
     { class: here ? "project here" : "project" },
@@ -104,7 +108,7 @@ function chatsOf({ root, here, chats, quiet, archive, clashes }: Project): Child
 /** The chat, and under it what it asks. Without `isArchived`, the chat has no archive to go to. */
 function chatRows(chat: Chat, isArchived?: boolean): HTMLElement[] {
   const { root, name, title, state: how, step, ago, isOnShow, isFromToday, review, waitsFor, isOutOfReach } = chat;
-  const row = button(`chat:${name}`, `row chat ${how}${isFromToday ? " today" : ""}`, () => send({ do: "open", root, name }), ring(lookOf(chat)), span("what", title), span("step", step === undefined && waitsFor ? plural(waitsFor.length, "task") : pips(step)), span("ago", ago));
+  const row = button(`chat:${name}`, `row chat ${how}${isFromToday ? " today" : ""}`, () => send({ do: "open", root, name }), sign(chat), span("what", title), span("step", step === undefined && waitsFor ? plural(waitsFor.length, "task") : pips(step)), span("ago", ago));
   row.title = aboutChat(chat);
   if (isOnShow) row.setAttribute("aria-current", "true");
   const under = (text: Child[], buttons: Child[], look = "") => el("div", { class: `row asked${look}` }, span("what", ...text), ...buttons);
@@ -114,7 +118,19 @@ function chatRows(chat: Chat, isArchived?: boolean): HTMLElement[] {
     onRightClick(row, ...chatItems(chat, isArchived)),
     ...(how === "needs" ? [under(questionOf(chat), answersTo(chat, "row"), isCut ? " cut" : "")] : []),
     ...(how === "finished" && review && !review.isHandedOver ? [under([`${plural(review.notes, "note")} from the review`], isOutOfReach ? [] : [action(`row:fix:${name}`, "Fix", () => send({ do: "handOver", root, name }), "asks")])] : []),
+    ...(hasFlock() ? helpers(chat) : []),
   ];
+}
+
+const hasFlock = () => state.drawing!.pane.hasFlock;
+/** More helpers than this are one line. */
+const MOST_HELPERS = 3;
+
+/** What still runs in the background for it, a lamb each. */
+function helpers({ waitsFor = [], mark }: Chat): HTMLElement[] {
+  const few = waitsFor.length > MOST_HELPERS + 1 ? MOST_HELPERS : waitsFor.length;
+  const row = (text: string) => el("div", { class: "row helper", title: text }, lambFigure(mark), span("what", text));
+  return [...waitsFor.slice(0, few).map(row), ...(waitsFor.length > few ? [el("div", { class: "row helper" }, span("what", `and ${waitsFor.length - few} more`))] : [])];
 }
 
 /** Under the list. Once little of the plan is left, it is on every page. */

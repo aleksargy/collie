@@ -133,6 +133,15 @@ export class Settings {
     return this.set("alwaysShowBox", on);
   }
 
+  /** Whether the chats are sheep, with the dog and the field above the tabs. */
+  get hasFlock(): boolean {
+    return this.all.get("flock", true);
+  }
+
+  setHasFlock(on: boolean): Promise<void> {
+    return this.set("flock", on);
+  }
+
   get isCalm(): boolean {
     return this.all.get("calm", true);
   }

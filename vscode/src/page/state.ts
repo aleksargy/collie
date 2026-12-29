@@ -8,6 +8,8 @@ export interface Kept {
   turned: string[];
   /** The project whose notes are shown. */
   notesOf?: string;
+  /** Which of the two views the Lines tab shows. */
+  lines?: "lines" | "course";
   /** Whether the box for a new chat is open, what is in it, and the project it is for. */
   isWriting: boolean;
   draft: string;

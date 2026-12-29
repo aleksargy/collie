@@ -25,7 +25,9 @@ import { Navigation } from "./navigation.ts";
 import { Notifications } from "./notifications.ts";
 import { OneWindow } from "./oneWindow.ts";
 import { OpenFiles } from "./openFiles.ts";
-import { HISTORY_MS, paneOf, type About, type Click, type Drawing, type Order } from "./pane.ts";
+import { paintFor } from "./paint.ts";
+import { skillIn, type Skill } from "./transcripts.ts";
+import { HISTORY_MS, listedProjects, paneOf, type About, type Click, type Drawing, type Order } from "./pane.ts";
 import { askToReload, PaneView } from "./paneView.ts";
 import type { Parts } from "./parts.ts";
 import { PopOut } from "./popOut.ts";
@@ -462,6 +464,21 @@ class Collie implements vscode.Disposable, Parts {
     };
   }
 
+  /** `key` is that of the chat's row, if it has one. */
+  private skillOf(root: string, session: string | undefined, key?: string): Skill | undefined {
+    const row = key === undefined ? undefined : this.chats.known.find((r) => r.key === key);
+    if (row) return this.handoffs.skillOf(row);
+    return session === undefined ? undefined : skillIn(this.chats.fileOf(root, session));
+  }
+
+  /** The paint of each project on the list. Whichever had some keeps it, also after it was off the list for a while. */
+  private paint(): Record<string, number> {
+    const known = this.shared.paint;
+    const now = paintFor(listedProjects(this.settings.projects, this.settings.groups), known);
+    if (Object.entries(now).some(([root, paint]) => known[root] !== paint)) this.shared.paint = { ...known, ...now };
+    return now;
+  }
+
   private drawing(): Drawing {
     const { chats, projectList, settings, stage, windows } = this;
     const { theme } = settings;
@@ -477,6 +494,9 @@ class Collie implements vscode.Disposable, Parts {
       pane: paneOf({
         aboutOf: (session, key) => this.aboutOf(session, key),
         lookedAt: chats.lookedAt,
+        skillOf: (root, session, key) => this.skillOf(root, session, key),
+        paint: this.paint(),
+        hasFlock: settings.hasFlock,
         overlaps: this.work.overlaps,
         plan: this.meter.plan(),
         asksPlan: settings.asksPlan,

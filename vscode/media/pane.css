@@ -25,9 +25,40 @@ nav button:hover, nav [aria-current] { color: var(--text); }
 nav [aria-current]::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: var(--accent); }
 .badge { min-width: 16px; height: 16px; margin-left: 6px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 10.5px; font-weight: 600; line-height: 16px; text-align: center; }
 
-/* Only where there is room for it beside the tabs. */
-.logo { flex: none; width: 20px; height: 20px; margin: 5px 0 0 auto; }
-@media (max-width: 380px) { .logo { display: none; } }
+/* Only where there is room for it beside the tabs, and only without the field, where the dog is anyway. */
+nav .logo { margin: 8px 0 0 auto; }
+@media (max-width: 380px) { nav .logo { display: none; } }
+
+/* The flock. A figure is a strip of frames, drawn by page/figures.ts. One pixel of it is --u pixels of the screen, always
+   a whole number, so that nothing gets blurred. */
+.fig { flex: none; display: inline-block; overflow: hidden; width: calc(var(--w) * var(--u) * 1px); height: calc(var(--h) * var(--u) * 1px); }
+.fig canvas { display: block; height: 100%; width: calc(var(--w) * var(--n) * var(--u) * 1px); image-rendering: pixelated; }
+/* Only who is at work moves, and the dog. Nothing blinks to be seen. */
+.fig.moves canvas { animation: frames 1.1s step-end infinite; }
+.fig.dozes canvas { animation-duration: 2.6s; }
+@keyframes frames { 50% { transform: translateX(calc(var(--w) * var(--u) * -1px)); } }
+/* Still for whoever asked the computer for less motion, or VS Code ("workbench.reduceMotion"). */
+@media (prefers-reduced-motion: reduce) { .fig.moves canvas { animation: none; } }
+.vscode-reduce-motion .fig.moves canvas { animation: none; }
+
+/* The field above the tabs: the meadow on the left, the post with the dog, and the pen on the right. */
+.field { flex: none; padding: 5px 14px 0; border-bottom: 1px solid var(--hair); --u: 1; }
+.ground { position: relative; height: calc(21px * var(--u)); border-bottom: 1px solid var(--edge); }
+/* The feet are two rows above the lower edge of a drawing. */
+.ground > * { position: absolute; bottom: calc(-2px * var(--u)); display: block; line-height: 0; }
+.ground .back { z-index: 1; }
+.ground .lamb { z-index: 5; }
+.ground .collie { z-index: 400; }
+.ground button { border-radius: 3px; }
+.ground .walks { transition: left 1s linear; }
+/* The drawing looks to the right. */
+.ground .back-again .fig { transform: scaleX(-1); }
+@media (prefers-reduced-motion: reduce) { .ground .walks { transition: none; } }
+.vscode-reduce-motion .ground .walks { transition: none; }
+.said { display: flex; gap: 10px; min-height: 19px; padding: 2px 0 3px; font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; }
+.said span:nth-child(2) { margin-left: auto; }
+.said span:nth-child(3):not(:empty) { margin-left: 4px; }
+.said span:empty { display: none; }
 
 main { flex: 1; min-height: 0; overflow: hidden auto; padding: 2px 0 12px; }
 
@@ -101,6 +132,16 @@ kbd { display: inline-block; min-width: 17px; padding: 0 4px; border: 1px solid 
 .plus:hover { background: var(--hover); color: var(--text); }
 .name:hover .plus, .plus:focus-visible { opacity: 1; }
 .signs { display: flex; gap: 3px; }
+/* The flock stands close together. */
+.signs .fig + .fig { margin-left: -9px; }
+.paint { flex: none; width: 7px; height: 7px; border-radius: 2px; background: var(--mark); }
+/* From the fifth project on the same colours again, on the sheep's shoulder. Here it is hollow. */
+.paint.shoulder { background: none; box-shadow: inset 0 0 0 2px var(--mark); }
+.p0 { --mark: var(--mark-0); } .p1 { --mark: var(--mark-1); } .p2 { --mark: var(--mark-2); } .p3 { --mark: var(--mark-3); }
+.chat > .fig { margin: 0 -2px 0 -5px; }
+/* What still runs for a chat: a lamb for each helper or command. */
+.helper { padding-left: 46px; gap: 4px; min-height: 18px; font-size: 12px; color: var(--quiet); }
+.helper .fig { margin: -6px 0 -2px; }
 .chat, .project .asked, .project .clash, .project > .fold { padding-left: 27px; }
 .chat.quiet { color: var(--quiet); }
 .chat.today { color: var(--today); }
@@ -154,6 +195,10 @@ button.label .icon { width: 13px; height: 13px; }
 .news:hover { background: color-mix(in srgb, var(--hover) 60%, transparent); }
 .item { display: flex; gap: 9px; margin: 0 8px; padding: 7px 8px 9px; border-radius: 6px; cursor: pointer; }
 .item > .ring { width: 15px; height: 15px; margin-top: 2px; }
+.item > .fig { margin: -4px -2px 0 -4px; }
+/* Too wide for a narrow side bar at twice the size. */
+@media (max-width: 300px) { .item > .fig { --u: 1 !important; } }
+.item.opened > .fig { opacity: 0.5; }
 .item:hover { background: color-mix(in srgb, var(--hover) 60%, transparent); }
 .item:focus, .item:focus-within { background: var(--hover); outline: 1px solid var(--hair); }
 .body { flex: 1; min-width: 0; }
@@ -199,6 +244,38 @@ button.label .icon { width: 13px; height: 13px; }
 .project-name { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--faint); }
 
 /* Lines */
+/* The two views of the Lines tab */
+.views { display: flex; gap: 2px; width: max-content; margin: 10px 14px 0; padding: 2px; border: 1px solid var(--hair); border-radius: 6px; }
+.views button { padding: 1px 10px; border-radius: 4px; font-size: 12px; color: var(--quiet); }
+.views button:hover { color: var(--text); }
+.views [aria-checked="true"] { background: var(--hover); color: var(--text); }
+
+/* The course: four steps on a line, and whoever is at one stands above it. */
+.course { padding-bottom: 6px; }
+.track { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); margin: 4px 14px 8px; }
+.track::before { content: ""; position: absolute; left: 12.5%; right: 12.5%; bottom: 23px; height: 1px; background: var(--edge); }
+.station { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.stand { display: flex; align-items: flex-end; justify-content: center; gap: 2px; min-height: 26px; }
+.runner { line-height: 0; border-radius: 3px; }
+/* Sheep stand close together. */
+.runner .fig { margin: 0 -6px; }
+.stand .more { margin-left: 2px; font-size: 11px; line-height: 16px; color: var(--faint); }
+.node { position: relative; width: 7px; height: 7px; margin: 3px 0 4px; border-radius: 50%; background: var(--base); border: 1px solid var(--faint); }
+.station.has .node { background: var(--accent); border-color: var(--accent); }
+.step-name { font-size: 11.5px; line-height: 16px; color: var(--faint); }
+.station.has .step-name { color: var(--text); }
+.leg { padding: 3px 14px 4px; }
+.leg .top, .leg .about { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.leg .title { font-weight: 500; }
+.leg .title:hover { text-decoration: underline; }
+.leg .about { min-height: 20px; font-size: 12px; color: var(--quiet); }
+.leg .about b { font-weight: 400; color: var(--text); }
+.leg.quiet .title { font-weight: 400; color: var(--today); }
+/* On to the next step. Yellow is for what waits for the person. */
+.action.on { color: var(--text); border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.action.on:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.course-hint { margin-top: 8px; }
+
 .day { padding: 12px 16px 2px; }
 .day .sum { margin-top: 2px; font-size: 12px; color: var(--quiet); }
 .mark { display: inline-block; width: 13px; height: 6px; margin: 0 5px 1px 1px; border-radius: 1.5px; }
@@ -280,6 +357,11 @@ input { accent-color: var(--accent); vertical-align: -2px; margin: 0 4px 0 0; }
 [data-page="Settings"] .row { min-height: 26px; }
 [data-page="Settings"] .keys { min-height: 24px; }
 .keys kbd { margin-left: 3px; }
+.who { display: flex; align-items: center; gap: 10px; padding: 0 14px 2px; color: var(--quiet); }
+.who .what { white-space: normal; }
+.who b { font-weight: 400; color: var(--text); }
+/* A lamb is narrower than a sheep, and its line begins where the others do. */
+.who .fig { margin: -2px calc((24 - var(--w)) * var(--u) * 1px) 0 0; }
 .looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 6px; margin: 4px 14px; }
 /* Each of these has its own colours. */
 .look { display: flex; gap: 8px; align-items: center; padding: 4px 8px; border: 1px solid var(--edge); border-radius: 5px; background: var(--base); color: var(--text); white-space: nowrap; overflow: hidden; }

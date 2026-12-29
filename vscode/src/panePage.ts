@@ -3,7 +3,8 @@
 import { accentOf } from "./accent.ts";
 import { turnsOf } from "./inbox.ts";
 import { box, openBox, updateBox } from "./page/box.ts";
-import { logo } from "./page/icons.ts";
+import { drawField, field, redrawField } from "./page/field.ts";
+import { logoFigure, repaint } from "./page/figures.ts";
 import { focusFirst, focusItem, inboxPage, itemInUse, onInboxKey } from "./page/inbox.ts";
 import { lessonsPage } from "./page/lessons.ts";
 import { linesPage } from "./page/lines.ts";
@@ -29,7 +30,7 @@ let isPressed = false;
 const nav = el("nav");
 const main = el("main");
 const foot = el("footer");
-document.body.append(nav, main, foot, box);
+document.body.append(field, nav, main, foot, box);
 
 state.draw = () => {
   const { drawing, kept } = state;
@@ -37,7 +38,7 @@ state.draw = () => {
   // Drawing again would close a menu that is open, and take away what is just being clicked.
   if (isPressed || document.activeElement?.matches("main select") || document.querySelector(".menu")) return;
   // The box draws itself.
-  const now = JSON.stringify([drawing, kept.page, kept.turned, kept.notesOf]);
+  const now = JSON.stringify([drawing, kept.page, kept.turned, kept.notesOf, kept.lines]);
   if (now === drawn) return;
   drawn = now;
   const { pane, theme } = drawing;
@@ -46,10 +47,13 @@ state.draw = () => {
   const focused = document.activeElement?.getAttribute("data-id");
   const scrolled = isSame ? main.scrollTop : 0;
   const item = itemInUse();
+  if (document.body.dataset.theme !== theme) repaint();
   document.body.dataset.theme = theme;
   colour();
   main.dataset.page = page;
-  nav.replaceChildren(...TABS.map((t) => tab(t, pane)), logo());
+  drawField(pane, show);
+  // The dog in the field is Collie. Without the field, its logo stands beside the tabs.
+  nav.replaceChildren(...TABS.map((t) => tab(t, pane)), ...(pane.hasFlock ? [] : [logoFigure()]));
   main.replaceChildren(...PAGES[page](pane).filter((c): c is Node | string => Boolean(c)));
   foot.replaceChildren(...[planRow(pane, page)].filter((e) => e !== undefined));
   updateBox(pane);
@@ -85,8 +89,16 @@ function colour(): void {
     else document.body.style.setProperty(name, value);
   }
 }
-// VS Code writes the colours of a new theme there.
-new MutationObserver(colour).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+// VS Code writes the colours of a new theme there, and says on the body whether it is a light one.
+function onTheme(): void {
+  colour();
+  repaint();
+  drawn = "";
+  state.draw();
+  redrawField();
+}
+new MutationObserver(onTheme).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+new MutationObserver(onTheme).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
 // Letting go of a menu's own list doesn't count as letting go here.
 document.addEventListener("pointerdown", (e) => (isPressed = !(e.target instanceof HTMLSelectElement)), true);

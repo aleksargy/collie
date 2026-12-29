@@ -1,8 +1,8 @@
 {
   "name": "collie",
   "displayName": "Collie",
-  "description": "All your projects and their Claude Code chats in one window: start a chat in any of them, answer what they ask, and see what they changed and how many tokens that took.",
-  "version": "0.26.0",
+  "description": "All your projects and their Claude Code chats in one window: start a chat in any of them, answer what they ask, and see what they changed.",
+  "version": "0.27.0",
   "publisher": "aleksargy",
   "license": "MIT",
   "private": true,
@@ -246,6 +246,12 @@
           "scope": "application",
           "description": "After how many days without a word a chat goes to the archive of its project by itself. 0 for never. Chats in the archive are only out of the way, not deleted."
         },
+        "collie.flock": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Show each chat as a sheep, with the dog and the field above the tabs: the pose says how the chat is doing, the hat what kind of work it is, and the paint which project it belongs to. Without this, each chat has a ring."
+        },
         "collie.calm": {
           "type": "boolean",
           "default": true,
@@ -282,7 +288,7 @@
           "type": "boolean",
           "default": false,
           "scope": "application",
-          "description": "Always show the box for a new chat at the bottom of Collie's panel. Otherwise it opens with a key, or with the + beside a project."
+          "description": "Always show the box for a new chat at the bottom of Collie's panel. Otherwise it opens with a key, or with Start a chat from here… on a project's right-click menu."
         },
         "collie.compareWork": {
           "type": "boolean",
@@ -394,6 +400,7 @@
     "build:pages": "esbuild pane=src/panePage.ts reading=src/readingPage.ts exam=src/examPage.ts month=src/monthPage.ts --bundle --format=iife --target=chrome120 --outdir=dist",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.page.json",
     "demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON demo/make.ts",
+    "art": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON art/make.ts",
     "test": "node --test \"test/*.test.ts\"",
     "check": "npm run typecheck && npm test && npm run build",
     "package": "npm run build && vsce package --no-dependencies --out collie.vsix"

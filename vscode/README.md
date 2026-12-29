@@ -6,13 +6,19 @@ All your projects and their Claude Code chats in one VS Code window. Start a cha
 
 ![A VS Code window with the Material Theme High Contrast: on the left Collie's panel with four projects and their chats, two of the chats asking something with the buttons Allow, Deny and Answer, and the files and Source Control below it. Next to it a file, Claude Code's chat, and the terminal as a long bar below both](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode.png)
 
+![Collie's panel twice, with the flock. Above the tabs is a small field: six sheep graze on the left, one of them with three dots over it because it waits for work in the background; at a post beside the sitting dog, one lies on its back with an exclamation mark and one has a question mark; three are behind a fence with a tick. On the left is the Projects tab, where each chat has its sheep in front of its title, and the chat that waits has a lamb for each of its two tasks. On the right is the course in the Lines tab: for each project a line from Spec to PR with the sheep at their step, and under it each chat with a button that sends it on](https://raw.githubusercontent.com/aleksargy/collie/main/docs/vscode-flock.png)
+
+The other pictures on this page are older than the flock. They show a ring for each chat and the logo that Collie had then.
+
+- **Your chats as a flock.** Each chat is a sheep, and Collie is the dog. How a sheep stands says how the chat is doing, its hat says what kind of work it is, and a dab of paint says which project it belongs to. A small field above the tabs shows all of them at once: who works, who needs you, who is done. The other pictures on this page are from before that, and show the panel as it is with the flock switched off.
 - **One panel for all projects.** It lists chats in the Claude Code panel, `claude` in a terminal and background agents, whichever window they are in. That includes chats in [dev containers](https://code.visualstudio.com/docs/devcontainers/containers).
-- **Start a chat from where you are.** Click the **+** beside a project and write what Claude should do. The chat starts in that project, and you stay in yours.
+- **Start a chat from where you are.** Press `Ctrl+Shift+C`, or right-click a project and choose **Start a chat from here…**, and write what Claude should do. The chat starts in that project, and you stay in yours.
 - **Answer without going there.** When a chat asks for a permission, **Allow** and **Deny** are right under it. When it has a question, you choose the answer from a list.
 - **“Finished” means finished.** A chat that has answered but still waits for a helper or a command in the background shows as active, and you hear from it once that is done.
 - **An inbox.** Everything that is your turn, in all projects: what waits for an answer, and what is ready for you to look at.
 - **Proof beside what Claude says.** Did the tests run after the last change, and did they pass? Is all there that you asked for? And what Claude found but never settled stays on a list until you say that it's fine.
 - **Build, review, fix.** Choose **Review it when it's done** for a chat, and a fresh one looks at the work then. The first chat fixes what that found.
+- **One button to the next step.** The course shows where each piece of work stands between its spec, the build, a review and the pull request, and sends it on.
 - **Who waited for whom.** The Lines tab shows when your chats worked today and when they waited for you, what they waited for, and what would help: to allow a command for good, or to be reminded.
 - **What you keep saying becomes a rule.** The Lessons tab finds what you have told Claude again and again, such as “too long” or “did you open it?”. One click makes a rule or a check of it, and later the tab shows whether that holds.
 - **An exam for a new skill.** Before a new review skill takes the place of the old one, both look at old pull requests with mistakes that you know of. You see what the new one finds more, and what it loses.
@@ -37,8 +43,8 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | To | Do this |
 | :- | :- |
 | Put the panes in place | Click **Set up the window** in Collie's pane |
-| Start a chat in the project on show | Click the **+** beside it, and write in Claude Code's chat |
-| Start a chat in another project, and stay in yours | Click the **+** beside that one, or press `Ctrl+Shift+C` on a Mac, `Ctrl+Alt+C` elsewhere. Write what Claude should do and press `Enter` |
+| Start a chat in a project | Click the **+** beside it. Collie shows that project, and you write in Claude Code's chat |
+| Start a chat in another project, and stay in yours | Right-click that project and choose **Start a chat from here…**, or press `Ctrl+Shift+C` on a Mac, `Ctrl+Alt+C` elsewhere. Write what Claude should do and press `Enter` |
 | Go to another project and start a chat there | Right-click the project and choose **New chat** |
 | Have a fresh chat review the work | Right-click the chat and choose **Review it when it's done**. For one that is done already, it is **Have a fresh chat review it** |
 | See what a chat did after it was done | Look at the **Lines** tab. Chats of the last three days are there in grey |
@@ -81,9 +87,44 @@ Collie isn't in the Marketplace yet. Build `collie.vsix` (see below), then in VS
 | Make Collie like new | Click the gear, and then **Start over…** |
 | See why something doesn't work | Click **…** above the pane and choose **Show Log** |
 
+### The flock
+
+Each chat in the panel is a sheep, drawn in pixels. One thing about it means one thing about the chat:
+
+| You see | It means |
+| --- | --- |
+| It grazes, and moves | The chat is at work |
+| Three dots over it | Claude has answered, and the chat waits for something that still runs in the background |
+| It looks at you, with a **?** | It needs you: a permission or an answer |
+| It lies on its back, with a **!** | It failed, or was cut off, and can't go on alone |
+| It stands behind a fence, with a tick | It has finished, and is ready for you to look at |
+| It sleeps | Nothing has happened in it for a while |
+| A beret, a hard hat, a cap or a flag | The kind of work: a spec, the build, a review, or the pull request |
+| A dab of paint on its wool | Its project. The same paint is beside the project's name |
+| A lamb in the line below it | What still runs for it in the background, one lamb each |
+
+**The field** above the tabs has the whole flock, in every tab. Chats at work graze in the meadow on the left. Those that need you stand at the post, beside the dog, and the one that has waited longest stands closest to it. Those that are done are in the pen on the right, until you have opened them. Under the field the same is in words, such as "2 working", "1 needs you" and "3 ready to review". When it becomes someone else's turn, the sheep walks to its new place once. Point at a sheep to read its chat's title, and click it to open the chat.
+
+**The dog is Collie.** It lies down while nobody needs you, and sits up when somebody does. That is the only thing in the panel that asks for your attention. A click on it takes you to the chat that has waited longest. If nothing waits and something is ready, it opens the Inbox.
+
+**The hat** comes from the skill that the chat ran last, whether you typed it as a command or Claude took it up itself. Collie goes by the skill's name, without the name of a plugin in front of it:
+
+- **Beret, a spec:** `spec`, `plan` or `design`, alone or with a hyphen and more after it, such as `spec-api`. Also names that end in `-spec` or `-plan`.
+- **Hard hat, the build:** `build`, `implement` or `fix`, alone or with a hyphen and more after it.
+- **Cap, a review:** every name with `review` in it, such as `review-change` or `code-review`, and `verify`.
+- **Flag, the pull request:** `pr`, `pull-request`, `commit` or `ship`, alone or with a hyphen and more after it, such as `pr-comments`.
+
+A chat that ran no such skill wears none, and so does one that sleeps or lies on its back. A review by a fresh chat, which Collie runs itself, counts as a review too.
+
+**The paint** has four colours, on the rump. From the fifth project on, the same four are on the shoulder, and the mark beside the project's name is hollow. A project keeps its paint when others come and go. After eight projects, two share one.
+
+- **In a narrow side bar,** under about 430 pixels, or when many chats are busy at once, the field is drawn at half the size. If there still isn't room, the sheep stand closer together, and the words under the field have the numbers.
+- **Nothing blinks.** Only a chat at work, the lambs and the dog move. If your computer is set to show less motion, or VS Code is (`workbench.reduceMotion`), everything stands still.
+- **Without it:** behind the gear, untick **Show the chats as a flock**. Each chat then has a ring again, as in the other pictures here, and the field is gone. The same page explains who is who.
+
 ### Start a chat from Collie
 
-The **+** beside a project that isn't on show opens a box at the bottom of Collie's panel. `Ctrl+Shift+C` on a Mac, or `Ctrl+Alt+C` elsewhere, opens it from anywhere, for the project on show. At its top you choose another one. Or begin your text with `@` and the name of a project, such as `@shop-app`.
+The **+** beside a project always starts a chat in Claude Code's own panel, and Collie shows that project for it. To start one and stay where you are, right-click the project and choose **Start a chat from here…**. That opens a box at the bottom of Collie's panel. `Ctrl+Shift+C` on a Mac, or `Ctrl+Alt+C` elsewhere, opens it from anywhere, for the project on show. At its top you choose another one. Or begin your text with `@` and the name of a project, such as `@shop-app`.
 
 The box grows with what you write until it has half of the panel, and then it scrolls. `Shift+Enter` begins a new line, and `↑` in the empty box brings back what you wrote last. `Enter` starts the chat and closes the box. `Esc` closes it too, and what you wrote is still there the next time. If you would rather have it in sight all the time, click the gear and turn on **Always show the box for a new chat**. It takes one line then, until you write in it.
 
@@ -168,6 +209,20 @@ At the top, one sentence says who waited for whom today, such as "Your chats wai
 - **Questions:** what Claude asked, and what you said. **Write it down** has a new chat put your answer into the project's `CLAUDE.md`, and its change is in the Inbox like any other.
 
 Collie writes this down itself while its window is open, in its own folder on your computer, and keeps it for a week. So on the first day there is little to see.
+
+### The course
+
+The Lines tab has a second view, **The course**. A piece of work goes from a spec to the build, a review and the pull request, and each of your projects has that as a line with four steps. A chat stands at the step whose skill it ran last, and the list under the line says how it is doing there. Plain chats aren't on the course.
+
+A chat that is done with its step has one button, which sends it on to the next:
+
+- **Build it,** from the spec. **Review it,** from the build. **Draft the PR,** from the review.
+- **With a skill of your own for that step,** Collie gives the chat that skill as a command, such as `/build`. It takes the one that chats in this project used last, and otherwise one from the project's or your own `.claude/skills` or `.claude/commands`.
+- **Without one,** it says it in plain words: "Build what you have planned.", or to write the commit message and the description of a pull request for you to read, without committing or pushing. The chat then stands at that step, although no skill ran. A review without a skill is done by a fresh chat, as under **Build, review, fix**.
+- **A chat that is open in Claude Code's own chat** gets the command or the words in its box, and you send them. Collie doesn't write there behind your back.
+- **A chat that needs you** has its answer there instead, and one that another program runs has no button.
+
+The chats of today are on the course. What was done before that is in the other view.
 
 ### Lessons
 
@@ -351,11 +406,11 @@ Collie lists the projects you chose and the ones in a group. Every folder on the
 
 `Ctrl+Shift+N` on a Mac, or `Ctrl+Alt+N` elsewhere, goes to the chat that has waited longest, in whichever of your projects it is. The keyboard is in the chat then, so you can answer right away: `1`, and a moment later `Enter`, says yes to a permission. Press the key again for the next one. When nobody waits for you, it goes through the chats that have failed or finished since you last looked. It works wherever the keyboard is, also in a terminal of Collie's window. If the chat runs outside VS Code, the key opens it for reading, and you answer where it runs.
 
-A chat that was at work when VS Code or its container stopped is listed as **interrupted**, for two days or until you open it. Click it and tell Claude to go on.
+A chat that was at work when VS Code or its container stopped is listed as **interrupted**, for two days or until you open it. **Carry on** under it tells Claude to go on where it was. For a chat that another program runs, click it and say so there.
 
 ### What runs in the background
 
-Claude can answer you while a command or a helper of its own still runs, and goes on by itself once that is done. Such a chat isn't finished yet. Its ring keeps turning, in grey instead of the colour of a chat at work, and beside it stands how many there are, such as **2 tasks**. Point at the chat to see what they are. It counts as finished, and Collie tells you so, when the last one is done and Claude has answered.
+Claude can answer you while a command or a helper of its own still runs, and goes on by itself once that is done. Such a chat isn't finished yet. Its sheep has three dots over it, and under the chat is a line for each thing that runs, with a lamb in front. Beside the chat stands how many there are, such as **2 tasks**. Without the flock, its ring keeps turning, in grey instead of the colour of a chat at work, and you point at the chat to see what they are. While a helper of Claude's own runs, Claude Code 2.1.358 still calls the chat busy, so it looks like any chat at work until the helper is done. It counts as finished, and Collie tells you so, when the last one is done and Claude has answered.
 
 - **A chat that needs you comes first.** If it asks something while others of its commands still run, you see the question.
 - **Servers don't count,** and neither does what watches files, such as `npm run dev`, `docker compose up` or `tail -f`. They would keep a chat active for good. Collie knows them by their name.
@@ -370,7 +425,7 @@ Do this before you uninstall Collie. Otherwise Claude Code goes on starting its 
 
 ### Notifications
 
-On a Mac, Collie uses the Mac's own notifications, whether you are in VS Code or in another app. There is a sound when a chat needs you or stops with an error, and none when it finishes. A newer notification about a chat takes the place of the last one. A click opens the chat. macOS doesn't tell which notification you clicked: right after one has come, Collie takes it for that one. Later, if several chats have something to say, it shows its list.
+On a Mac, Collie uses the Mac's own notifications, whether you are in VS Code or in another app. There is a sound when a chat needs you or stops with an error, and none when it finishes. Its title is the project. Under it is what happened, in a few words, such as **Wants to search the web**, and then the name of the chat. A long command, or all that Claude wants to search for, is in Collie's panel and not in the notification. A newer notification about a chat takes the place of the last one. A click opens the chat. macOS doesn't tell which notification you clicked: right after one has come, Collie takes it for that one. Later, if several chats have something to say, it shows its list.
 
 They come from a small app, which Collie makes the first time. macOS then asks once whether **Collie** may send notifications. Until you allow it, or if Collie can't make its app, VS Code tells you in the corner of its window, where you can also click **Allow** or **Deny**. To try it, click the gear and then **Test**, which also says what is in the way. How the notifications look and whether they may make a sound is up to System Settings, under Notifications and **Collie**, and a Focus keeps them quiet.
 
@@ -460,6 +515,9 @@ Some things rest on more than that command:
 - **Titles.** A new chat is called something like `my-app-3f` until Claude Code gives it a title. Until then Collie shows your first message, which it reads from the transcript. If you began it with a reply to something, Collie shows what you said, not what you replied to. That format is internal to Claude Code. If it changes, you see `my-app-3f` again. Collie also reads there whether a chat failed or was stopped. If that changes, those count as finished.
 - **What an agent changed.** Collie reads the edits from the transcript, and the earlier version of a file from the copy Claude Code keeps for [rewinding](https://code.claude.com/docs/en/checkpointing). There is no such copy for a subagent's edits, so there it takes the last commit from before the edit. If git doesn't know the file, Collie says that it can't show what changed. The formats are internal to Claude Code. If they change, Collie says that the chat left no changed files.
 - **What a chat ran.** Collie reads the commands and what they printed from the transcript, and tells tests from other commands by their name, such as `npm test`, `pytest` or `make check`. It says that it can't tell how a check went if neither the exit code nor what was printed says so. If the format changes, or your tests have a name that Collie doesn't know, it says that no test ran.
+- **The skill that a chat ran last.** Claude Code notes the skill with each answer that came of one, in the transcript, whether you typed the command or Claude took the skill up itself. Until the first such answer, Collie goes by the line in which Claude starts the skill. That is internal to Claude Code and not documented (looked up in 2.1.358). If it changes, no chat wears a hat, and the course is empty.
+- **The paint of a project.** Collie writes down which project has which, in its own folder on your computer, so that all its windows agree and a project keeps its paint.
+- **The figures.** Each is a small grid of letters in Collie's code, one letter for each colour, and the panel draws them itself. No picture is loaded from anywhere.
 - **What still runs in the background.** `claude agents` says that a chat rests while one of its commands still runs. So Collie reads from the transcript what was started and what has ended. That format is internal to Claude Code. If it changes, such a chat counts as finished right after its answer.
 - **Where notes are.** Claude Code documents the folder and `MEMORY.md`. The name it gives a project's folder isn't documented. If that changes, notes don't show up, except in a folder that the project's settings name.
 - **Where an agent runs.** Collie follows the agent's process up to the terminal or window that started it, with `ps`, or `/proc` in a container.
@@ -619,9 +677,28 @@ Tested the same way with Collie 0.26.0, on 2026-12-29 with VS Code 1.151.1, the 
 - **A chat outside VS Code** that had changed code: no buttons that write to it, but what is missing, that no test ran, **See changes** and the tick. A review of it, whose note was in the list below after the tick, and **Fix** gave it to a new chat. A chat of Collie's own beside it still had all its buttons, and got **Run the tests**.
 - **A chat that only made a patch and a script** in `.claude/plans`: nothing about tests.
 
+Tested the same way with Collie 0.27.0, on 2026-12-29 with VS Code 1.151.1, the real Claude Code 2.1.358 and a stand-in for the model. The skills were real ones in the projects' `.claude/skills`, which Claude Code ran:
+
+- **How a sheep stands,** for real chats: at work, asking for a permission, asking a question, failed, cut off when VS Code closed, finished, quiet, and waiting for two commands in the background, with a lamb for each under it.
+- **The hat,** after a skill that was typed as a command (`/spec the vouchers`) and after skills that the model took up itself, for a spec, a build, a review and a pull request. It was there from the moment the skill started, and a chat without a skill had none.
+- **The field:** eleven chats of three projects in the meadow, at the post and in the pen, at both sizes; a sheep walking from the post to the pen when its chat went on and finished, while the others only made room; the words under it; a click on the dog, which opened the chat that had waited longest in another project, and a click on a sheep.
+- **The course:** **Build it** for a chat that Collie ran, which started the project's own `/build` in it; the same for a chat in Claude Code's own chat, where `/build` was in the box and ran after `Enter`; **Review it** in a project without a review skill, where a fresh chat reviewed the change; **Draft the PR** with the project's own `/pr`, and in a project without one, in plain words, after which the chat stood at the last step.
+- **Carry on** for a chat that had been cut off: it went on and finished.
+- **The paint:** four projects, each with its own, the same after VS Code was opened anew.
+- **The looks:** a dark and a light VS Code theme, changed while the panel was open, and four of Collie's own sets of colours; a side bar of 291 pixels; `workbench.reduceMotion`, with which nothing moved; and the flock switched off, which brought back the rings and put the logo beside the tabs.
+- **The logo** in VS Code's activity bar and on the tab of one of Collie's pages.
+- **The +** beside a project that wasn't on show, and the one in the list on top: Collie went to that project, and Claude Code's own panel had a new chat. **Start a chat from here…** on the right-click menu still opened the box, and that chat ran in the background.
+- **What a notification says,** in VS Code's own message, because this was no Mac: for a chat that wanted to run a long command it said "wants to run a command", and all of the command was in Collie's panel.
+
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
+
+- The hat and the course go by the name of a skill. A skill for one of the four steps that is called something else isn't on the course, and there is no setting for other names yet.
+- A chat keeps the hat of its last skill until it runs another one, also if you go on to talk about something else in it.
+- While a helper of Claude's own runs, the chat looks like one at work, without dots or lambs, because Claude Code 2.1.358 calls it busy.
+- In the rows of the Projects tab a sheep is 24 pixels wide. Its hat and its sign are there, but small. The field, the Inbox and the page behind the gear have them at twice the size.
+- In the field, a walking sheep goes behind the dog, and the pen shows at most a third of the field's width. The words under it have the number of all that are ready.
 
 - Collie knows that a check ran and how it ended, not whether it checks anything useful. A test that Claude wrote so that it always passes counts as passed.
 - Collie reads every few seconds. So a question can show up a moment after the chat asks it, and two chats can have changed the same file for up to 5 seconds before the warning comes.
@@ -642,7 +719,7 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 to 0.26.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.27.0 in VS Code on a Mac
 - [ ] Changes to real skills on claude.ai, as they arrive on a Mac
 - [ ] A trial from beginning to end with a real Claude: whether it tells big from small, keeps the old files, and what a test takes
 - [ ] A month of a real record: what a real Claude makes of it, and how well the skills write it
@@ -669,6 +746,12 @@ Not tested yet:
 - [ ] **Add another folder…** with a folder inside another project
 - [ ] What Claude makes of a comment
 - [ ] Light themes since Collie 0.5.0
+- [ ] The flock on a Mac with a sharp screen, and the new logo in the Mac's notifications
+- [ ] A Mac notification since Collie 0.27.0, with what happened on its first line and the chat on its second
+- [ ] Skills of your claude.ai account on the course: how Claude Code names them in the transcript, and whether the command that Collie makes of that name starts them
+- [ ] What a real model makes of "Build what you have planned." and of the words for a pull request
+- [ ] A real helper of Claude's own next to its chat
+- [ ] The field with more than eleven chats at once
 
 The signs in Collie's panel are from VS Code's [codicons](https://github.com/microsoft/vscode-codicons), by Microsoft, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
@@ -680,4 +763,5 @@ Needs Node 22.18 or later.
 npm ci
 npm run check      # types, tests and build
 npm run package    # makes collie.vsix
+npm run art        # makes the logo's files in media/ again, after a change to the dog in src/sprites.ts
 ```

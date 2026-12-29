@@ -4,10 +4,10 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { waitingText } from "./agents.ts";
-import { sentenceOf } from "./asks.ts";
 import type { EventKind } from "./ledger.ts";
 import { appOf, clickedOn, MacNotifier, NotAllowed, openSystemSettings, playSound, showPlain } from "./macNotifier.ts";
 import { inform, warn } from "./messages.ts";
+import { cut, noticeOf, shortOf } from "./notice.ts";
 import type { Parts } from "./parts.ts";
 import type { Row } from "./rows.ts";
 import { speaker } from "./shared.ts";
@@ -17,6 +17,8 @@ import { find } from "./where.ts";
 /** A notification later than this is no longer news. */
 const NEWS_MS = 30_000;
 const MOST_LATE_MS = 30 * 60_000;
+/** Of why a chat stopped. The rest is in the chat. */
+const LONGEST_WHY = 120;
 
 export class Notifications {
   private readonly collie: Parts;
@@ -93,11 +95,11 @@ export class Notifications {
   private async say(row: Row, kind: EventKind, when = ""): Promise<void> {
     const { answers, asks, chats, handoffs, navigation } = this.collie;
     const ask = kind === "needs" ? asks.of(row.entry.agent.sessionId)?.ask : undefined;
-    const now = { needs: ask ? sentenceOf(ask) : waitingText(row.entry.agent), finished: "has finished", failed: "stopped with an error" }[kind];
+    const now = { needs: ask ? shortOf(ask) : waitingText(row.entry.agent), finished: "has finished", failed: "stopped with an error" }[kind];
     const why = kind === "failed" ? handoffs.problemOf(row.entry.agent.sessionId) : undefined;
     const what = !when ? now : kind === "needs" ? `still ${now}` : `${kind === "finished" ? "finished" : now}${when}, and you haven't looked at it`;
-    const text = why ? `${what}: ${why}` : what;
-    if (await this.sayOnMac(row.key, row.project, `${row.title} ${text}`, kind !== "finished")) return;
+    const text = why ? `${what}: ${cut(why, LONGEST_WHY)}` : what;
+    if (await this.sayOnMac(row.key, row.project, noticeOf(row.title, text), kind !== "finished")) return;
     const [allow, deny, show] = ["Allow", "Deny", "Show Me"];
     void inform(`${row.project}: “${row.title}” ${text}${why ? "" : "."}`, ...(ask?.isWhole ? [allow, deny] : []), show).then((choice) => {
       if (choice === show) void navigation.open(chats.rows.find((r) => r.key === row.key) ?? row);

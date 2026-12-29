@@ -2,6 +2,7 @@
 
 import type { Notify, Pane } from "../pane.ts";
 import { THEMES, type Theme } from "../themes.ts";
+import { dogFigure, lambFigure, sheepFigure } from "./figures.ts";
 import { button, choice, el, onRightClick, openMenu, plural, select, span, type Child } from "./parts.ts";
 import { groupItems } from "./projects.ts";
 import { send, state } from "./state.ts";
@@ -25,6 +26,9 @@ export function settingsPage(pane: Pane): Child[] {
     ),
   );
   return [
+    el("h2", {}, "The flock"),
+    el("div", { class: "row" }, choice("checkbox", "hasFlock", pane.hasFlock, "Show the chats as a flock", (on) => send({ do: "hasFlock", value: on }))),
+    ...(pane.hasFlock ? legend() : [el("p", { class: "hint" }, "Each chat is a sheep then, and Collie is the dog. Without it, a chat has a ring.")]),
     el("h2", {}, "Keys"),
     ...keys(pane.isMac),
     el("h2", {}, "Tell me when a chat is done or needs me"),
@@ -61,6 +65,31 @@ export function settingsPage(pane: Pane): Child[] {
     button("startOver", "act", () => send({ do: "startOver" }), "Start over…"),
     el("h2", {}, "Colours of this panel"),
     el("div", { class: "looks", role: "radiogroup", "aria-label": "Colours of this panel" }, ...looks),
+  ];
+}
+
+/** Who is who. One meaning for each trait: how it stands is how the chat is doing, the hat is the kind of work, the paint is the project. */
+function legend(): Child[] {
+  // Twice the size, as in the field: this is where someone looks closely.
+  const big = { scale: 2 };
+  const line = (figure: HTMLElement, name: string, text: string) => el("div", { class: "who" }, figure, span("what", el("b", {}, name), ` ${text}`));
+  return [
+    el("h3", {}, "How it stands is how the chat is doing"),
+    line(sheepFigure({ pose: "graze" }, big), "Grazing", "it is at work"),
+    line(sheepFigure({ pose: "wait" }, big), "Three dots", "it waits for work in the background"),
+    line(sheepFigure({ pose: "ask" }, big), "Looks at you", "it needs you"),
+    line(sheepFigure({ pose: "cast" }, big), "On its back", "it failed or was cut off, and can't get up alone"),
+    line(sheepFigure({ pose: "pen" }, big), "In the pen", "it has finished"),
+    line(sheepFigure({ pose: "sleep" }, big), "Asleep", "nothing has happened for a while"),
+    el("h3", {}, "The hat is the kind of work, from the skill it ran last"),
+    line(sheepFigure({ pose: "stand", hat: "spec" }, big), "Beret", "a spec or a plan"),
+    line(sheepFigure({ pose: "stand", hat: "build" }, big), "Hard hat", "the build"),
+    line(sheepFigure({ pose: "stand", hat: "review" }, big), "Cap", "a review"),
+    line(sheepFigure({ pose: "stand", hat: "pr" }, big), "Flag", "the pull request"),
+    el("h3", {}, "And the rest"),
+    line(sheepFigure({ pose: "stand", mark: 0 }, big), "A dab of paint", "is its project. Each project has its own, as beside its name."),
+    line(lambFigure(0, { ...big, moves: false }), "A lamb", "is a helper or a command that still runs for it"),
+    line(dogFigure(true, { ...big, moves: false }), "The dog", "is Collie. It sits up when a chat needs you, and a click on it takes you there."),
   ];
 }
 

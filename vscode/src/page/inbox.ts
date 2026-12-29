@@ -4,8 +4,8 @@
 import { stateIn, turnsOf } from "../inbox.ts";
 import type { Chat, Pane, PointLine } from "../pane.ts";
 import { summed, type Proof } from "../proof.ts";
-import { icon, ring } from "./icons.ts";
-import { aboutChat, action, answersTo, button, chatItems, clashRow, code, diff, el, focus, folder, lookOf, nextOf, onRightClick, pips, plural, span, type Child } from "./parts.ts";
+import { icon } from "./icons.ts";
+import { aboutChat, action, answersTo, button, chatItems, clashRow, code, diff, el, focus, folder, nextOf, onRightClick, pips, plural, sign, span, type Child } from "./parts.ts";
 import { fold, isUnfolded, send, state } from "./state.ts";
 
 /** More of them than this are behind one more click. */
@@ -37,14 +37,16 @@ function card(chat: Chat, end: Child, about: Child[], ...more: Child[]): HTMLEle
   const top = el("div", { class: "top" }, el("span", { class: "title what", title }, title), span("ago", ago), end);
   // Someone who marks some of what the tests printed doesn't want to go anywhere.
   const open = ({ target }: MouseEvent) => (target as Element).closest("button, pre") || send({ do: "open", root, name });
-  const e = el("section", { class: opened ? "item opened" : "item", tabindex: "0", "data-id": `item:${name}`, click: open }, ring(stateIn(chat)), el("div", { class: "body" }, top, el("p", {}, ...about), ...more));
+  const e = el("section", { class: opened ? "item opened" : "item", tabindex: "0", "data-id": `item:${name}`, click: open }, sign(chat, 2), el("div", { class: "body" }, top, el("p", {}, ...about), ...more));
   return onRightClick(e, ...chatItems(chat));
 }
 
 function waitingCard(chat: Chat): HTMLElement {
   const { ask, project, doing } = chat;
   const what: Child[] = !ask ? [doing] : ask.kind === "question" ? [`asks “${ask.object}”`] : ask.kind === "plan" ? ["has a plan for you to read"] : [`wants to ${ask.verb.toLowerCase()} `, code(ask.object)];
-  return card(chat, undefined, [...(ask ? nextOf(ask) : []), el("b", {}, project), " ", ...what], ask && el("div", { class: "actions" }, ...answersTo(chat, "item", true)));
+  // One that was cut off has nothing to answer, but Collie can tell it to go on.
+  const canAnswer = ask || (chat.isInterrupted && !chat.isOutOfReach);
+  return card(chat, undefined, [...(ask ? nextOf(ask) : []), el("b", {}, project), " ", ...what], canAnswer && el("div", { class: "actions" }, ...answersTo(chat, "item", true)));
 }
 
 function readyCard(chat: Chat): HTMLElement {
@@ -107,7 +109,7 @@ function leftRow({ id, root, kind, text, source, place, why }: PointLine): HTMLE
 
 function small(chat: Chat, isInClash = false): HTMLElement {
   const { root, name, title, state: how, project, step } = chat;
-  const e = button(`small:${name}`, `row chat ${how}`, () => send({ do: "open", root, name }), ring(lookOf(chat)), span("what", title), span("project-name", project), pips(step), isInClash && icon("warning", "warns"));
+  const e = button(`small:${name}`, `row chat ${how}`, () => send({ do: "open", root, name }), sign(chat), span("what", title), span("project-name", project), pips(step), isInClash && icon("warning", "warns"));
   e.title = aboutChat(chat);
   return onRightClick(e, ...chatItems(chat));
 }

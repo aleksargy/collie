@@ -21,7 +21,8 @@
   "include": [
     "src",
     "test",
-    "demo"
+    "demo",
+    "art"
   ],
   "exclude": [
     "src/panePage.ts",

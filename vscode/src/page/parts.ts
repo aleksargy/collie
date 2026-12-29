@@ -4,7 +4,8 @@ import { stateIn } from "../inbox.ts";
 import type { Chat, Clash } from "../pane.ts";
 import type { Done } from "../work.ts";
 import { el, type Child } from "./dom.ts";
-import { icon, type State } from "./icons.ts";
+import { chatFigure } from "./figures.ts";
+import { icon, ring, type State } from "./icons.ts";
 import { fold, isUnfolded, send, state } from "./state.ts";
 
 export { el, type Child };
@@ -17,6 +18,15 @@ export const diff = ({ added, removed }: Pick<Done, "added" | "removed">) => spa
 
 /** How the ring of a chat looks. */
 export const lookOf = ({ state, waitsFor }: Chat): State => (waitsFor ? "background" : state);
+
+/** How a chat is doing, at the start of its row: as one of the flock, or as a ring for whoever has that switched off. */
+export function sign(chat: Chat, scale = 1): Element {
+  // Only the Inbox still shows a chat that someone has opened as it was before.
+  const { opened, ...now } = chat;
+  const isBig = scale > 1;
+  if (!state.drawing?.pane.hasFlock) return ring(isBig ? stateIn(chat) : lookOf(chat));
+  return chatFigure(isBig ? chat : now, scale);
+}
 
 /** What is to know about a chat that isn't in its row. */
 export const aboutChat = ({ title, doing, waitsFor = [] }: Chat): string => [title, doing, ...(waitsFor.length > 1 ? waitsFor : [])].filter(Boolean).join("\n");
@@ -59,9 +69,12 @@ function wordsOf(ask: NonNullable<Chat["ask"]>): Child[] {
 }
 
 /** The buttons for that. Without the whole of it in sight, nobody should say yes. `key` tells which letters do the same, if any do. */
-export function answersTo({ ask, name, root }: Chat, id: string, hasKeys = false): HTMLElement[] {
+export function answersTo(chat: Chat, id: string, hasKeys = false): HTMLElement[] {
+  const { ask, name, root } = chat;
   const key = (k: string) => (hasKeys ? k : "");
   const open = (label: string) => action(`${id}:open:${name}`, label, () => send({ do: "open", root, name }), "asks", key("⏎"));
+  // Collie goes on with one that isn't running any more. One that another program has, only that program can.
+  if (!ask && chat.isInterrupted && !chat.isOutOfReach) return [action(`${id}:carryOn:${name}`, "Carry on", () => send({ do: "carryOn", root, name }), "asks", key("⏎"))];
   if (!ask) return [open("Open")];
   if (ask.kind === "question") return [action(`${id}:answer:${name}`, "Answer", () => send({ do: "choose", root, name }), "asks", key("⏎"))];
   if (ask.kind === "plan" || !ask.isWhole) return [open(ask.kind === "plan" ? "Read it" : "Look at it")];

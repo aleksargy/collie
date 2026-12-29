@@ -1,6 +1,7 @@
 // The way of a task from one chat to the next: one builds, a fresh one reviews, and the first one fixes what that found.
 
 import { NOT_DONE } from "./check.ts";
+import { BUILD_IT, CARRY_ON, DRAFT_PR } from "./course.ts";
 import type { Bucket } from "./ledger.ts";
 import { NO_TEST } from "./proof.ts";
 import type { Done } from "./work.ts";
@@ -93,7 +94,7 @@ export function readNotes(answer: unknown): Note[] | undefined {
 const REVIEWED = "A fresh chat reviewed your changes";
 
 /** Collie writes to chats too, and that isn't something the person asked for. */
-export const isFromCollie = (text: string) => [REVIEWED, NOT_DONE, NO_TEST].some((start) => text.startsWith(start));
+export const isFromCollie = (text: string) => [REVIEWED, NOT_DONE, NO_TEST, BUILD_IT, DRAFT_PR, CARRY_ON].some((start) => text.startsWith(start));
 
 export function fixText(notes: Note[]): string {
   const lines = notes.map(({ file, line, text }, i) => `${i + 1}. ${file ? `${file}${line ? `:${line}` : ""}: ` : ""}${text}`);

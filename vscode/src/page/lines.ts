@@ -5,11 +5,25 @@ import { graphOf, type Graph, type GraphChat } from "../lineGraph.ts";
 import type { Chat, Pane, PastLine, Project } from "../pane.ts";
 import type { DayLines, QuestionLine, ReasonLine } from "../waitLines.ts";
 import type { Bar } from "../waits.ts";
+import { coursePage } from "./course.ts";
 import { svg } from "./icons.ts";
 import { action, answersTo, button, chatItems, clashRow, code, diff, el, folder, onRightClick, plural, questionOf, span, type Child } from "./parts.ts";
-import { fold, isUnfolded, send } from "./state.ts";
+import { fold, isUnfolded, keep, send, state } from "./state.ts";
 
-export function linesPage({ sections, day, reasons }: Pane): Child[] {
+/** Two views of the same chats: what each did and handed on, and where each piece of work stands. */
+export function linesPage(pane: Pane): Child[] {
+  const view = state.kept.lines ?? "lines";
+  const one = (name: "lines" | "course", text: string) => {
+    const e = button(`view:${name}`, "", () => keep({ lines: name }), text);
+    e.setAttribute("role", "radio");
+    e.setAttribute("aria-checked", String(view === name));
+    return e;
+  };
+  const views = el("div", { class: "views", role: "radiogroup", "aria-label": "What the Lines tab shows" }, one("lines", "Lines"), one("course", "The course"));
+  return [views, ...(view === "course" ? coursePage(pane) : historyPage(pane))];
+}
+
+function historyPage({ sections, day, reasons }: Pane): Child[] {
   const projects = sections.flatMap((s) => s.projects).filter((p) => p.chats.length || p.history.length);
   if (!projects.length) return [...waitedFor(reasons), el("p", { class: "empty" }, "No chat is at work, and none was in the last three days. When one is, its line is here, and so is the chat that reviews it.")];
   const graphs = projects.map(graphFor);

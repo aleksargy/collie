@@ -2,6 +2,7 @@
 // (looked up in 2.1.357). Where Collie finds nothing it knows, it does without.
 
 import * as fs from "node:fs";
+import { BUILD_IT, DRAFT_PR, sentTo } from "./course.ts";
 
 const END = 128 * 1024;
 /** Enough for the first message, unless there is a picture in it. */
@@ -233,6 +234,79 @@ export function conversationIn(file: string, most = 40): Said[] {
     }
   }
   return said.slice(-most);
+}
+
+/** A skill that a chat ran, and when. */
+export interface Skill {
+  /** As Claude Code calls it: with the name of its plugin in front, if it has one. */
+  name: string;
+  at: number;
+  /** No skill, but Collie's own words for this step, which it writes where the person has no skill for it. */
+  isWords?: true;
+}
+
+interface Ran {
+  size: number;
+  /** How far the file was read: up to the end of its last whole line. */
+  read: number;
+  skill?: Skill | undefined;
+}
+
+const ran = new Map<string, Ran>();
+const SKILL = '"attributionSkill":"';
+const STARTS_SKILL = '"name":"Skill"';
+
+/**
+ * The skill that a chat ran last. Claude Code notes it with each answer that came of one, whether the person asked for the
+ * skill or Claude took it up itself (looked up in 2.1.358, and not documented). Files only grow, so after the first time
+ * this only reads what is new.
+ */
+export function skillIn(file: string): Skill | undefined {
+  const size = fs.statSync(file, { throwIfNoEntry: false })?.size;
+  if (size === undefined) return undefined;
+  const before = ran.get(file);
+  if (before?.size === size) return before.skill;
+  // One that got shorter is another file.
+  const known = before && before.size < size ? before : undefined;
+  const from = known?.read ?? Math.max(0, size - FAR_ENOUGH);
+  const text = readPart(file, () => from, size - from);
+  const whole = text.slice(0, text.lastIndexOf("\n") + 1);
+  const now: Ran = { size, read: from + Buffer.byteLength(whole), skill: lastSkill(whole.split("\n")) ?? known?.skill };
+  ran.set(file, now);
+  return now.skill;
+}
+
+export function lastSkill(lines: string[]): Skill | undefined {
+  for (const line of lines.toReversed()) {
+    const isSent = line.includes(BUILD_IT) || line.includes(DRAFT_PR);
+    if (!line.includes(SKILL) && !line.includes(STARTS_SKILL) && !isSent) continue;
+    const { type, isSidechain, attributionSkill, timestamp, message } = parse(line);
+    // A helper's skill is its own.
+    if (isSidechain) continue;
+    const at = Date.parse(String(timestamp)) || 0;
+    const to = type === "user" && isSent ? sentTo(typed(message)) : undefined;
+    if (to) return { name: to, at, isWords: true };
+    if (type !== "assistant") continue;
+    // Until Claude has said something with the skill, there is only the line that starts it.
+    const name = typeof attributionSkill === "string" && attributionSkill ? attributionSkill : started(message);
+    if (name) return { name, at };
+  }
+  return undefined;
+}
+
+/** What a message of the person says, without what Claude Code puts around it. */
+function typed(message: unknown): string {
+  const content = (message as { content?: unknown } | undefined)?.content;
+  const text = typeof content === "string" ? content : Array.isArray(content) ? (content.find((c: { type?: unknown }) => c?.type === "text") as { text?: unknown } | undefined)?.text : "";
+  return typeof text === "string" ? text.trim() : "";
+}
+
+/** The skill that Claude starts in this message, if it starts one. */
+function started(message: unknown): string | undefined {
+  const content = (message as { content?: unknown } | undefined)?.content;
+  if (!Array.isArray(content)) return undefined;
+  const use = content.findLast((c: { type?: unknown; name?: unknown }) => c?.type === "tool_use" && c.name === "Skill") as { input?: { skill?: unknown } } | undefined;
+  return typeof use?.input?.skill === "string" && use.input.skill ? use.input.skill : undefined;
 }
 
 /** Empty for a line cut off by the size limit, or a format this version doesn't know. */
