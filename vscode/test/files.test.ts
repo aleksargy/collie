@@ -434,11 +434,6 @@ test("every window knows which notifications may still be on the Mac", () => {
   b.told = [];
   assert.deepEqual(a.told, []);
   assert.equal(fs.existsSync(path.join(a.dir, "told")), false);
-  // What an older Collie left there is looked for once, by one window.
-  assert.equal(a.hasOldNotifications(), true);
-  assert.equal(b.hasOldNotifications(), false);
-  a.clear(); // someone starts over
-  assert.equal(b.hasOldNotifications(), true);
 });
 
 test("a click right after a notification is about that one", () => {

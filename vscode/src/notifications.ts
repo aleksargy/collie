@@ -6,7 +6,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { waitingText } from "./agents.ts";
 import type { EventKind } from "./ledger.ts";
-import { appOf, clickedOn, MacNotifier, NotAllowed, openSystemSettings, playSound, showPlain } from "./macNotifier.ts";
+import { appOf, Asking, clickedOn, MacNotifier, NotAllowed, playSound, showPlain } from "./macNotifier.ts";
 import { inform, warn } from "./messages.ts";
 import { cut, dealtWith, noticeOf, shortOf, type Told } from "./notice.ts";
 import type { Parts } from "./parts.ts";
@@ -31,7 +31,7 @@ export class Notifications {
   constructor(collie: Parts, icon: string) {
     this.collie = collie;
     const app = process.platform === "darwin" ? appOf(vscode.env.appRoot) : undefined;
-    this.mac = app ? new MacNotifier(path.join(collie.storage, "notifier"), icon, collie.shared.clicked, app) : undefined;
+    this.mac = app ? new MacNotifier(path.join(collie.storage, "notifier"), icon, collie.shared.clicked, app, () => collie.shared.told.map((t) => t.key)) : undefined;
   }
 
   /** Called after each reading. One window speaks for all of them. */
@@ -56,27 +56,25 @@ export class Notifications {
       else if (!inFront && !onShow) this.say(row, event.kind).catch((e) => this.collie.failed(e));
     }
     if (settings.remindAfter) this.remind(settings.remindAfter * 60_000);
-    this.clear(true);
+    this.clear();
   }
 
   /**
    * Takes the Mac's notifications away that are about something the person has dealt with: a question that has its
-   * answer, a chat that they opened or ticked off. `isRead`: the list of chats has just been read.
+   * answer, a chat that they opened or ticked off.
    */
-  clear(isRead = false): void {
+  clear(): void {
     const { chats, log, shared, windows } = this.collie;
     if (!this.mac || !chats.isKnown) return;
     const told = shared.told;
-    if ((!told.length && !isRead) || speaker(windows.all())?.pid !== process.pid) return;
+    if (!told.length || speaker(windows.all())?.pid !== process.pid) return;
     const open = chats.rows.filter((r) => r.bucket === "needs" || r.bucket === "finished").map(toldOf);
     const mine = dealtWith(told, open);
-    // An older Collie left its notifications there, and kept no list of them. So this tries the chats it knows, once.
-    const old = isRead && shared.hasOldNotifications() ? dealtWith([], open, chats.known.map((r) => r.key)).filter((key) => !mine.includes(key)) : [];
-    if (!mine.length && !old.length) return;
+    if (!mine.length) return;
     shared.told = told.filter(({ key }) => !mine.includes(key));
     const about = mine.length === 1 ? "a chat" : `${mine.length} chats`;
-    this.mac.remove([...mine, ...old]).then(
-      () => mine.length && log.info(`Took away the Mac's notification about ${about} that you have dealt with.`),
+    this.mac.remove(mine).then(
+      () => log.info(`Took away the Mac's notification about ${about} that you have dealt with.`),
       (e: Error) => log.warn(`Couldn't take the Mac's notifications away: ${e.message}`),
     );
   }
@@ -179,10 +177,11 @@ export class Notifications {
       await this.showOnMac("test", "Collie", "This is how it looks when a chat needs you.", true);
     } catch (e) {
       this.collie.log.warn(`No notification from Collie's own app: ${(e as Error).message}`);
+      if (e instanceof Asking) return void inform("macOS asks you now whether Collie may send notifications. Click Allow there, and then Test again.");
       if (e instanceof NotAllowed) {
         const go = "Open System Settings";
         const text = "macOS doesn't show Collie's notifications, so VS Code tells you in this corner instead. You can allow them in System Settings, under Notifications and then Collie.";
-        if ((await warn(text, go)) === go) await openSystemSettings();
+        if ((await warn(text, go)) === go) await this.mac?.openSettings();
         return;
       }
       const go = "Show Log";

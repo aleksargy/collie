@@ -92,6 +92,7 @@ The dog from the field, sitting: a border collie drawn in pixels, 15 wide and 18
 
 - Only at whole multiples here too. That is why the mark in the activity bar is smaller than the icons around it.
 - On a page that may be white, use the one with the tile. Without it, the cream chest is gone.
+- Another `collie.icns` gives Collie's app for the Mac's notifications another id, or macOS would keep showing the last logo. Everyone is then asked again whether Collie may send notifications, so don't change it for a small thing.
 - The old logo, a face up close, is in the history of `media/` before 0.27.0.
 
 ## Words

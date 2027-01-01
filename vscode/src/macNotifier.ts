@@ -4,11 +4,17 @@
 // that is Script Editor. So Collie has the Mac build a tiny app of its own, with tools every Mac has. The app
 // shows what it is started with, and notes whether macOS lets it. Started with nothing, it was a click: then it
 // leaves a note for Collie and brings VS Code to the front. Started with "--remove", it takes notifications away again
-// that it has shown, without a sound or a banner. Started with "--list", it notes which of them are still there: Collie
+// that it has shown, without a sound or a banner. Started with "--ask", it has macOS ask the person whether Collie may
+// send any, and stays until there is a yes: macOS withdraws the question once the app that asked is gone, and takes that
+// for a no (seen with macOS 26.6.2, after two seconds). Started with "--list", it notes which of them are still there: Collie
 // never asks that, it is for whoever checks on a Mac that the rest works.
 //
 // AppleScript's own "display notification" won't do. It is the old way to send one, and macOS drops those of an app
 // that has ever asked for its settings, which is the new way. It says so only in its log (seen with macOS 26.6).
+//
+// Two more things it doesn't say, seen with macOS 26.6.2. It keeps the picture of an app under the app's id, so an app
+// with a new icon keeps the old one in its notifications, whatever is built or started again. Hence the icon is part of
+// the id, see `idOf`. And only the very build that has sent a notification can take it away again, see `clearOut`.
 
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -17,9 +23,12 @@ import * as path from "node:path";
 import type { Row } from "./rows.ts";
 
 const APP = "Collie.app";
+/** Up to 0.28.0 this was all of the app's id. */
 const ID = "io.github.aleksargy.collie.notifier";
 /** One that every Mac has. */
 const SOUND = "Glass";
+/** For so long the app waits for a yes. A question that nobody has answered by then counts as a no. */
+const ASKS_FOR_S = 12 * 60 * 60;
 /** What the app notes once it has taken notifications away. */
 const GONE = "gone";
 /** The first line of the app's note about the ones that are there. What they are about comes after it, a line each. */
@@ -48,7 +57,7 @@ cp "$icon" "$app/Contents/Resources/applet.icns"
  * `clicked`: the file to leave after a click. `vscode`: the VS Code to bring to the front. To show one, the app gets
  * what it is about, a title, a text, the name of a sound or "-", and the file for its note, see `isAllowed`. To take
  * some away, it gets "--remove", the file for its note, and what they were about. For the ones that are there, it gets
- * "--list" and the file. Mind AppleScript's own words when you name something: "given" and "file" are two.
+ * "--list" and the file, and to ask only "--ask". Mind AppleScript's own words when you name something: "given" and "file" are two.
  */
 export function scriptOf(clicked: string, vscode: string): string {
   const text = (s: string) => `"${s.replace(/[\\"]/g, "\\$&")}"`;
@@ -66,6 +75,10 @@ on run
 		my listTo(item 3 of argv)
 		return
 	end if
+	if (count of argv) is greater than 1 and item 2 of argv is "--ask" then
+		my askFirst()
+		return
+	end if
 	if (count of argv) is less than 7 then
 		do shell script "/usr/bin/touch " & quoted form of ${text(clicked)} & " && /usr/bin/open -a " & quoted form of ${text(vscode)}
 		return
@@ -73,10 +86,7 @@ on run
 	try
 		set theCenter to current application's UNUserNotificationCenter's currentNotificationCenter()
 		set found to my allowedBy(theCenter)
-		if found starts with "0 " then
-			theCenter's requestAuthorizationWithOptions:6 completionHandler:(missing value)
-			delay 1
-		end if
+		if found starts with "0 " then error found
 		set content to current application's UNMutableNotificationContent's alloc()'s init()
 		content's setTitle:(item 4 of argv)
 		content's setBody:(item 5 of argv)
@@ -102,6 +112,15 @@ on takeAway(theKeys, noteFile)
 	end try
 	do shell script "/bin/echo " & quoted form of found & " > " & quoted form of noteFile
 end takeAway
+on askFirst()
+	set theCenter to current application's UNUserNotificationCenter's currentNotificationCenter()
+	theCenter's requestAuthorizationWithOptions:6 completionHandler:(missing value)
+	repeat ${ASKS_FOR_S / 3} times
+		delay 3
+		set found to my allowedBy(theCenter)
+		if found starts with "2 " or found is "unknown" then return
+	end repeat
+end askFirst
 on listTo(noteFile)
 	try
 		set theCenter to current application's UNUserNotificationCenter's currentNotificationCenter()
@@ -125,6 +144,19 @@ on allowedBy(theCenter)
 end allowedBy`;
 }
 
+/** What macOS knows the app by. Another icon makes it another app, and then macOS asks again whether it may send any. */
+export const idOf = (icon: Buffer): string => `${ID}-${createHash("sha256").update(icon).digest("hex").slice(0, 8)}`;
+
+/** Whether this build of the app can take notifications away. One from before 0.28.0 would take that for a click. */
+export function canRemove(app: string): boolean {
+  try {
+    const script = fs.readFileSync(path.join(app, "Contents", "Resources", "Scripts", "main.scpt"));
+    return script.includes("--remove") || script.includes(Buffer.from("--remove", "utf16le").swap16());
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The app can't tell which of its notifications was clicked. `notified` are the keys of the chats they were about. If
  * only one of these has something to say, it is that one. Undefined if it could be several, or none.
@@ -138,6 +170,9 @@ export function clickedOn(notified: string[], rows: Row[]): Row | undefined {
 
 /** The person said no to Collie's notifications, or hasn't said yes. */
 export class NotAllowed extends Error {}
+
+/** Nobody has asked the person yet. macOS does so now. */
+export class Asking extends NotAllowed {}
 
 /**
  * Whether a notification shows up, by the app's note: whether macOS lets it send any (2 and more is yes), whether they
@@ -158,20 +193,31 @@ export class MacNotifier {
   private readonly folder: string;
   private readonly icon: string;
   private readonly script: string;
+  private readonly told: () => string[];
   private building: Promise<string> | undefined;
+  private hasAsked = false;
   /** One after the other, so that taking one away never overtakes a newer one about the same chat. */
   private last: Promise<unknown> = Promise.resolve();
 
-  constructor(folder: string, icon: string, clicked: string, vscode: string) {
+  /** `told`: what the notifications that may still be there are about. */
+  constructor(folder: string, icon: string, clicked: string, vscode: string, told: () => string[] = () => []) {
     this.folder = folder;
     this.icon = icon;
+    this.told = told;
     this.script = scriptOf(clicked, vscode);
   }
 
   /** The sound comes from macOS, so it stays quiet while the person doesn't want to be disturbed. A new one takes the place of the last one with this key. */
   show(key: string, title: string, text: string, sound: boolean): Promise<void> {
     return this.inTurn(async () => {
-      const note = await this.start("--show", key, title, text, sound ? SOUND : "-");
+      const app = await this.ready();
+      const note = await this.start(app, "--show", key, title, text, sound ? SOUND : "-");
+      if (note?.startsWith("0 ")) {
+        // Once is enough, and nobody waits here for the answer.
+        if (!this.hasAsked) await run("/usr/bin/open", ["-g", "-n", app, "--args", "--ask"]);
+        this.hasAsked = true;
+        throw new Asking("macOS asks now whether Collie may");
+      }
       const isShown = note === undefined ? undefined : isAllowed(note);
       if (isShown === undefined) throw new Error(note || "the app ended early");
       if (!isShown) throw new NotAllowed(`macOS doesn't show them (${note})`);
@@ -182,12 +228,26 @@ export class MacNotifier {
   remove(keys: string[]): Promise<void> {
     return this.inTurn(async () => {
       // Without the app, Collie has never shown one on this Mac.
-      if (!fs.existsSync(path.join(this.folder, APP))) return;
-      for (let i = 0; i < keys.length; i += MOST_AT_ONCE) {
-        const note = await this.start("--remove", ...keys.slice(i, i + MOST_AT_ONCE));
-        if (note !== GONE) throw new Error(note || "the app ended early");
-      }
+      if (fs.existsSync(path.join(this.folder, APP))) await this.takeAway(await this.ready(), keys);
     });
+  }
+
+  /** Where the person can allow them. */
+  openSettings(): Promise<void> {
+    return run("/usr/bin/open", [`x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=${idOf(fs.readFileSync(this.icon))}`]);
+  }
+
+  private async takeAway(app: string, keys: string[]): Promise<void> {
+    for (let i = 0; i < keys.length; i += MOST_AT_ONCE) {
+      const note = await this.start(app, "--remove", ...keys.slice(i, i + MOST_AT_ONCE));
+      if (note !== GONE) throw new Error(note || "the app ended early");
+    }
+  }
+
+  /** The last build takes its notifications along before another one takes its place. Nothing else could, later. */
+  private async clearOut(app: string): Promise<void> {
+    const keys = this.told();
+    if (keys.length && canRemove(app)) await this.takeAway(app, keys);
   }
 
   private inTurn(work: () => Promise<void>): Promise<void> {
@@ -197,8 +257,7 @@ export class MacNotifier {
   }
 
   /** Starts the app with these, and gives back what it noted. The file for its note comes right after `what`, or at the end. */
-  private async start(what: "--show" | "--remove", ...rest: string[]): Promise<string | undefined> {
-    const app = await this.ready();
+  private async start(app: string, what: "--show" | "--remove", ...rest: string[]): Promise<string | undefined> {
     const file = path.join(this.folder, `note-${randomUUID()}`);
     // A new instance each time, because one that is still running wouldn't get the text. It takes a good second.
     await run("/usr/bin/open", ["-g", "-n", "-W", app, "--args", what, ...(what === "--show" ? [...rest, file] : [file, ...rest])]);
@@ -227,7 +286,8 @@ export class MacNotifier {
   }
 
   private madeFrom(): string {
-    return createHash("sha256").update(this.script).update(FINISH).update(fs.readFileSync(this.icon)).digest("hex");
+    const icon = fs.readFileSync(this.icon);
+    return createHash("sha256").update(this.script).update(FINISH).update(idOf(icon)).update(icon).digest("hex");
   }
 
   private async build(): Promise<string> {
@@ -240,7 +300,8 @@ export class MacNotifier {
     try {
       const fresh = path.join(work, APP);
       await run("/usr/bin/osacompile", ["-o", fresh, ...this.script.split("\n").flatMap((line) => ["-e", line])]);
-      await run("/bin/sh", ["-c", FINISH, "sh", fresh, this.icon, ID]);
+      await run("/bin/sh", ["-c", FINISH, "sh", fresh, this.icon, idOf(fs.readFileSync(this.icon))]);
+      await this.clearOut(app).catch(() => undefined); // then they stay until the person clears them
       fs.rmSync(app, { recursive: true, force: true });
       fs.renameSync(fresh, app);
       fs.writeFileSync(this.stamp, madeFrom);
@@ -260,9 +321,6 @@ export async function showPlain(title: string, text: string): Promise<void> {
 
 /** For when no notification brings it along. */
 export const playSound = (): Promise<void> => run("/usr/bin/afplay", [`/System/Library/Sounds/${SOUND}.aiff`]);
-
-/** Where the person can allow them. */
-export const openSystemSettings = (): Promise<void> => run("/usr/bin/open", [`x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=${ID}`]);
 
 function readIfThere(file: string): string | undefined {
   try {

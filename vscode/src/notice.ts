@@ -57,12 +57,9 @@ export interface Told {
  * Which notifications to take away, by the chats they are about: those that say something that isn't so any more,
  * because the person answered, opened the chat or ticked it off. A chat that asked and then finished while someone
  * looked at it gets no new notification, so the one with its question has to go as well. `told` are the notifications
- * that may still be there. `open` are the chats that need the person or have finished. `others` are chats to try as
- * well, without knowing whether they ever had one.
+ * that may still be there. `open` are the chats that need the person or have finished.
  */
-export function dealtWith(told: Told[], open: Told[], others: string[] = []): string[] {
+export function dealtWith(told: Told[], open: Told[]): string[] {
   const stays = new Set(open.map(({ key, since }) => `${key} ${since}`));
-  const waiting = new Set(open.map(({ key }) => key));
-  const gone = told.filter(({ key, since }) => !stays.has(`${key} ${since}`)).map(({ key }) => key);
-  return [...new Set([...gone, ...others.filter((key) => !waiting.has(key))])];
+  return told.filter(({ key, since }) => !stays.has(`${key} ${since}`)).map(({ key }) => key);
 }

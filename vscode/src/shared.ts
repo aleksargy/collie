@@ -201,11 +201,6 @@ export class Shared {
     return createNew(path.join(this.dir, "wide"));
   }
 
-  /** True once: for the first window that asks after Collie learned to take its Mac notifications away. Older ones left theirs there. */
-  hasOldNotifications(): boolean {
-    return createNew(path.join(this.dir, "swept"));
-  }
-
   /** Which paint the chats of each project have, as in paint.ts. Projects that were on the list once keep theirs. */
   get paint(): Record<string, number> {
     return readJson<Record<string, number>>(path.join(this.dir, "paint.json")) ?? {};
