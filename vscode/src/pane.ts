@@ -1,7 +1,7 @@
 // What Collie's pane shows: your projects with their chats, what needs you, who handed what to whom, the notes of one
 // project at a time, and the settings.
 
-import { isInterrupted, isOutOfReach, nameOf, waitingShort, waitingText, waitsForTasks } from "./agents.ts";
+import { isInterrupted, isOutOfReach, nameOf, stillRuns, waitingShort, waitingText } from "./agents.ts";
 import type { Ask } from "./asks.ts";
 import { onwardFrom, stepOfChat, type Work } from "./course.ts";
 import { groupOf, type Groups } from "./groups.ts";
@@ -45,6 +45,8 @@ export interface Chat {
   doing: string;
   /** Claude has answered, and goes on once these are done: what still runs in the background. */
   waitsFor?: string[];
+  /** Claude is at work, and so are these for it: what it calls each of its helpers. */
+  helpers?: string[];
   /** What Collie can answer for the person. */
   ask?: Pick<Ask, "kind" | "verb" | "object" | "isWhole"> & {
     /** What became of the question before, if this one came right after it. */
@@ -378,6 +380,7 @@ function chatOf(facts: Facts, r: Row): Chat {
   const { ask, findings, handoff, done, isOnShow } = about;
   const step = stepOf(handoff);
   const reviewed = handoff?.past.findLast((p) => p.what === "reviewed");
+  const waitsFor = r.bucket === "working" && handoff?.now !== "review" ? stillRuns(agent) : [];
   const isAtWork = r.bucket === "needs" || r.bucket === "working";
   // When it was already there as Collie first looked, nobody knows since when.
   const isUnknown = r.bucket !== "quiet" && r.entry.since === undefined;
@@ -390,7 +393,8 @@ function chatOf(facts: Facts, r: Row): Chat {
     ago: isUnknown ? "" : ago(facts.now - r.at),
     at: r.at,
     doing: doingOf(r, about),
-    ...(r.bucket === "working" && handoff?.now !== "review" && waitsForTasks(agent) ? { waitsFor: agent.tasks!.map((t) => t.says) } : {}),
+    ...(waitsFor.length ? { waitsFor } : {}),
+    ...(r.bucket === "working" && agent.helpers?.length ? { helpers: agent.helpers.map((h) => h.says) } : {}),
     past: pastOf(handoff?.past ?? [], facts.now),
     ...(r.bucket === "finished" || r.bucket === "quiet" ? { canReview: true } : {}),
     ...(isAtWork && handoff?.now !== "review" && handoff?.now !== "fix" ? { isReviewPlanned: handoff?.now === "build" } : {}),
@@ -428,8 +432,11 @@ function doingOf({ bucket, entry: { agent, failed } }: Row, { handoff, file }: A
   if (bucket === "finished") return failed ? "stopped with an error" : "ready for you";
   if (bucket !== "working") return "";
   if (handoff?.now === "review") return "a fresh chat is reviewing";
-  if (waitsForTasks(agent)) return agent.tasks!.length === 1 ? `waits for “${agent.tasks![0]!.says}”` : `waits for ${agent.tasks!.length} tasks`;
-  return [handoff?.now === "fix" ? "fixing after the review" : "working", file].filter(Boolean).join(" · ");
+  const runs = stillRuns(agent);
+  if (runs.length) return runs.length === 1 ? `waits for “${runs[0]!}”` : `waits for ${runs.length} tasks`;
+  const { length } = agent.helpers ?? [];
+  const help = length === 1 ? `“${agent.helpers![0]!.says}” works for it` : length ? `${length} helpers work for it` : "";
+  return [handoff?.now === "fix" ? "fixing after the review" : "working", help, file].filter(Boolean).join(" · ");
 }
 
 /** The newest first. */

@@ -3,6 +3,7 @@
 import * as path from "node:path";
 import { activityOf, EXTENSION, isInterrupted, keyOf, nameOf, OWN, type Agent } from "./agents.ts";
 import { listAgents } from "./claude.ts";
+import { helpersOf } from "./helpers.ts";
 import { withDetails } from "./host.ts";
 import { canArchive, isArchived, isOpened, lastOf, step, toLookUp, type Move } from "./ledger.ts";
 import type { OldChat } from "./pane.ts";
@@ -91,7 +92,7 @@ export class Chats {
         const [here, inside] = await Promise.all([listAgents(claude), docker ? containers.list(docker, Date.now()) : []]);
         const before = shared.state();
         const all = [...here.map((a) => withDetails(a)), ...inside, ...this.collie.runs.agents()].map((a) => this.withOwner(a));
-        const agents = await Promise.all(all.map((a) => this.withTasks(a, before?.entries[keyOf(a)]?.agent)));
+        const agents = await Promise.all(all.map((a) => this.withOthers(a, before?.entries[keyOf(a)]?.agent)));
         const endings = await this.endingsOf(toLookUp(before, agents), docker);
         const now = Date.now();
         const state = step(before, agents, now, endings, (this.openedAt ??= now));
@@ -111,6 +112,21 @@ export class Chats {
   /** Claude Code doesn't know which chats are Collie's. Once someone goes on with one in the chat, it is no longer. */
   private withOwner(agent: Agent): Agent {
     return agent.entrypoint !== EXTENSION && this.collie.runs.get(agent.sessionId) ? { ...agent, entrypoint: OWN } : agent;
+  }
+
+  /** With what else goes on for the chat: who helps it while it is at work, and what it waits for after that. */
+  private async withOthers(agent: Agent, was: Agent | undefined): Promise<Agent> {
+    return activityOf(agent) === "working" ? this.withHelpers(agent, was) : this.withTasks(agent, was);
+  }
+
+  private async withHelpers(agent: Agent, was: Agent | undefined): Promise<Agent> {
+    // Collie knows itself which of its own are at work.
+    if ((agent.pid === undefined && agent.entrypoint !== OWN) || (agent.container && !this.collie.docker())) return agent;
+    const helpers = await helpersOf(agent).catch((e: Error) => {
+      this.collie.log.warn(`Who works for “${agent.name}”: ${e.message}`);
+      return was?.helpers ?? [];
+    });
+    return helpers.length ? { ...agent, helpers } : agent;
   }
 
   /** A chat whose answer is there can still wait for a command. */

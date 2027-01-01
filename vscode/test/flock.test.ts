@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { test } from "node:test";
 import { COAT, PALE, THEMED } from "../src/coat.ts";
 import { BUILD_IT, CARRY_ON, COURSE, DRAFT_PR, nextWork, onwardFrom, sendOnText, sentTo, stepOfChat, workIn, workOf } from "../src/course.ts";
-import { lookFor, poseOf, sayLook, type Seen } from "../src/flock.ts";
+import { lambsThatFit, lookFor, poseOf, sayLook, type Seen } from "../src/flock.ts";
 import { paintFor, PAINTS } from "../src/paint.ts";
 import { CELL, dogFrames, fenceFrame, lambFrames, LAMB, logoFrame, POST, sheepFrames, smallLogoFrame, tuftFrame, type Frame, type Hat, type Pose } from "../src/sprites.ts";
 import { isFromCollie, type Handoff } from "../src/steps.ts";
@@ -82,6 +82,14 @@ test("the other figures have the sizes that the field counts on", () => {
 // What a chat looks like
 
 const chat = (more: Partial<Seen>): Seen => ({ state: "working", ...more });
+
+test("as many lambs stand beside each sheep as there is room for", () => {
+  assert.equal(Math.min(3, lambsThatFit([3, 0], 20)), 3);
+  assert.equal(lambsThatFit([3, 1], 3), 2, "two beside the first one, and one beside the other");
+  assert.equal(lambsThatFit([20], 20), 6);
+  assert.equal(lambsThatFit([3, 1], 1), 0);
+  assert.equal(lambsThatFit([2], -4), 0, "the flock has no room for itself");
+});
 
 test("how a chat stands says how it is doing", () => {
   assert.equal(poseOf(chat({})), "graze");

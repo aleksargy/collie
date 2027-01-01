@@ -25,6 +25,8 @@ export interface Agent {
   statusAt?: number;
   /** Set by Collie, see tasks.ts: what still runs in the background after Claude's answer. */
   tasks?: Task[];
+  /** Set by Collie, see helpers.ts: who works for it while it is at work itself. */
+  helpers?: Task[];
 }
 
 /** What Claude Code calls its extension for VS Code, as the program that runs a chat. */
@@ -59,7 +61,7 @@ export function nameOf(a: Agent): string {
 
 /** A chat that isn't running any more, and hadn't come to an end. Someone has to open it, and tell Claude to go on. */
 export function interrupted(a: Agent): Agent {
-  return { ...a, pid: undefined, tasks: undefined, status: "waiting", waitingFor: INTERRUPTED };
+  return { ...a, pid: undefined, tasks: undefined, helpers: undefined, status: "waiting", waitingFor: INTERRUPTED };
 }
 
 export function isInterrupted(a: Agent): boolean {
@@ -98,6 +100,11 @@ const WAITING: Record<string, { short: string; sentence: string }> = {
 /** Whether Claude has answered, and goes on by itself once a command or a helper is done. */
 export function waitsForTasks(a: Agent): boolean {
   return activityOf(a) === "working" && Boolean(a.tasks?.length);
+}
+
+/** What of that still runs, by name. What has just ended only keeps the chat from counting as done. */
+export function stillRuns(a: Agent): string[] {
+  return waitsForTasks(a) ? a.tasks!.filter((t) => !t.isOver).map((t) => t.says) : [];
 }
 
 export function waitingText(a: Agent): string {

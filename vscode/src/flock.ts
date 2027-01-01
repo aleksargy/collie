@@ -32,3 +32,13 @@ export function sayLook(chat: Seen): string {
   const { pose, hat } = lookFor(chat);
   return [POSES[pose], hat && HATS[hat]].filter(Boolean).join(", ");
 }
+
+/** No more lambs than this stand beside a sheep. */
+export const MOST_LAMBS = 6;
+
+/** How many lambs each sheep has beside it at most, when there is room for so many in the field. `has` is how many each has. */
+export function lambsThatFit(has: number[], room: number): number {
+  let most = MOST_LAMBS;
+  while (most > 0 && has.reduce((sum, n) => sum + Math.min(n, most), 0) > room) most--;
+  return most;
+}

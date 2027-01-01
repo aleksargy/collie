@@ -3,7 +3,7 @@
 import type { Chat, PageName, Pane, Project, Section } from "../pane.ts";
 import { lambFigure } from "./figures.ts";
 import { icon } from "./icons.ts";
-import { aboutChat, action, answersTo, button, chatItems, clashRow, el, folder, onRightClick, pips, plural, questionOf, sign, span, type Child, type Item } from "./parts.ts";
+import { aboutChat, action, answersTo, button, chatItems, clashRow, el, folder, onRightClick, pips, plural, questionOf, runsFor, sign, span, type Child, type Item } from "./parts.ts";
 import { openBox } from "./box.ts";
 import { fold, isUnfolded, send, state } from "./state.ts";
 
@@ -107,8 +107,10 @@ function chatsOf({ root, here, chats, quiet, archive, clashes }: Project): Child
 
 /** The chat, and under it what it asks. Without `isArchived`, the chat has no archive to go to. */
 function chatRows(chat: Chat, isArchived?: boolean): HTMLElement[] {
-  const { root, name, title, state: how, step, ago, isOnShow, isFromToday, review, waitsFor, isOutOfReach } = chat;
-  const row = button(`chat:${name}`, `row chat ${how}${isFromToday ? " today" : ""}`, () => send({ do: "open", root, name }), sign(chat), span("what", title), span("step", step === undefined && waitsFor ? plural(waitsFor.length, "task") : pips(step)), span("ago", ago));
+  const { root, name, title, state: how, step, ago, isOnShow, isFromToday, review, waitsFor, helpers, isOutOfReach } = chat;
+  // With the flock, its helpers are in the lines below it.
+  const others = waitsFor ? plural(waitsFor.length, "task") : helpers && !hasFlock() && plural(helpers.length, "helper");
+  const row = button(`chat:${name}`, `row chat ${how}${isFromToday ? " today" : ""}`, () => send({ do: "open", root, name }), sign(chat), span("what", title), span("step", step === undefined && others ? others : pips(step)), span("ago", ago));
   row.title = aboutChat(chat);
   if (isOnShow) row.setAttribute("aria-current", "true");
   const under = (text: Child[], buttons: Child[], look = "") => el("div", { class: `row asked${look}` }, span("what", ...text), ...buttons);
@@ -118,19 +120,20 @@ function chatRows(chat: Chat, isArchived?: boolean): HTMLElement[] {
     onRightClick(row, ...chatItems(chat, isArchived)),
     ...(how === "needs" ? [under(questionOf(chat), answersTo(chat, "row"), isCut ? " cut" : "")] : []),
     ...(how === "finished" && review && !review.isHandedOver ? [under([`${plural(review.notes, "note")} from the review`], isOutOfReach ? [] : [action(`row:fix:${name}`, "Fix", () => send({ do: "handOver", root, name }), "asks")])] : []),
-    ...(hasFlock() ? helpers(chat) : []),
+    ...(hasFlock() ? lambs(chat) : []),
   ];
 }
 
 const hasFlock = () => state.drawing!.pane.hasFlock;
-/** More helpers than this are one line. */
-const MOST_HELPERS = 3;
+/** More lambs than this are one line. */
+const MOST_LINES = 3;
 
-/** What still runs in the background for it, a lamb each. */
-function helpers({ waitsFor = [], mark }: Chat): HTMLElement[] {
-  const few = waitsFor.length > MOST_HELPERS + 1 ? MOST_HELPERS : waitsFor.length;
-  const row = (text: string) => el("div", { class: "row helper", title: text }, lambFigure(mark), span("what", text));
-  return [...waitsFor.slice(0, few).map(row), ...(waitsFor.length > few ? [el("div", { class: "row helper" }, span("what", `and ${waitsFor.length - few} more`))] : [])];
+/** Who works for it, and what still runs in the background, a lamb each. */
+function lambs(chat: Chat): HTMLElement[] {
+  const all = runsFor(chat);
+  const few = all.length > MOST_LINES + 1 ? MOST_LINES : all.length;
+  const row = (text: string) => el("div", { class: "row helper", title: text }, lambFigure(chat.mark), span("what", text));
+  return [...all.slice(0, few).map(row), ...(all.length > few ? [el("div", { class: "row helper" }, span("what", `and ${all.length - few} more`))] : [])];
 }
 
 /** Under the list. Once little of the plan is left, it is on every page. */

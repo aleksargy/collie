@@ -59,13 +59,13 @@ Every colour is a role that the theme fills. The names are in `media/themes.css`
 ## The figures
 
 - **One meaning per trait, and no trait without a meaning.**
-  - How it stands is how the chat is doing: grazing is at work, three dots is waiting for its helpers, facing you with a "?" is needs you, on its back with a "!" is failed or cut off, behind the fence with a tick is finished, asleep is quiet.
+  - How it stands is how the chat is doing: grazing is at work, three dots is waiting for a command after its answer, facing you with a "?" is needs you, on its back with a "!" is failed or cut off, behind the fence with a tick is finished, asleep is quiet.
   - The hat is the kind of work, from the skill the chat ran last: a beret for a spec, a hard hat for the build, a cap for a review, a flag for the pull request, none for a plain chat. Whoever lies down has no hat on.
   - The paint on the wool is the project. Four colours on the rump, and from the fifth project on the same four on the shoulder, as farmers do. The same paint is beside the project's name.
-  - A lamb is a helper or a command that still runs for a chat.
+  - A lamb is a helper that works for a chat, or a command that still runs for it. It stands beside its sheep, and leaves when it is done. When there isn't room for all of them, every sheep has at most the same number.
   - The dog is Collie. It lies down when nobody needs you and sits up when somebody does.
 - **Place also says whose turn it is.** In the field above the tabs, those at work are in the meadow on the left, those that need you stand at the post beside the dog, and those that are done are in the pen on the right.
-- **Drawn by hand as pixel art** on a grid of 24 by 22, as rows of letters in `src/sprites.ts`. The colour of each letter is in `src/coat.ts`. Shown only at whole multiples: once in the 22 px rows, twice in the Inbox, the legend and the field. The field goes down to once when the side bar is narrower than 400 px, or when the flock would have to stand too close together. Never smoothed, never scaled by a fraction.
+- **Drawn by hand as pixel art** on a grid of 24 by 22, as rows of letters in `src/sprites.ts`. The colour of each letter is in `src/coat.ts`. Shown only at whole multiples: once in the 22 px rows, twice in the Inbox, the legend and the field. The field goes down to once when the side bar is narrower than 400 px, or when the flock would have to stand too close together or its lambs had no room. Never smoothed, never scaled by a fraction.
 - **The animals keep their own colours** in every theme: wool `#f6f2ea`, face `#7d8bab`, legs `#5d6a88`, and the dog's slate `#5b6b86` and cream `#fbf7ee`. Signs and hats take the theme's colours. On a light page, what is as pale as the page gets a thin edge.
 - **A figure never replaces words.** Title, project and what the chat is doing stay, and each figure says the same in words to a screen reader, such as "Needs you, build".
 - **Nothing to collect.** No costumes, levels, seasons or pets. If a detail doesn't tell you something about the chat, it goes.

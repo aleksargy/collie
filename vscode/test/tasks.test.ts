@@ -77,7 +77,7 @@ test("asks the chat's file only for what is new, and forgets what is over", asyn
     assert.deepEqual(await says({ ...agent, startedAt: T + MIN, statusAt: T + 2 * MIN }, 3), [], "it ended with the program that ran the chat");
     assert.deepEqual(await says({ ...agent, startedAt: T + MIN, statusAt: T + MIN }, 3), [], "nobody has written since it was opened");
     fs.appendFileSync(file, `${queued(4, notice(["b1"], "completed"))}\n`);
-    assert.deepEqual(await says(agent, 4.05), ["Run the evals"], "Claude is about to hear of it");
+    assert.deepEqual(await tasks.of(agent, T + 4.05 * MIN), [{ id: "b1", says: "Run the evals", at: T, isOver: true }], "Claude is about to hear of it");
     assert.deepEqual(await says(agent, 4.2), []);
     assert.deepEqual(await says({ ...agent, sessionId: "s2" }, 1), [], "nothing was written down yet");
   } finally {

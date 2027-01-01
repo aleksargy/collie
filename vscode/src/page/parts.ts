@@ -16,6 +16,9 @@ export const code = (text: string) => el("code", {}, text);
 export const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 export const diff = ({ added, removed }: Pick<Done, "added" | "removed">) => span("diff", el("b", { class: "added" }, `+${added}`), " ", el("b", { class: "removed" }, `−${removed}`));
 
+/** What else goes on for a chat, a lamb each: its helpers, or what still runs in the background after its answer. */
+export const runsFor = ({ waitsFor, helpers = [] }: Chat): string[] => waitsFor ?? helpers;
+
 /** How the ring of a chat looks. */
 export const lookOf = ({ state, waitsFor }: Chat): State => (waitsFor ? "background" : state);
 
@@ -29,7 +32,7 @@ export function sign(chat: Chat, scale = 1): Element {
 }
 
 /** What is to know about a chat that isn't in its row. */
-export const aboutChat = ({ title, doing, waitsFor = [] }: Chat): string => [title, doing, ...(waitsFor.length > 1 ? waitsFor : [])].filter(Boolean).join("\n");
+export const aboutChat = (chat: Chat): string => [chat.title, chat.doing, ...(runsFor(chat).length > 1 ? runsFor(chat) : [])].filter(Boolean).join("\n");
 
 /** How far a task is: built, reviewed, fixed. */
 export function pips(step: number | undefined): Child {

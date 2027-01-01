@@ -2,13 +2,13 @@
 // the person stands at the post beside the dog, and whoever is done is in the pen on the right. When a chat goes from one
 // to the other, its sheep walks there once. The figures stay from one drawing to the next for that.
 
-import { lookFor, sayLook } from "../flock.ts";
+import { lambsThatFit, lookFor, MOST_LAMBS, sayLook } from "../flock.ts";
 import { turnsOf } from "../inbox.ts";
 import type { Chat, PageName, Pane } from "../pane.ts";
 import { LAMB, POST } from "../sprites.ts";
 import { el } from "./dom.ts";
 import { CELL, coatNow, dogFigure, fenceFigure, lambFigure, postFigure, sheepFigure, tuftFigure } from "./figures.ts";
-import { plural } from "./parts.ts";
+import { plural, runsFor } from "./parts.ts";
 import { send } from "./state.ts";
 
 /** From this width on, a pixel of a figure is two of the screen's. */
@@ -21,8 +21,6 @@ const CLOSE = 10;
 const LOOSE = { meadow: 15, post: 19 };
 /** So much of the width is the pen's at most. */
 const PEN_SHARE = 0.34;
-/** No more helpers than this stand beside a sheep. */
-const MOST_LAMBS = 2;
 
 const ground = el("div", { class: "ground" });
 const said = el("div", { class: "said", "aria-hidden": "true" });
@@ -72,7 +70,10 @@ export function drawField(pane: Pane, show: (page: PageName) => void): void {
   const waiting = [...turns.waiting, ...news.filter((c) => c.state === "failed")];
   const inPen = (size: number) => Math.min(Math.max(fresh.length, 1), Math.max(1, Math.floor((width * PEN_SHARE) / (CELL.width * size))));
   const row = (count: number, step: number) => (count ? CELL.width + (count - 1) * step : 0);
-  const fits = (size: number) => (row(working.length, LOOSE.meadow) + row(waiting.length, LOOSE.post) + CELL.width + POST.width + inPen(size) * CELL.width) * size <= width;
+  // Lambs need room between the sheep, and small ones are better than none.
+  const beside = working.reduce((sum, c) => sum + Math.min(runsFor(c).length, MOST_LAMBS), 0) * (LAMB.width - 2);
+  const meadow = beside ? working.length * CELL.width + beside : row(working.length, LOOSE.meadow);
+  const fits = (size: number) => (meadow + row(waiting.length, LOOSE.post) + CELL.width + POST.width + inPen(size) * CELL.width) * size <= width;
   // Twice the size where the side bar is wide, as long as the flock has room like that.
   const u = width >= WIDE && fits(2) ? 2 : 1;
   const cell = CELL.width * u;
@@ -92,12 +93,12 @@ export function drawField(pane: Pane, show: (page: PageName) => void): void {
   // The one that waits longest stands next to the dog.
   const asking = Array.from({ length: shown }, (_, i) => Math.round(room - cell - i * step));
   const meadowTo = (asking.at(-1) ?? room) - 2 * u;
-  // A helper only stands beside its sheep while there is room for all of them.
-  const lambsOf = (c: Chat) => Math.min(c.waitsFor?.length ?? 0, MOST_LAMBS);
+  // Every sheep has as many of its lambs beside it as there is room for, the same number at most for each.
   const lamb = (LAMB.width - 2) * u;
-  const loose = working.reduce((sum, c) => sum + cell + lambsOf(c) * lamb, 0);
-  const hasLambs = loose <= meadowTo;
-  const grazing = hasLambs ? working.reduce<number[]>((xs, c, i) => [...xs, i ? xs[i - 1]! + cell + lambsOf(working[i - 1]!) * lamb : 0], []) : spread(working.length, 0, meadowTo, cell, CLOSE * u);
+  const mostLambs = lambsThatFit(working.map((c) => runsFor(c).length), Math.floor((meadowTo - working.length * cell) / lamb));
+  const lambsOf = (c: Chat) => runsFor(c).slice(0, mostLambs);
+  const isLoose = working.length * cell <= meadowTo;
+  const grazing = isLoose ? working.reduce<number[]>((xs, c, i) => [...xs, i ? xs[i - 1]! + cell + lambsOf(working[i - 1]!).length * lamb : 0], []) : spread(working.length, 0, meadowTo, cell, CLOSE * u);
 
   const places = new Map<string, { chat: Chat; x: number; place: Place }>();
   asking.forEach((x, i) => places.set(waiting[i]!.name, { chat: waiting[i]!, x, place: "post" }));
@@ -105,7 +106,7 @@ export function drawField(pane: Pane, show: (page: PageName) => void): void {
   penned.forEach((chat, i) => places.set(chat.name, { chat, x: penAt + i * cell, place: "pen" }));
 
   // What doesn't walk is drawn anew when it changes: grass, post, pen, dog and lambs.
-  const lambs = hasLambs ? working.flatMap((c, i) => Array.from({ length: lambsOf(c) }, (_, n) => ({ x: grazing[i]! + cell - 4 * u + n * lamb, mark: c.mark }))) : [];
+  const lambs = working.flatMap((c, i) => lambsOf(c).map((says, n) => ({ x: grazing[i]! + cell - 4 * u + n * lamb, mark: c.mark, says })));
   const sits = waiting.length > 0;
   const now = JSON.stringify([width, u, penAt, penned.length, dogAt, sits, lambs, waiting.map((c) => c.name), fresh.length, coatNow()]);
   if (now !== scenery) {
@@ -120,7 +121,7 @@ export function drawField(pane: Pane, show: (page: PageName) => void): void {
     for (let x = 5 * u, i = 0; x < postAt - 5 * u; x += (17 + ((i * 7) % 11)) * u, i++) put(tuftFigure(i, { scale: u }), x, "back");
     put(postFigure({ scale: u }), postAt, "back");
     if (!penned.length) put(fenceFigure({ scale: u }), penAt, "back");
-    for (const { x, mark } of lambs) put(lambFigure(mark, { scale: u }), x, "lamb");
+    for (const { x, mark, says } of lambs) put(lambFigure(mark, { scale: u }), x, "lamb").title = says;
     put(dogButton(dogFigure(sits, { scale: u }), waiting, fresh.length, show), dogAt, "dog");
   }
 

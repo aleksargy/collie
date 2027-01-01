@@ -246,8 +246,20 @@ test("a chat that waits for something in the background says what it is", () => 
   const one = chatOf(waits("Run the evals"), { file: "a.ts" });
   assert.deepEqual([one.state, one.doing, one.waitsFor], ["working", "waits for “Run the evals”", ["Run the evals"]]);
   assert.equal(chatOf(waits("Run the evals", "Build it")).doing, "waits for 2 tasks");
+  const over = (...says: string[]) => row("/p/shop", "x", "working", 1, { status: "idle", tasks: [{ id: "a", says: "Look into it", at: 0, isOver: true }, ...says.map((s) => ({ id: s, says: s, at: 0 }))] });
+  assert.deepEqual(chatOf(over("Run the evals")).waitsFor, ["Run the evals"]);
+  assert.deepEqual([chatOf(over()).waitsFor, chatOf(over()).doing], [undefined, "working"], "Claude is about to hear that it has ended");
   const asks = { ...waits("Run the evals"), bucket: "needs" as const };
   assert.equal(chatOf(asks).waitsFor, undefined);
+});
+
+test("a chat at work says who helps it", () => {
+  const helped = (...says: string[]) => row("/p/shop", "x", "working", 1, { status: "busy", helpers: says.map((s, i) => ({ id: `a${i}`, says: s, at: 0 })) });
+  const chatOf = (r: Row, about: Partial<About> = {}) => projectsOf(facts([r], { chosen: ["/p/shop"], aboutOf: () => ({ isOnShow: false, ...about }) }))[0]!.chats[0]!;
+  const one = chatOf(helped("Look at the tests"), { file: "a.ts" });
+  assert.deepEqual([one.state, one.doing, one.helpers, one.waitsFor], ["working", "working · “Look at the tests” works for it · a.ts", ["Look at the tests"], undefined]);
+  assert.equal(chatOf(helped("Look at the tests", "Look at the docs")).doing, "working · 2 helpers work for it");
+  assert.equal(chatOf({ ...helped("Look at the tests"), bucket: "needs" as const }).helpers, undefined, "its question comes first");
 });
 
 test("a chat stands on the course by its last skill, has its project's paint, and can go on once it is done", () => {

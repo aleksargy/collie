@@ -102,9 +102,11 @@ Each chat in the panel is a sheep, drawn in pixels. One thing about it means one
 | It sleeps | Nothing has happened in it for a while |
 | A beret, a hard hat, a cap or a flag | The kind of work: a spec, the build, a review, or the pull request |
 | A dab of paint on its wool | Its project. The same paint is beside the project's name |
-| A lamb in the line below it | What still runs for it in the background, one lamb each |
+| A lamb beside it, and in the line below it | A helper (what Claude Code calls an agent or a subagent) that works for it, or a command that still runs for it in the background, one lamb each |
 
 **The field** above the tabs has the whole flock, in every tab. Chats at work graze in the meadow on the left. Those that need you stand at the post, beside the dog, and the one that has waited longest stands closest to it. Those that are done are in the pen on the right, until you have opened them. Under the field the same is in words, such as "2 working", "1 needs you" and "3 ready to review". When it becomes someone else's turn, the sheep walks to its new place once. Point at a sheep to read its chat's title, and click it to open the chat.
+
+**The lambs** graze beside the sheep they belong to, one for each helper, and point at one to read what it does. A lamb leaves a few seconds after its helper is done, and comes back if Claude sends the helper on. Up to six stand beside a sheep, and fewer when the field is narrow or full. All of them count in the list, where up to four have a line each.
 
 **The dog is Collie.** It lies down while nobody needs you, and sits up when somebody does. That is the only thing in the panel that asks for your attention. A click on it takes you to the chat that has waited longest. If nothing waits and something is ready, it opens the Inbox.
 
@@ -409,9 +411,11 @@ Collie lists the projects you chose and the ones in a group. Every folder on the
 
 A chat that was at work when VS Code or its container stopped is listed as **interrupted**, for two days or until you open it. **Carry on** under it tells Claude to go on where it was. For a chat that another program runs, click it and say so there.
 
-### What runs in the background
+### Helpers, and what runs in the background
 
-Claude can answer you while a command or a helper of its own still runs, and goes on by itself once that is done. Such a chat isn't finished yet. Its sheep has three dots over it, and under the chat is a line for each thing that runs, with a lamb in front. Beside the chat stands how many there are, such as **2 tasks**. Without the flock, its ring keeps turning, in grey instead of the colour of a chat at work, and you point at the chat to see what they are. While a helper of Claude's own runs, Claude Code 2.1.358 still calls the chat busy, so it looks like any chat at work until the helper is done. It counts as finished, and Collie tells you so, when the last one is done and Claude has answered.
+Claude can have helpers, which Claude Code calls agents or subagents. While they work, the chat is at work, also when Claude itself has answered already. Under the chat is a line for each of them with a lamb in front and the name that Claude gave it, and the helpers of a helper are there too. Without the flock, how many there are stands beside the chat, such as **3 helpers**.
+
+Claude can also answer you while a command still runs, and goes on by itself once that is done. Such a chat isn't finished yet. Its sheep has three dots over it, and under the chat is a line for each command, with a lamb in front. Beside the chat stands how many there are, such as **2 tasks**. Without the flock, its ring keeps turning, in grey instead of the colour of a chat at work, and you point at the chat to see what they are. It counts as finished, and Collie tells you so, when the last one is done and Claude has answered.
 
 - **A chat that needs you comes first.** If it asks something while others of its commands still run, you see the question.
 - **Servers don't count,** and neither does what watches files, such as `npm run dev`, `docker compose up` or `tail -f`. They would keep a chat active for good. Collie knows them by their name.
@@ -714,13 +718,23 @@ Tested the same way with Collie 0.28.0, with stand-ins for the Mac's own tools t
 
 Tested the same way with Collie 0.28.1: the step from the app of 0.28.0, which took its notification away before the new one took its place, and from the one of 0.26.0, which can't and was left alone; the new app's own id; and a notification that came when a chat finished and went with a tick.
 
+Tested the same way with Collie 0.29.0, on 2027-01-01 with the real Claude Code 2.1.358 and a stand-in for the model:
+
+- **A lamb for each helper,** in Claude Code's own chat and in chats that Collie ran: three that Claude started at once, one that a helper had started itself, and some that Claude waited for. Each came and left within about 3 seconds.
+- **A helper that doesn't end well:** one that failed, one that Claude stopped, also right after its start, and one that was stopped together with its own helper. Their lambs left, too.
+- **A helper that Claude sent on** after it was done: its lamb came back, and left again.
+- **After VS Code was closed with three helpers at work,** and the chat went on with a new one: one lamb, for the new one.
+- **The field** with nine chats, five of them at work with up to two helpers each, in a side bar of 260, 395 and 525 pixels. In the narrowest one there was no room for lambs beside the sheep, and they were only in the list.
+- **What Claude Code notes of a helper** is the same in 2.1.305, 2.1.332, 2.1.345 and 2.1.358.
+
 The automatic tests (`npm test`) of 0.12.0 passed on a Mac, too, with Node 22 and 26. There, on 2026-12-25, Collie's own code found the 20 notes of a real project with a dev container, in the folder that its settings name.
 
 Known gaps:
 
 - The hat and the course go by the name of a skill. A skill for one of the four steps that is called something else isn't on the course, and there is no setting for other names yet.
 - A chat keeps the hat of its last skill until it runs another one, also if you go on to talk about something else in it.
-- While a helper of Claude's own runs, the chat looks like one at work, without dots or lambs, because Claude Code 2.1.358 calls it busy.
+- A command in the background gets its lamb only once Claude has answered, a helper right away.
+- While a chat asks you something, its sheep stands at the post without its lambs, and the list shows the question instead.
 - In the rows of the Projects tab a sheep is 24 pixels wide. Its hat and its sign are there, but small. The field, the Inbox and the page behind the gear have them at twice the size.
 - In the field, a walking sheep goes behind the dog, and the pen shows at most a third of the field's width. The words under it have the number of all that are ready.
 
@@ -747,7 +761,7 @@ Known gaps:
 
 Not tested yet:
 
-- [ ] Collie 0.12.0 to 0.28.0 in VS Code on a Mac
+- [ ] Collie 0.12.0 to 0.29.0 in VS Code on a Mac
 - [ ] Changes to real skills on claude.ai, as they arrive on a Mac
 - [ ] A trial from beginning to end with a real Claude: whether it tells big from small, keeps the old files, and what a test takes
 - [ ] A month of a real record: what a real Claude makes of it, and how well the skills write it
@@ -782,7 +796,8 @@ Not tested yet:
 - [ ] How long a Mac really stays awake that way: over an hour, on battery, and with the screen locked
 - [ ] Skills of your claude.ai account on the course: how Claude Code names them in the transcript, and whether the command that Collie makes of that name starts them
 - [ ] What a real model makes of "Build what you have planned." and of the words for a pull request
-- [ ] A real helper of Claude's own next to its chat
+- [ ] The lamb of a real helper of Claude's own, in VS Code
+- [ ] The helpers of a chat in a dev container
 - [ ] The field with more than eleven chats at once
 
 The signs in Collie's panel are from VS Code's [codicons](https://github.com/microsoft/vscode-codicons), by Microsoft, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

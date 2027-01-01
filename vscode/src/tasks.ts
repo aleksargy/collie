@@ -14,6 +14,8 @@ export interface Task {
   /** What Claude calls it. */
   says: string;
   at: number;
+  /** It has just ended, and Claude is about to hear of it. */
+  isOver?: boolean;
 }
 
 interface Started extends Task {
@@ -24,7 +26,7 @@ interface Started extends Task {
 }
 
 /** Nobody can tell whether a command ever ends. So for longer than this, no chat counts as waiting for one. */
-const MOST_MS = 2 * 60 * 60_000;
+export const MOST_MS = 2 * 60 * 60_000;
 /** Claude hears of the end right away, and is at work again. Its status is read a moment before the rest. */
 const HEARS_MS = 5_000;
 /** A chat gets its first status when its process starts. */
@@ -128,6 +130,6 @@ export class Tasks {
       const [sum = "", clock = "", ...lines] = (await run(container, FIND, [sessionId, was?.sum ?? ""])).toString("utf8").split("\n");
       this.known.set(key, { sum, tasks: was?.sum === sum ? was.tasks : readTasks(lines, container && lateness(clock, now)), statusAt });
     }
-    return this.known.get(key)!.tasks.filter((t) => isRunning(t) && !this.isIgnored(t.id)).map(({ id, says, at }) => ({ id, says, at }));
+    return this.known.get(key)!.tasks.filter((t) => isRunning(t) && !this.isIgnored(t.id)).map(({ id, says, at, endedAt }) => ({ id, says, at, ...(endedAt === undefined ? {} : { isOver: true }) }));
   }
 }
